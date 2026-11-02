@@ -54,6 +54,9 @@ class HttpServer(private val assets: AssetManager, private val controller: Contr
         pool.shutdownNow()
     }
 
+    private fun query(rawPath: String, key: String): String? = rawPath.substringAfter("?", "").split("&")
+        .firstOrNull { it.substringBefore("=") == key }?.substringAfter("=")?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+
     private fun handle(c: Socket) = c.use {
         runCatching {
             c.soTimeout = 15000
@@ -80,6 +83,14 @@ class HttpServer(private val assets: AssetManager, private val controller: Contr
                     JSONObject().put("devices", org.json.JSONArray(controller.devices().map { it.json() })).toString(1).toByteArray())
                 method == "GET" && path == "/api/ble" -> send(out, 200, "application/json",
                     org.json.JSONArray(controller.heater.heard.values.sortedByDescending { it.optInt("rssi") }).toString(1).toByteArray())
+                method == "GET" && path == "/api/ble/scan" -> send(out, 200, "application/json",
+                    controller.survey.scan(query(rawPath, "s")?.toIntOrNull() ?: 20).toString(1).toByteArray())
+                method == "GET" && path == "/api/ble/gatt" -> {
+                    val writes = (query(rawPath, "write") ?: "").split(",").filter { it.contains(":") }.map { w ->
+                        java.util.UUID.fromString(w.substringBefore(":")) to w.substringAfter(":").chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+                    }
+                    send(out, 200, "application/json", controller.survey.gatt(query(rawPath, "addr") ?: "", query(rawPath, "s")?.toIntOrNull() ?: 10, writes).toString(1).toByteArray())
+                }
                 method == "GET" && path == "/api/saved" -> send(out, 200, "application/json", controller.saved().toByteArray())
                 method == "POST" && path == "/api/cmd" -> {
                     // 127.0.0.1 = the wall screen itself, anything else = a phone on the camper Wi-Fi

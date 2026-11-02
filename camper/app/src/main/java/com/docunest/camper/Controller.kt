@@ -106,6 +106,13 @@ class Controller(private val ctx: Context) {
     val victron = Victron(ctx, cfg.victronDevices())
     val history = History(ctx.filesDir)
     val rules = Rules(ctx.filesDir)
+    val survey = BleSurvey(ctx)
+    /** Grillmeister/Tuya BLE thermometer: last raw DPs (id -> value) and when each arrived */
+    private val grillDps = ConcurrentHashMap<Int, Any>()
+    private val grill = cfg["GRILL_ADDR"]?.let { addr ->
+        val u = cfg["GRILL_UUID"]; val k = cfg["GRILL_LOCAL_KEY"]; val id = cfg["GRILL_DEVICE_ID"]
+        if (u != null && k != null && id != null) com.docunest.camper.tuya.TuyaBle(ctx, addr, u, k, id, cfg["GRILL_PROTOCOL"]?.toIntOrNull() ?: 3) { m -> grillDps.putAll(m) } else null
+    }
     private val location = cfg["CAMPER_LAT"]?.toDoubleOrNull()?.let { lat -> cfg["CAMPER_LON"]?.toDoubleOrNull()?.let { lat to it } }
 
     @Volatile private var floorState: FloorState? = null
@@ -124,6 +131,7 @@ class Controller(private val ctx: Context) {
         s.optString("heater_addr").takeIf { it.isNotEmpty() }?.let { heater.address = it }
         heater.start()
         victron.start()
+        grill?.start()
     }
 
     private fun rememberIps() {
@@ -604,6 +612,14 @@ class Controller(private val ctx: Context) {
                     r("soc", "Charge", "%"), r("state_name", "State", null),
                     v.optInt("error").takeIf { ok && it != 0 }?.let { Reading("error", "Error", "code $it", log = false) },
                 ))
+        }
+
+        // --- Grillmeister BLE thermometer (raw DPs until the mapping is known) ---
+        grill?.let { g ->
+            val fresh = now - g.lastData < 180_000
+            out += Device("grill", "Grill thermometer", "thermometer", g.paired && fresh,
+                status = when { !g.connected -> "Not connected" + (g.lastError?.let { " · $it" } ?: ""); !g.paired -> "Connected, pairing…"; !fresh -> "Paired, no data yet"; else -> "Paired · ${g.deviceVersion ?: ""}" },
+                readings = grillDps.entries.sortedBy { it.key }.map { (id, v) -> Reading("dp$id", "DP $id", v, if (v is Int) "raw" else null, log = v is Int) })
         }
 
         // --- the Z1 itself ---
