@@ -21,6 +21,8 @@ import java.util.concurrent.Executors
  *   POST /api/cmd    -> controller command ({"action":"set"|"act",...} for any device, see Devices.kt)
  *   GET  /api/dictaphone[?list=1]  -> room recorder status (+ newest recordings)
  *   POST /api/dictaphone/settings  -> {"enabled", "padMinutes", "denoise", "language"}
+ *   POST /api/dictaphone/voices    -> {"action":"enroll"|"cancel"|"remove", "name"}: family voices
+ *   POST /api/dictaphone/keep      -> {"id":"_maybe/<date>/<time>"}: keep an other-voice recording
  *   GET  /dictaphone/<date>/<file> -> a recording's .m4a (with Range, for seeking), .txt or .json
  * Serves the Z1's own kiosk (127.0.0.1) and phones on the camper Wi-Fi.
  */
@@ -86,6 +88,19 @@ class HttpServer(private val assets: AssetManager, private val controller: Contr
                     val r = dictaphone?.let { d -> runCatching { d.updateSettings(JSONObject(String(body, Charsets.UTF_8))) }
                         .getOrElse { JSONObject().put("error", it.message) } } ?: JSONObject().put("error", "dictaphone not running")
                     Log.i(Controller.TAG, "dictaphone settings from ${c.inetAddress.hostAddress}")
+                    send(out, 200, "application/json", r.toString().toByteArray())
+                }
+                method == "POST" && (path == "/api/dictaphone/voices" || path == "/api/dictaphone/keep") -> {
+                    val r = dictaphone?.let { d -> runCatching {
+                        val j = JSONObject(String(body, Charsets.UTF_8))
+                        if (path.endsWith("/keep")) d.keep(j.getString("id"))
+                        else when (j.optString("action")) {
+                            "enroll" -> d.startEnroll(j.optString("name"))
+                            "cancel" -> d.cancelEnroll()
+                            "remove" -> d.removeVoice(j.optString("name"))
+                            else -> JSONObject().put("error", "unknown action")
+                        }
+                    }.getOrElse { JSONObject().put("error", it.message) } } ?: JSONObject().put("error", "dictaphone not running")
                     send(out, 200, "application/json", r.toString().toByteArray())
                 }
                 method == "GET" && path.startsWith("/dictaphone/") -> {

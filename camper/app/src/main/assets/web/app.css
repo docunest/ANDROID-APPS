@@ -141,9 +141,26 @@ body.dim::after { content: ''; position: fixed; inset: 0; background: #000; opac
 .meter { position: relative; height: 8px; border-radius: 4px; background: #0E1114; border: 1px solid var(--line); overflow: hidden; }
 .meter div { height: 100%; transition: width .3s; }
 .meter i { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--amber); }
-#player { position: fixed; inset: 0; z-index: 50; background: rgba(5,6,8,.85); display: flex; align-items: center; justify-content: center; padding: 16px; }
-#player .pbox { width: 720px; max-width: 100%; max-height: 100%; background: #14181D; border: 1px solid #2A3038; border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-#player .ptop { display: flex; align-items: center; gap: 10px; }
-#player .ptop button { margin-left: auto; width: 44px; height: 44px; border-radius: 12px; background: #1B2027; border: 1px solid var(--line2); font-size: 18px; }
+#player, #voices { position: fixed; inset: 0; z-index: 50; background: rgba(5,6,8,.85); display: flex; align-items: center; justify-content: center; padding: 16px; }
+#player .pbox, #voices .pbox { width: 720px; max-width: 100%; max-height: 100%; background: #14181D; border: 1px solid #2A3038; border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+#player .ptop, #voices .ptop { display: flex; align-items: center; gap: 10px; }
+#player .ptop button, #voices .ptop button { margin-left: auto; width: 44px; height: 44px; border-radius: 12px; background: #1B2027; border: 1px solid var(--line2); font-size: 18px; }
 #player audio { width: 100%; }
 #player .ptext { white-space: pre-wrap; overflow-y: auto; font-size: 15px; line-height: 1.45; color: var(--ink2); min-height: 60px; user-select: text; -webkit-user-select: text; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rec.other { flex-direction: row; align-items: center; opacity: .8; border-style: dashed; padding: 0 8px 0 0; }
+.rec.other .rbody { flex: 1; min-width: 0; text-align: left; background: none; border: none; padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; }
+.rec .keep { height: 38px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--teal); background: #6FE3C91A; color: var(--teal); font-weight: 600; font-size: 14px; }
+#voices .pbox { overflow-y: auto; }
+.vrow { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.vrow span { color: var(--mute); font-size: 13px; }
+.vrow button { margin-left: auto; height: 36px; padding: 0 12px; border-radius: 10px; background: #1B2027; border: 1px solid var(--line2); }
+.vadd { display: flex; gap: 8px; }
+.vname { flex: 1; min-width: 0; height: 46px; border-radius: 12px; border: 1px solid var(--line2); background: #0E1114; color: var(--ink); font: inherit; font-size: 16px; padding: 0 12px; user-select: text; -webkit-user-select: text; }
+.vstart { height: 46px; padding: 0 16px; border-radius: 12px; border: 1px solid #FF4D4D; background: #FF4D4D1F; color: #FF8A8A; font-weight: 600; font-size: 15px; }
+.vstart:disabled { opacity: .4; }
+.vprog { display: flex; flex-direction: column; gap: 8px; }
+.vtext { font-size: 17px; line-height: 1.5; color: var(--ink); background: #0E1114; border-radius: 12px; padding: 12px; }
+.rec .rt b { white-space: nowrap; }
+#voices.busy .vlist, #voices.busy .vadd, #voices.busy .vinfo { display: none; }
+@media (max-height: 420px) { #voices, #player { padding: 6px; } #voices .pbox, #player .pbox { padding: 10px; gap: 8px; } .vtext { font-size: 16px; padding: 8px 10px; } }

@@ -28,6 +28,9 @@ import kotlin.math.abs
  *   recordings/<date>/<time>.json  times, speech spans, transcript segments (source "ai")
  *   recordings/<date>/<time>.txt   readable transcript with clock times
  *   pending/                       speech clips waiting for the transcriber (kept until it answers)
+ *   maybe/<date>/<time>.*          recordings with only non-family voices (TV): no transcript, deleted
+ *                                  after [Settings.maybeDays] days unless "Keep" is tapped
+ *   voices.json                    family voice fingerprints (see [VoiceId])
  *   spool/                         the rolling tape (only the last few minutes)
  */
 class Dictaphone(private val ctx: Context, cfg: Config) {
@@ -35,16 +38,23 @@ class Dictaphone(private val ctx: Context, cfg: Config) {
         const val TAG = "dictaphone"
         const val RATE = 16000
         private const val MIN_FREE_MB = 300L
+        private const val ENROLL_SPEECH_MS = 15_000L
+        private const val ENROLL_MAX_MS = 90_000L
+        private const val DAY_MS = 86_400_000L
     }
 
-    data class Settings(val enabled: Boolean = true, val padMinutes: Double = 3.0, val denoise: Boolean = true, val language: String = "lt") {
+    data class Settings(val enabled: Boolean = true, val padMinutes: Double = 3.0, val denoise: Boolean = true, val language: String = "lt",
+                        val voiceFilter: Boolean = true, val maybeDays: Int = 7) {
         fun json(): JSONObject = JSONObject().put("enabled", enabled).put("padMinutes", padMinutes).put("denoise", denoise).put("language", language)
+            .put("voiceFilter", voiceFilter).put("maybeDays", maybeDays)
         companion object {
             fun from(j: JSONObject, base: Settings = Settings()) = Settings(
                 enabled = j.optBoolean("enabled", base.enabled),
                 padMinutes = j.optDouble("padMinutes", base.padMinutes).coerceIn(0.25, 30.0),
                 denoise = j.optBoolean("denoise", base.denoise),
                 language = j.optString("language", base.language).takeIf { it in listOf("lt", "en", "es", "pt", "ru") } ?: base.language,
+                voiceFilter = j.optBoolean("voiceFilter", base.voiceFilter),
+                maybeDays = j.optInt("maybeDays", base.maybeDays).coerceIn(1, 60),
             )
         }
     }
@@ -54,6 +64,21 @@ class Dictaphone(private val ctx: Context, cfg: Config) {
     internal val pendingDir = File(root, "pending")
     private val stateFile = File(root, "state.json")
     private val settingsFile = File(root, "settings.json")
+    private val maybeDir = File(root, "maybe")
+    private val voicesFile = File(root, "voices.json")
+    val speakers = Speakers(ctx.assets)
+    @Volatile var voices: List<Voice> = runCatching {
+        JSONArray(voicesFile.readText()).let { a -> (0 until a.length()).map { Voice.from(a.getJSONObject(it)) } }
+    }.getOrDefault(emptyList()); private set
+
+    /** Someone reading aloud to add their voice: speech-only samples collected live from the mic. */
+    private class Enrollment(val name: String, val started: Long) {
+        val pcm = java.io.ByteArrayOutputStream()
+        @Volatile var speechMs = 0L
+        @Volatile var result: String? = null
+    }
+    @Volatile private var enrolling: Enrollment? = null
+    @Volatile private var lastEnroll: Enrollment? = null
     private val spool = Spool(File(root, "spool"))
     internal val lock = Object()
 
@@ -160,6 +185,12 @@ class Dictaphone(private val ctx: Context, cfg: Config) {
                 val sp = enh.process(mono, out)
                 for (i in 0 until hop) { bytes[2 * i] = out[i].toInt().toByte(); bytes[2 * i + 1] = (out[i].toInt() shr 8).toByte() }
                 spool.append(bytes, bytes.size, now)
+                enrolling?.let { e ->
+                    if (sp && e.result == null) { e.pcm.write(bytes, 0, bytes.size); e.speechMs += hop * 1000L / RATE }
+                    if (e.result == null && (e.speechMs >= ENROLL_SPEECH_MS || now - e.started > ENROLL_MAX_MS)) {
+                        e.result = "working"; exec.execute { finishEnroll(e) }
+                    }
+                }
                 if (sp) {
                     if (speechStart < 0) speechStart = now - 500     // the detector needs ~0.3 s to be sure
                     synchronized(lock) { planner.addSpeech(Span(speechStart, now)) }
@@ -197,6 +228,100 @@ class Dictaphone(private val ctx: Context, cfg: Config) {
             }
         }
         if (actions.isNotEmpty()) saveState()
+        cleanMaybe()
+    }
+
+    private var lastClean = 0L
+
+    /** Other-voice recordings are kept [Settings.maybeDays] days (the screen says so), then deleted. */
+    private fun cleanMaybe() {
+        val now = System.currentTimeMillis()
+        if (now - lastClean < 3600_000L) return
+        lastClean = now
+        val limit = now - settings.maybeDays * DAY_MS
+        for (j in maybeDir.walkTopDown().filter { it.isFile && it.name.endsWith(".json") && it.parentFile?.name != "clips" }.toList()) {
+            val start = runCatching { JSONObject(j.readText()).getLong("startMs") }.getOrDefault(now)
+            if (start >= limit) continue
+            val base = j.name.removeSuffix(".json")
+            listOf("json", "m4a", "txt").forEach { File(j.parentFile, "$base.$it").delete() }
+            val id = "${j.parentFile!!.name.replace("-", "")}-$base-"
+            File(maybeDir, "clips").listFiles { f -> f.name.startsWith(id) }?.forEach { it.delete() }
+            if (j.parentFile!!.list()?.isEmpty() == true) j.parentFile!!.delete()
+            Log.i(TAG, "deleted other-voice recording ${j.parentFile!!.name}/$base (older than ${settings.maybeDays} days)")
+        }
+    }
+
+    /** Fingerprints of a stretch of the tape (for one clip). */
+    private fun fingerprints(from: Long, to: Long): List<FloatArray> = VoiceId.windows(to - from).mapNotNull { w ->
+        val buf = java.io.ByteArrayOutputStream()
+        spool.read(from + w.start, from + w.end) { b, n -> buf.write(b, 0, n) }
+        val b = buf.toByteArray()
+        if (b.size < RATE) null else speakers.fingerprint(FloatArray(b.size / 2) { i -> ((b[2 * i].toInt() and 0xff) or (b[2 * i + 1].toInt() shl 8)).toShort() / 32768f })
+    }
+
+    fun startEnroll(name: String): JSONObject {
+        val n = Voice.cleanName(name) ?: return status().put("error", "Name: 1–24 letters")
+        if (capture?.isAlive != true) return status().put("error", "The microphone is not recording")
+        if (!speakers.available) return status().put("error", speakers.error ?: "voice model missing")
+        enrolling = Enrollment(n, System.currentTimeMillis())
+        return status()
+    }
+
+    fun cancelEnroll(): JSONObject { enrolling = null; return status() }
+
+    private fun finishEnroll(e: Enrollment) {
+        val b = e.pcm.toByteArray()
+        val samples = FloatArray(b.size / 2) { i -> ((b[2 * i].toInt() and 0xff) or (b[2 * i + 1].toInt() shl 8)).toShort() / 32768f }
+        val win = (VoiceId.WINDOW_MS * RATE / 1000).toInt()
+        val prints = (0..samples.size - win step win).mapNotNull { a -> speakers.fingerprint(samples.copyOfRange(a, a + win)) }
+        e.result = if (prints.size < 3) "Too little speech heard (${e.speechMs / 1000} s). Read the text again, a bit closer."
+        else synchronized(lock) {
+            val old = voices.firstOrNull { it.name.equals(e.name, ignoreCase = true) }
+            // reading again adds to the voice (weighted by seconds), so a profile gets better over time
+            val emb = if (old == null) VoiceId.mean(prints) else {
+                val k = (old.seconds / 3).toInt().coerceIn(1, 20)
+                VoiceId.mean(List(k) { old.embedding } + prints)
+            }
+            val v = Voice(old?.name ?: e.name, emb, (old?.seconds ?: 0.0) + prints.size * 3.0, System.currentTimeMillis())
+            voices = voices.filter { it !== old } + v
+            voicesFile.writeText(JSONArray(voices.map { it.json() }).toString())
+            Log.i(TAG, "voice ${v.name}: ${prints.size} windows")
+            "ok"
+        }
+        lastEnroll = e
+        if (enrolling === e) enrolling = null
+    }
+
+    fun removeVoice(name: String): JSONObject = synchronized(lock) {
+        voices = voices.filter { it.name != name }
+        voicesFile.writeText(JSONArray(voices.map { it.json() }).toString())
+        status()
+    }
+
+    /** "Keep" on an other-voice recording: back to recordings/ and its speech goes to the transcriber. */
+    fun keep(id: String): JSONObject = synchronized(lock) {
+        val rel = id.removePrefix("_maybe/")
+        val jf = File(maybeDir, "$rel.json")
+        if (!jf.exists()) return@synchronized status().put("error", "not found")
+        val dst = File(recDir, rel).parentFile!!.apply { mkdirs() }
+        val base = File(rel).name
+        for (ext in listOf("m4a", "txt")) File(maybeDir, "$rel.$ext").takeIf { it.exists() }?.renameTo(File(dst, "$base.$ext"))
+        val meta = JSONObject(jf.readText())
+        meta.put("id", rel).put("audio", "$rel.m4a").put("kept", true).put("other", false); meta.remove("expires")
+        val clips = meta.getJSONArray("clips")
+        for (i in 0 until clips.length()) {
+            val c = clips.getJSONObject(i)
+            val cid = c.getString("id")
+            val a = File(maybeDir, "clips/$cid.m4a"); val j = File(maybeDir, "clips/$cid.json")
+            if (a.exists() && j.exists()) {
+                a.renameTo(File(pendingDir, "$cid.m4a"))
+                File(pendingDir, "$cid.json").writeText(JSONObject(j.readText()).put("recording", rel).toString()); j.delete()
+                c.put("status", "pending")
+            }
+        }
+        File(dst, "$base.json").writeText(meta.toString(1)); jf.delete()
+        uploader.wake()
+        status()
     }
 
     private val dayFmt get() = SimpleDateFormat("yyyy-MM-dd", Locale.US)
@@ -204,7 +329,12 @@ class Dictaphone(private val ctx: Context, cfg: Config) {
     private fun iso(ms: Long) = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", Locale.US).format(Date(ms))
 
     private fun export(a: Planner.Action.Export) {
-        val dir = File(recDir, dayFmt.format(Date(a.from)))
+        val clips = clipsFor(a.speech, a.from, a.to)
+        // Family or other? Only when voices are taught and the filter is on; otherwise everything is family.
+        val filter = settings.voiceFilter && voices.isNotEmpty() && speakers.available
+        val verdicts = clips.map { c -> if (filter) VoiceId.judge(fingerprints(a.from + c.start, a.from + c.end), voices) else VoiceId.Verdict(true, null, 0.0, 0) }
+        val otherOnly = filter && clips.isNotEmpty() && verdicts.none { it.family }
+        val dir = File(if (otherOnly) maybeDir else recDir, dayFmt.format(Date(a.from)))
         var base = timeFmt.format(Date(a.from)); var k = 1
         while (File(dir, "$base.m4a").exists()) base = timeFmt.format(Date(a.from)) + "-" + k++
         val m4a = File(dir, "$base.m4a")
@@ -213,14 +343,21 @@ class Dictaphone(private val ctx: Context, cfg: Config) {
         if (!m4a.exists()) { Log.w(TAG, "nothing to export ${a.from}..${a.to}"); return }
         val rel = "${dir.name}/$base"
         val speechRel = a.speech.map { Span(it.start - a.from, it.end - a.from) }
-        val clips = clipsFor(a.speech, a.from, a.to)
         val clipArr = JSONArray()
+        val clipsDir = if (otherOnly) File(maybeDir, "clips").apply { mkdirs() } else pendingDir
         for ((i, c) in clips.withIndex()) {
             val id = "${dir.name.replace("-", "")}-$base-$i"
-            AacWriter(File(pendingDir, "$id.m4a")).use { w -> spool.read(a.from + c.start, a.from + c.end) { b, n -> w.write(b, n) } }
-            File(pendingDir, "$id.json").writeText(JSONObject().put("id", id).put("recording", rel).put("offsetMs", c.start)
-                .put("durationMs", c.length).put("recordedAt", iso(a.from + c.start)).put("language", settings.language).toString())
-            clipArr.put(JSONObject().put("id", id).put("offsetSec", c.start / 1000.0).put("durationSec", c.length / 1000.0).put("status", "pending"))
+            val v = verdicts[i]
+            val status = when { otherOnly -> "other"; v.family -> "pending"; else -> "other" }
+            // other voices inside a family conversation: no transcript (their audio stays in the recording)
+            if (v.family || otherOnly) {
+                AacWriter(File(clipsDir, "$id.m4a")).use { w -> spool.read(a.from + c.start, a.from + c.end) { b, n -> w.write(b, n) } }
+                File(clipsDir, "$id.json").writeText(JSONObject().put("id", id).put("recording", rel).put("offsetMs", c.start)
+                    .put("durationMs", c.length).put("recordedAt", iso(a.from + c.start)).put("language", settings.language)
+                    .put("voice", v.voice ?: JSONObject.NULL).toString())
+            }
+            clipArr.put(JSONObject().put("id", id).put("offsetSec", c.start / 1000.0).put("durationSec", c.length / 1000.0).put("status", status)
+                .put("voice", v.voice ?: JSONObject.NULL).put("voiceScore", if (filter) Math.round(v.score * 100) / 100.0 else JSONObject.NULL))
         }
         val meta = JSONObject()
             .put("id", rel).put("audio", "$rel.m4a").put("start", iso(a.from)).put("end", iso(a.to)).put("startMs", a.from)
@@ -229,9 +366,11 @@ class Dictaphone(private val ctx: Context, cfg: Config) {
             .put("speechSec", speechRel.sumOf { it.length } / 1000.0)
             .put("padMinutes", settings.padMinutes).put("enhanced", if (settings.denoise) "hp90+nr+agc+limiter" else "hp90+agc+limiter")
             .put("clips", clipArr).put("transcript", JSONObject().put("source", "ai").put("text", "").put("segments", JSONArray()))
+            .put("voices", if (filter) JSONArray(verdicts.mapNotNull { it.voice }.distinct()) else JSONObject.NULL)
+        if (otherOnly) meta.put("other", true).put("expires", iso(a.from + settings.maybeDays * DAY_MS))
         synchronized(lock) { File(dir, "$base.json").writeText(meta.toString(1)) }
         lastExport = rel
-        Log.i(TAG, "saved $rel (${secs.toInt()} s, ${clips.size} clips)")
+        Log.i(TAG, "saved ${if (otherOnly) "other-voice " else ""}$rel (${secs.toInt()} s, ${clips.size} clips)")
         uploader.wake()
     }
 
@@ -242,11 +381,13 @@ class Dictaphone(private val ctx: Context, cfg: Config) {
         if (!jf.exists()) return@synchronized
         val meta = JSONObject(jf.readText())
         val off = clip.getLong("offsetMs") / 1000.0
+        val voice = clip.opt("voice").takeIf { it is String }
         val tr = meta.getJSONObject("transcript")
         val all = tr.getJSONArray("segments").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.toMutableList()
         val segs = result.optJSONArray("segments") ?: JSONArray()
         for (i in 0 until segs.length()) segs.getJSONObject(i).let {
-            all.add(JSONObject().put("start", off + it.optDouble("start")).put("end", off + it.optDouble("end")).put("text", it.optString("text")))
+            all.add(JSONObject().put("start", off + it.optDouble("start")).put("end", off + it.optDouble("end")).put("text", it.optString("text"))
+                .put("voice", voice ?: JSONObject.NULL))
         }
         all.sortBy { it.optDouble("start") }
         tr.put("segments", JSONArray(all)).put("text", all.joinToString(" ") { it.optString("text") }.trim()).put("model", result.optString("model"))
@@ -255,7 +396,10 @@ class Dictaphone(private val ctx: Context, cfg: Config) {
         jf.writeText(meta.toString(1))
         val startMs = meta.getLong("startMs")
         val clock = SimpleDateFormat("HH:mm:ss", Locale.US)
-        File(recDir, "$rel.txt").writeText(all.joinToString("\n") { "[${clock.format(Date(startMs + (it.optDouble("start") * 1000).toLong()))}] ${it.optString("text")}" } + "\n")
+        File(recDir, "$rel.txt").writeText(all.joinToString("\n") { s ->
+            val who = s.opt("voice").takeIf { it is String }?.let { "$it: " } ?: ""
+            "[${clock.format(Date(startMs + (s.optDouble("start") * 1000).toLong()))}] $who${s.optString("text")}"
+        } + "\n")
     }
 
     internal fun markClipFailed(clip: JSONObject, why: String) = synchronized(lock) {
@@ -287,18 +431,27 @@ class Dictaphone(private val ctx: Context, cfg: Config) {
         .put("pendingClips", (pendingDir.listFiles { f -> f.name.endsWith(".json") } ?: emptyArray()).size)
         .put("lastSaved", lastExport ?: JSONObject.NULL)
         .put("transcriber", uploader.status())
+        .put("voices", JSONObject()
+            .put("model", speakers.error ?: if (voices.isEmpty()) "not loaded yet" else if (speakers.available) "ok" else "missing")
+            .put("list", JSONArray(voices.map { JSONObject().put("name", it.name).put("seconds", it.seconds) }))
+            .put("enrolling", enrolling?.let { JSONObject().put("name", it.name).put("speechSec", it.speechMs / 1000).put("needSec", ENROLL_SPEECH_MS / 1000)
+                .put("leftSec", ((ENROLL_MAX_MS - (System.currentTimeMillis() - it.started)) / 1000).coerceAtLeast(0)) } ?: JSONObject.NULL)
+            .put("last", lastEnroll?.let { JSONObject().put("name", it.name).put("result", it.result) } ?: JSONObject.NULL))
 
     /** Newest recordings first, with the start of their transcript. */
     fun recordings(limit: Int = 40): JSONArray {
-        val files = (recDir.listFiles() ?: emptyArray()).filter { it.isDirectory }.sortedByDescending { it.name }
+        fun list(base: File) = (base.listFiles() ?: emptyArray()).filter { it.isDirectory && it.name != "clips" }.sortedByDescending { it.name }
             .asSequence().flatMap { d -> (d.listFiles { f -> f.name.endsWith(".json") } ?: emptyArray()).sortedByDescending { it.name }.asSequence() }
             .take(limit).toList()
-        return JSONArray(files.mapNotNull { f ->
+        val files = (list(recDir).map { it to "" } + list(maybeDir).map { it to "_maybe/" })
+            .sortedByDescending { (f, _) -> f.parentFile!!.name + "/" + f.name }.take(limit)
+        return JSONArray(files.mapNotNull { (f, prefix) ->
             runCatching {
                 val m = JSONObject(synchronized(lock) { f.readText() })
                 val clips = m.optJSONArray("clips") ?: JSONArray()
                 val st = (0 until clips.length()).map { clips.getJSONObject(it).optString("status") }
-                JSONObject().put("id", m.getString("id")).put("audio", m.getString("audio")).put("start", m.getString("start"))
+                JSONObject().put("id", prefix + m.getString("id")).put("audio", prefix + m.getString("audio")).put("start", m.getString("start"))
+                    .put("other", prefix.isNotEmpty()).put("expires", m.opt("expires") ?: JSONObject.NULL).put("voices", m.opt("voices") ?: JSONObject.NULL)
                     .put("durationSec", m.optDouble("durationSec")).put("speechSec", m.optDouble("speechSec"))
                     .put("text", m.getJSONObject("transcript").optString("text"))
                     .put("clips", st.size).put("done", st.count { it == "done" }).put("failed", st.count { it == "failed" })
@@ -308,7 +461,8 @@ class Dictaphone(private val ctx: Context, cfg: Config) {
 
     /** A file under recordings/ for the web UI (audio, .txt, .json), or null. */
     fun file(rel: String): File? {
-        val f = File(recDir, rel).canonicalFile
-        return if (f.path.startsWith(recDir.canonicalPath + File.separator) && f.isFile) f else null
+        val base = if (rel.startsWith("_maybe/")) maybeDir else recDir
+        val f = File(base, rel.removePrefix("_maybe/")).canonicalFile
+        return if (f.path.startsWith(base.canonicalPath + File.separator) && f.isFile) f else null
     }
 }

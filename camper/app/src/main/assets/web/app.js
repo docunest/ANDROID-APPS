@@ -364,6 +364,7 @@ function dictHTML() {
   const top = `<div class="top"><button class="back" data-act="go:home" aria-label="Back">${ICON_BACK}</button><div class="dtitle">Dictaphone</div></div>`;
   if (!D || !D.settings) return `<div class="screen">${top}<div class="panel"><div class="note">${esc(st.t)}. ${esc(st.s)}</div></div></div>`;
   const on = D.settings.enabled;
+  const vcount = D.voices && D.voices.list ? D.voices.list.length : 0;
   const lvl = Math.max(0, Math.min(100, (D.levelDb + 70) * 1.6)), fl = Math.max(0, Math.min(100, (D.floorDb + 70) * 1.6));
   const tr = D.transcriber || {};
   const trLine = !tr.configured ? 'Transcripts off: the Z1 needs DICTAPHONE_TOKEN in camper.env'
@@ -372,7 +373,13 @@ function dictHTML() {
   const recs = (D.recordings || []).map((r) => {
     const t = new Date(r.start);
     const state = r.clips === 0 ? '' : r.done === r.clips ? '' : r.failed ? ' · ⚠ some text failed' : ` · text ${r.done}/${r.clips}`;
-    return `<button class="rec" data-act="play:${esc(r.id)}"><div class="rt"><b>${t.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${t.toTimeString().slice(0, 5)}</b><span>${fmtDur(r.durationSec)} · speech ${fmtDur(r.speechSec)}${state}</span></div>
+    if (r.other) {
+      const days = r.expires ? Math.max(0, Math.ceil((new Date(r.expires) - Date.now()) / 86400000)) : 0;
+      return `<div class="rec other"><button class="rbody" data-act="play:${esc(r.id)}"><div class="rt"><b>${t.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${t.toTimeString().slice(0, 5)}</b><span>${fmtDur(r.durationSec)} · other voices (TV?)</span></div>
+        <div class="rx">No transcript. Deleted in ${days} day${days === 1 ? '' : 's'}.</div></button><button class="keep" data-act="keep:${esc(r.id)}">Keep</button></div>`;
+    }
+    const who = r.voices && r.voices.length ? ' · ' + r.voices.map(esc).join(', ') : '';
+    return `<button class="rec" data-act="play:${esc(r.id)}"><div class="rt"><b>${t.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${t.toTimeString().slice(0, 5)}</b><span>${fmtDur(r.durationSec)} · speech ${fmtDur(r.speechSec)}${who}${state}</span></div>
       <div class="rx">${esc(r.text ? r.text.slice(0, 140) : r.clips ? '…' : 'no words found')}</div></button>`;
   }).join('') || '<div class="note">No recordings yet. Speak in the room; a recording is saved once it has been quiet for the padding time.</div>';
   return `<div class="screen">${top}<div class="body2">
@@ -384,7 +391,8 @@ function dictHTML() {
       <div><div class="h">KEEP BEFORE &amp; AFTER SPEECH</div>
         <div class="pm2"><button data-act="dict:pad:-" aria-label="Less">−</button><span>${fmtPad(D.settings.padMinutes)}</span><button data-act="dict:pad:+" aria-label="More">+</button></div></div>
       <div class="meter" title="sound level vs room noise"><div style="width:${lvl}%;background:${D.speaking ? '#FF4D4D' : '#5CC8FF'}"></div><i style="left:${fl}%"></i></div>
-      <button class="adjust" data-act="dict:denoise" style="margin-top:0">Noise cleanup: ${D.settings.denoise ? 'on' : 'off'}</button>
+      <div class="two"><button class="adjust" data-act="dict:denoise" style="margin-top:0">Cleanup ${D.settings.denoise ? 'on' : 'off'}</button>
+        <button class="adjust" data-act="dict:voices" style="margin-top:0">Voices${vcount ? ` · ${vcount}` : ''}</button></div>
       <div class="note" style="font-size:12px">${esc(trLine)}<br>${esc(D.mic || '')}${D.freeMb >= 0 ? ` · ${(D.freeMb / 1000).toFixed(1)} GB free` : ''}</div>
     </div></div></div>`;
 }
@@ -405,7 +413,68 @@ async function loadDict() {
     const j = await r.json();
     if (ui.screen !== 'dict' && D) j.recordings = D.recordings;
     D = j;
+    updateVoices();
   } catch (e) { /* the camper state poll shows "not reachable" */ }
+}
+
+async function dictPost(url, body) {
+  try {
+    const r = await fetch(url, { method: 'POST', body: JSON.stringify(body) });
+    const j = await r.json();
+    if (j.error) toast(j.error);
+    if (j.settings) D = Object.assign(D || {}, j);
+    await loadDict();
+  } catch (e) { toast('Camper not reachable'); }
+  render(); updateVoices();
+}
+
+// Voices: family members read a text aloud once; speech with none of their voices (TV) is set aside.
+// Also an overlay outside #stage, so typing a name isn't wiped by the 3-second refresh.
+const READ_TEXT = 'Labas. Aš skaitau šį tekstą, kad diktofonas išmoktų mano balsą. Mes gyvename kemperyje ir keliaujame po Ispaniją ir Portugaliją. ' +
+  'Rytais geriame kavą prie jūros, o vakarais žiūrime saulėlydį. Kartais sustojame prie seno tilto, pilies ar žvejų uosto. ' +
+  'Vaikai mėgsta traukinius, kalnus ir dideles gamyklas. Šiandien gera diena, ir aš kalbu ramiai, kaip visada.';
+function openVoices() {
+  closeVoices();
+  const el = document.createElement('div');
+  el.id = 'voices';
+  el.innerHTML = `<div class="pbox"><div class="ptop"><b>Family voices</b><button data-close aria-label="Close">✕</button></div>
+    <div class="note vinfo">Speech with none of these voices (TV, radio) is kept ${(D && D.settings && D.settings.maybeDays) || 7} days without a transcript, then deleted. Without voices everything is kept.</div>
+    <div class="vlist"></div>
+    <div class="vadd"><input class="vname" maxlength="24" placeholder="Name (e.g. Ona)" autocomplete="off"><button class="vstart">Teach voice</button></div>
+    <div class="vprog"></div>
+    <div class="vtext">${esc(READ_TEXT)}</div></div>`;
+  el.addEventListener('click', (e) => {
+    if (e.target === el || e.target.closest('[data-close]')) return closeVoices();
+    const rm = e.target.closest('[data-rm]');
+    if (rm) return dictPost('api/dictaphone/voices', { action: 'remove', name: rm.dataset.rm });
+    if (e.target.closest('.vcancel')) return dictPost('api/dictaphone/voices', { action: 'cancel' });
+    if (e.target.closest('.vstart')) {
+      const name = el.querySelector('.vname').value.trim();
+      if (!name) return toast('Type a name first');
+      el.querySelector('.vname').blur();
+      dictPost('api/dictaphone/voices', { action: 'enroll', name });
+    }
+  });
+  document.body.appendChild(el);
+  updateVoices();
+}
+function closeVoices() { const v = document.getElementById('voices'); if (v) v.remove(); }
+function updateVoices() {
+  const el = document.getElementById('voices');
+  if (!el || !D || !D.voices) return;
+  const V = D.voices;
+  el.querySelector('.vlist').innerHTML = V.list.length ? V.list.map((v) => `<div class="vrow"><b>${esc(v.name)}</b><span>${Math.round(v.seconds)} s learned</span><button data-rm="${esc(v.name)}" aria-label="Remove ${esc(v.name)}">Remove</button></div>`).join('')
+    : '<div class="note">No voices yet.</div>';
+  const p = el.querySelector('.vprog');
+  if (V.enrolling) {
+    const pct = Math.min(100, V.enrolling.speechSec / V.enrolling.needSec * 100);
+    p.innerHTML = `<div class="warnnote">🎙 ${esc(V.enrolling.name)}: read the text below aloud, from where you usually sit. ${V.enrolling.speechSec}/${V.enrolling.needSec} s heard · ${V.enrolling.leftSec} s left</div>
+      <div class="meter"><div style="width:${pct}%;background:#FF4D4D"></div></div><button class="vcancel adjust" style="margin-top:0">Cancel</button>`;
+  } else if (V.last && V.last.result && V.last.result !== 'working') {
+    p.innerHTML = `<div class="note">${V.last.result === 'ok' ? `✓ ${esc(V.last.name)} learned. Reading again later makes it better.` : esc(V.last.result)}</div>`;
+  } else p.innerHTML = V.model && V.model !== 'ok' && V.model !== 'not loaded yet' ? `<div class="warnnote">${esc(V.model)}</div>` : '';
+  el.querySelector('.vstart').disabled = !!V.enrolling;
+  el.classList.toggle('busy', !!V.enrolling);   // while reading: only progress + the text
 }
 
 // Player: outside #stage so the 3-second re-render doesn't stop the audio.
@@ -486,9 +555,11 @@ function handle(a, b, c) {
       return;
     case 'go': ui.screen = b; ui.sheet = null; if (b === 'dict') loadDict().then(render); break;
     case 'play': openPlayer([b, c].filter(Boolean).join(':')); return;
+    case 'keep': dictPost('api/dictaphone/keep', { id: b }).then(() => toast('Kept: it will be transcribed')); return;
     case 'dict': {
       if (!D || !D.settings) return;
       if (b === 'toggle') dictSet({ enabled: !D.settings.enabled });
+      else if (b === 'voices') openVoices();
       else if (b === 'denoise') dictSet({ denoise: !D.settings.denoise });
       else if (b === 'pad') {
         const i = PADS.findIndex((x) => x >= D.settings.padMinutes - 1e-6);
@@ -564,7 +635,8 @@ function setDim(on) {
 }
 setInterval(() => {
   const idle = Date.now() - lastTouch;
-  if (idle > 90000 && !playing() && (ui.screen !== 'home' || ui.sheet)) { ui.screen = 'home'; ui.sheet = null; closePlayer(); render(); }
+  const teaching = D && D.voices && D.voices.enrolling;
+  if (idle > 90000 && !playing() && !teaching && (ui.screen !== 'home' || ui.sheet)) { ui.screen = 'home'; ui.sheet = null; closePlayer(); closeVoices(); render(); }
   setDim(night() && idle > 60000);
 }, 5000);
 document.addEventListener('pointerdown', (e) => {
@@ -578,7 +650,7 @@ document.addEventListener('pointerdown', (e) => {
 document.addEventListener('click', (e) => { if (swallowClick) { swallowClick = false; e.preventDefault(); e.stopPropagation(); } }, true);
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 // Android Back button in the Camper app: close a sheet, else go to the home screen
-window.camperBack = () => { if (document.getElementById('player')) closePlayer(); else if (ui.sheet) ui.sheet = null; else ui.screen = 'home'; render(); };
+window.camperBack = () => { if (document.getElementById('voices')) closeVoices(); else if (document.getElementById('player')) closePlayer(); else if (ui.sheet) ui.sheet = null; else ui.screen = 'home'; render(); };
 async function keepAwake() { try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); } catch (e) { /* needs https or localhost */ } }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
 keepAwake();

@@ -5,3 +5,5 @@ app/build/
 local.properties
 # device keys never go in the repo
 *.env
+# voice model (29 MB): downloaded by CI, see .github/workflows/camper.yml
+app/src/main/assets/voice/*.onnx

@@ -43,6 +43,16 @@ The Z1 listens to the room all the time and keeps only the time around speech:
 - **Saved as** `recordings/<date>/<time>.m4a` (AAC 32 kbit/s ≈ 14 MB per hour) + `.json` (speech
   spans, transcript segments, marked `source: ai`) + `.txt` (transcript with clock times). The app
   never deletes recordings; it pauses at 300 MB free.
+- **Family voices vs TV** (`VoiceId.kt`, `Speakers.kt`): each family member taps *Voices → Teach voice*
+  and reads the shown text (~15 s of speech). The Z1 then fingerprints every saved speech part on the
+  phone itself (sherpa-onnx + 3D-Speaker CAM++, ~0.5 s per 3 s of audio, nothing leaves the Z1):
+  - a family voice anywhere in a part → kept and transcribed, labelled with the name (`Ona: …`);
+  - other voices inside a family conversation → stay in the audio, no transcript;
+  - a recording with only other voices (TV, radio) → `maybe/`, no transcript, **deleted after 7 days**
+    unless *Keep* is tapped (then it is moved back and transcribed).
+  No voices taught, or the filter off → everything is kept as before. Proof on synthetic room audio
+  (Azure voices, reverb + noise): own voice 0.66–0.84, eight other voices ≤ 0.26, threshold 0.45.
+  The model (29 MB, checked by SHA-256) is added to the APK by CI; the APK is 32-bit ARM only (~42 MB).
 - **Transcript**: only the speech parts (not the padding) go to MapPal `/api/dictaphone/transcribe`
   (Whisper large-v3, Lithuanian). Clips wait in `pending/` through any outage and are retried; the
   audio is always the ground truth, so a failed transcript can be redone later.
