@@ -1,1 +1,1 @@
-{"lastAudit": "2026-11-24T22:14:29Z", "result": "ponas (Gradle): AGP 8.7.3, Kotlin 2.0.21, androidx.core 1.13.1, webkit 1.11.0, no known CVEs; CI build ok. reelbox npm: 4 moderate, reelbox/native: 3 moderate (glob/minimatch in build tools only), fixes need major bumps (vite-plugin-pwa 1.x, expo 52), not applied."}
+{"lastAudit": "2026-11-30T05:55:18Z", "result": "camper (Gradle): AGP 8.7.3, Kotlin 2.0.21, no new deps, 41 tests + release build ok. reelbox npm: 4 moderate, reelbox/native: 3 moderate (build tools only, fixes need major bumps), unchanged."}

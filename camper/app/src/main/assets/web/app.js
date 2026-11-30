@@ -4,8 +4,9 @@
 
 const $stage = document.getElementById('stage');
 let S = null;
+let D = null;   // room dictaphone status (/api/dictaphone)
 const dieselOn = () => !!(S && S.diesel && S.diesel.connected);
-const ui = { screen: ['adjust', 'weather'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home', sheet: null, tab: 'floor', wxView: 'now', wxSrc: 'camper', offline: false, toast: null };
+const ui = { screen: ['adjust', 'weather', 'dict'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home', sheet: null, tab: 'floor', wxView: 'now', wxSrc: 'camper', offline: false, toast: null };
 
 const COLORS = { max: '#FF6A3D', diesel: '#FF8A3D', floor: '#FFB547', off: '#7D8792', cool: '#5CC8FF', coolmax: '#3FA8FF' };
 const LADDER = [
@@ -171,7 +172,7 @@ function homeHTML() {
       ${weatherCardHTML()}
       <div class="lower">
         <div class="col">${devicesHTML()}<button class="adjust" data-act="go:adjust">${ICON_SLIDERS}<span>Adjust &amp; schedules</span></button></div>
-        <div class="col">${alertsHTML()}</div>
+        <div class="col">${alertsHTML()}${dictPillHTML()}</div>
       </div>
     </div>
   </div>`;
@@ -337,10 +338,98 @@ function sheetHTML() {
 
 // ---------- plumbing ----------
 
+// ---------- dictaphone ----------
+// The Z1 records the room and keeps the minutes around speech (camper/…/dictaphone). Audio and transcripts stay on the Z1.
+
+function dictState() {
+  if (!D || D.error === 'dictaphone not running') return { c: 'var(--mute)', t: 'Dictaphone off', short: 'Off', s: '' };
+  if (D.error) return { c: '#FF6A3D', t: 'Dictaphone problem', short: 'Problem', s: D.error };
+  if (!D.settings.enabled) return { c: 'var(--mute)', t: 'Dictaphone paused', short: 'Paused', s: 'Not recording' };
+  if (D.speaking) return { c: '#FF4D4D', t: 'Recording · speech', short: 'Recording', s: '' };
+  return { c: '#FF4D4D', t: 'Listening', short: 'Listening', s: `keeps ${fmtPad(D.settings.padMinutes)} around speech` };
+}
+const fmtPad = (m) => m < 1 ? `${Math.round(m * 60)} s` : `${+m.toFixed(2)} min`;
+const fmtDur = (sec) => sec >= 3600 ? `${Math.floor(sec / 3600)} h ${Math.round(sec % 3600 / 60)} min` : sec >= 60 ? `${Math.round(sec / 60)} min` : `${Math.round(sec)} s`;
+
+function dictPillHTML() {
+  const st = dictState();
+  const live = D && D.settings && D.settings.enabled && !D.error;
+  return `<button class="card dictpill" data-act="go:dict" aria-label="Dictaphone">
+    <span class="recdot${live && D.speaking ? ' on' : ''}" style="background:${st.c}${live ? '' : ';opacity:.5'}"></span>
+    <span class="n">${esc(st.short)}</span><span class="st">🎙</span></button>`;
+}
+
+function dictHTML() {
+  const st = dictState();
+  const top = `<div class="top"><button class="back" data-act="go:home" aria-label="Back">${ICON_BACK}</button><div class="dtitle">Dictaphone</div></div>`;
+  if (!D || !D.settings) return `<div class="screen">${top}<div class="panel"><div class="note">${esc(st.t)}. ${esc(st.s)}</div></div></div>`;
+  const on = D.settings.enabled;
+  const lvl = Math.max(0, Math.min(100, (D.levelDb + 70) * 1.6)), fl = Math.max(0, Math.min(100, (D.floorDb + 70) * 1.6));
+  const tr = D.transcriber || {};
+  const trLine = !tr.configured ? 'Transcripts off: the Z1 needs DICTAPHONE_TOKEN in camper.env'
+    : tr.lastError ? `Transcripts: ${tr.lastError}${tr.nextTry ? ' · retry ' + new Date(tr.nextTry).toTimeString().slice(0, 5) : ''}`
+    : tr.lastOk ? `Transcripts ok · last ${new Date(tr.lastOk).toTimeString().slice(0, 5)}` : 'Transcripts: waiting for speech';
+  const recs = (D.recordings || []).map((r) => {
+    const t = new Date(r.start);
+    const state = r.clips === 0 ? '' : r.done === r.clips ? '' : r.failed ? ' · ⚠ some text failed' : ` · text ${r.done}/${r.clips}`;
+    return `<button class="rec" data-act="play:${esc(r.id)}"><div class="rt"><b>${t.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${t.toTimeString().slice(0, 5)}</b><span>${fmtDur(r.durationSec)} · speech ${fmtDur(r.speechSec)}${state}</span></div>
+      <div class="rx">${esc(r.text ? r.text.slice(0, 140) : r.clips ? '…' : 'no words found')}</div></button>`;
+  }).join('') || '<div class="note">No recordings yet. Speak in the room; a recording is saved once it has been quiet for the padding time.</div>';
+  return `<div class="screen">${top}<div class="body2">
+    <div class="panel recs">${recs}</div>
+    <div class="panel">
+      <button class="bigtoggle" data-act="dict:toggle" style="${on ? 'border-color:#FF4D4D;background:#FF4D4D1F;color:#FF8A8A' : ''}">
+        <span class="recdot${on && D.speaking ? ' on' : ''}" style="background:${on ? '#FF4D4D' : 'var(--mute)'}"></span>${on ? (D.speaking ? 'Recording speech' : 'Listening') : 'Paused · tap to record'}</button>
+      ${D.error ? `<div class="warnnote">${esc(D.error)}</div>` : ''}
+      <div><div class="h">KEEP BEFORE &amp; AFTER SPEECH</div>
+        <div class="pm2"><button data-act="dict:pad:-" aria-label="Less">−</button><span>${fmtPad(D.settings.padMinutes)}</span><button data-act="dict:pad:+" aria-label="More">+</button></div></div>
+      <div class="meter" title="sound level vs room noise"><div style="width:${lvl}%;background:${D.speaking ? '#FF4D4D' : '#5CC8FF'}"></div><i style="left:${fl}%"></i></div>
+      <button class="adjust" data-act="dict:denoise" style="margin-top:0">Noise cleanup: ${D.settings.denoise ? 'on' : 'off'}</button>
+      <div class="note" style="font-size:12px">${esc(trLine)}<br>${esc(D.mic || '')}${D.freeMb >= 0 ? ` · ${(D.freeMb / 1000).toFixed(1)} GB free` : ''}</div>
+    </div></div></div>`;
+}
+
+const PADS = [0.25, 0.5, 1, 2, 3, 5, 10, 15, 20, 30];
+async function dictSet(patch) {
+  try {
+    const r = await fetch('api/dictaphone/settings', { method: 'POST', body: JSON.stringify(patch) });
+    const j = await r.json();
+    if (j.error) toast(j.error); else D = Object.assign(D || {}, j);
+  } catch (e) { toast('Camper not reachable'); }
+  render();
+}
+
+async function loadDict() {
+  try {
+    const r = await fetch(`api/dictaphone${ui.screen === 'dict' ? '?list=1' : ''}`, { cache: 'no-store' });
+    const j = await r.json();
+    if (ui.screen !== 'dict' && D) j.recordings = D.recordings;
+    D = j;
+  } catch (e) { /* the camper state poll shows "not reachable" */ }
+}
+
+// Player: outside #stage so the 3-second re-render doesn't stop the audio.
+async function openPlayer(id) {
+  closePlayer();
+  const el = document.createElement('div');
+  el.id = 'player';
+  el.innerHTML = `<div class="pbox"><div class="ptop"><b>${esc(id)}</b><button data-close aria-label="Close">✕</button></div>
+    <audio controls preload="metadata" src="dictaphone/${encodeURI(id)}.m4a"></audio>
+    <div class="ptext">Loading transcript…</div><a class="note" href="dictaphone/${encodeURI(id)}.m4a" download>Download audio</a></div>`;
+  el.addEventListener('click', (e) => { if (e.target === el || e.target.closest('[data-close]')) closePlayer(); });
+  document.body.appendChild(el);
+  try {
+    const r = await fetch(`dictaphone/${encodeURI(id)}.txt`, { cache: 'no-store' });
+    el.querySelector('.ptext').textContent = r.ok ? await r.text() : 'No transcript yet (it is made when the Z1 is online).';
+  } catch (e) { el.querySelector('.ptext').textContent = 'Transcript not available.'; }
+}
+function closePlayer() { const p = document.getElementById('player'); if (p) { const a = p.querySelector('audio'); if (a) a.pause(); p.remove(); } }
+const playing = () => { const a = document.querySelector('#player audio'); return !!(a && !a.paused); };
+
 function render() {
   if (!S) return;
   const toast = ui.toast ? `<div class="scrim" style="background:transparent;align-items:flex-end;pointer-events:none"><div class="alert" style="margin-bottom:12px"><div class="t">${esc(ui.toast)}</div></div></div>` : '';
-  const screen = ui.screen === 'adjust' ? adjustHTML() : ui.screen === 'weather' ? weatherHTML() : homeHTML();
+  const screen = ui.screen === 'adjust' ? adjustHTML() : ui.screen === 'weather' ? weatherHTML() : ui.screen === 'dict' ? dictHTML() : homeHTML();
   $stage.innerHTML = screen + sheetHTML() + toast;
 }
 
@@ -365,6 +454,7 @@ async function load() {
     const r = await fetch('api/state', { cache: 'no-store' });
     S = await r.json();
     ui.offline = false;
+    await loadDict();
   } catch (e) {
     ui.offline = true;
   }
@@ -394,7 +484,19 @@ function handle(a, b, c) {
       if (S.diesel && S.diesel.phase === 'run' && b !== S.position) { ui.nextPos = b; ui.sheet = 'stop'; break; }
       if (b !== S.position) { S.position = b; cmd({ action: 'position', value: b }); }
       return;
-    case 'go': ui.screen = b; ui.sheet = null; break;
+    case 'go': ui.screen = b; ui.sheet = null; if (b === 'dict') loadDict().then(render); break;
+    case 'play': openPlayer([b, c].filter(Boolean).join(':')); return;
+    case 'dict': {
+      if (!D || !D.settings) return;
+      if (b === 'toggle') dictSet({ enabled: !D.settings.enabled });
+      else if (b === 'denoise') dictSet({ denoise: !D.settings.denoise });
+      else if (b === 'pad') {
+        const i = PADS.findIndex((x) => x >= D.settings.padMinutes - 1e-6);
+        const j = Math.max(0, Math.min(PADS.length - 1, (i < 0 ? PADS.length - 1 : i) + (c === '+' ? 1 : -1)));
+        D.settings.padMinutes = PADS[j]; dictSet({ padMinutes: PADS[j] });
+      }
+      return;
+    }
     case 'srun': ui.sheetLevel = b; ui.sheet = 'dieselrun'; break;
     case 'dlvl': ui.sheetLevel = b; break;
     case 'drun': ui.sheet = null; cmd({ action: 'diesel', level: ui.sheetLevel, minutes: +b }); return;
@@ -462,7 +564,7 @@ function setDim(on) {
 }
 setInterval(() => {
   const idle = Date.now() - lastTouch;
-  if (idle > 90000 && (ui.screen !== 'home' || ui.sheet)) { ui.screen = 'home'; ui.sheet = null; render(); }
+  if (idle > 90000 && !playing() && (ui.screen !== 'home' || ui.sheet)) { ui.screen = 'home'; ui.sheet = null; closePlayer(); render(); }
   setDim(night() && idle > 60000);
 }, 5000);
 document.addEventListener('pointerdown', (e) => {
@@ -476,7 +578,7 @@ document.addEventListener('pointerdown', (e) => {
 document.addEventListener('click', (e) => { if (swallowClick) { swallowClick = false; e.preventDefault(); e.stopPropagation(); } }, true);
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 // Android Back button in the Camper app: close a sheet, else go to the home screen
-window.camperBack = () => { if (ui.sheet) ui.sheet = null; else ui.screen = 'home'; render(); };
+window.camperBack = () => { if (document.getElementById('player')) closePlayer(); else if (ui.sheet) ui.sheet = null; else ui.screen = 'home'; render(); };
 async function keepAwake() { try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); } catch (e) { /* needs https or localhost */ } }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
 keepAwake();

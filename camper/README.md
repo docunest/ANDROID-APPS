@@ -26,12 +26,40 @@ No cloud is used at runtime: both devices are controlled over the local network.
 - Cool / Cool+: AC cool 24° on low fan / 22° on high fan, floor off. Dehumidifier: AC dry with a timer, alongside heating.
 - Diesel / Max are shown but refused until the heater is connected.
 
+## Room dictaphone (package `dictaphone`, owner 2026-11-30)
+
+The Z1 listens to the room all the time and keeps only the time around speech:
+
+- **Retroactive filter.** Processed audio goes to a rolling tape on disk (`spool/`, one-minute files).
+  Every speech moment keeps **N minutes before and after** (default **3**, editable on the screen:
+  15 s … 30 min); overlapping windows become one recording; everything further from speech is deleted.
+  Long conversations are saved in 30-minute parts. A power cut loses nothing already on the tape.
+- **Voice detection** (`Vad.kt`): louder than the learned room noise, in the voice band, tonal, and
+  moving like syllables. Fans, fridge, hum, rain and steady tones don't trigger it.
+- **Audio cleanup for a 30 m² room** (`Enhancer.kt`, ~2 % CPU): both Z1 microphones averaged (if the
+  phone offers them), 90 Hz high-pass, gentle noise reduction (max −10 dB, so words stay natural),
+  voice-led auto gain (far and near voices at a similar level), soft limiter. "Noise cleanup" can be
+  switched off on the screen.
+- **Saved as** `recordings/<date>/<time>.m4a` (AAC 32 kbit/s ≈ 14 MB per hour) + `.json` (speech
+  spans, transcript segments, marked `source: ai`) + `.txt` (transcript with clock times). The app
+  never deletes recordings; it pauses at 300 MB free.
+- **Transcript**: only the speech parts (not the padding) go to MapPal `/api/dictaphone/transcribe`
+  (Whisper large-v3, Lithuanian). Clips wait in `pending/` through any outage and are retried; the
+  audio is always the ground truth, so a failed transcript can be redone later.
+- **Screen**: the home screen shows a 🎙 status button → Dictaphone screen: on/pause, padding,
+  live level, noise cleanup, recordings with player and transcript. Phones on the camper Wi-Fi see
+  the same at `http://<z1-ip>:8080/#dict`.
+- **Copy everything off**: `adb pull /sdcard/Android/data/com.docunest.camper/files/dictaphone/recordings`.
+
+Place the Z1 in the middle of the room's long wall, microphones (bottom edge) not facing a corner.
+
 ## Setup on the Z1 (once, over adb)
 
 ```sh
 adb install -r camper.apk
 adb shell mkdir -p /sdcard/Android/data/com.docunest.camper/files
 adb push camper.env /sdcard/Android/data/com.docunest.camper/files/camper.env   # device keys, never in git
+adb shell pm grant com.docunest.camper android.permission.RECORD_AUDIO      # dictaphone (or tap Allow once)
 adb shell cmd package set-home-activity com.docunest.camper/.MainActivity
 adb shell dumpsys deviceidle whitelist +com.docunest.camper
 adb shell am start -n com.docunest.camper/.MainActivity
@@ -41,6 +69,7 @@ adb shell am start -n com.docunest.camper/.MainActivity
 - `TUYA_THERMOSTAT_ID`, `TUYA_THERMOSTAT_LOCAL_KEY`
 - `MIDEA_AC_ID`, `MIDEA_AC_TOKEN`, `MIDEA_AC_KEY`
 - `CAMPER_LAT`, `CAMPER_LON` (city level)
+- `DICTAPHONE_TOKEN` (transcripts; uses `CAMPER_REMOTE_URL`, or `DICTAPHONE_URL` if set)
 
 To leave the kiosk: Settings → Apps → Default apps → Home app.
 

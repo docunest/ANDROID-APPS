@@ -3,7 +3,10 @@ package com.docunest.camper
 import android.content.res.AssetManager
 import android.util.Log
 import org.json.JSONObject
+import com.docunest.camper.dictaphone.Dictaphone
 import java.io.BufferedInputStream
+import java.io.File
+import java.io.RandomAccessFile
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 import java.net.InetSocketAddress
@@ -16,9 +19,13 @@ import java.util.concurrent.Executors
  *   GET  /api/state  -> controller snapshot
  *   GET  /api/devices -> self-description of every device: readings, controls (ranges/options), actions
  *   POST /api/cmd    -> controller command ({"action":"set"|"act",...} for any device, see Devices.kt)
+ *   GET  /api/dictaphone[?list=1]  -> room recorder status (+ newest recordings)
+ *   POST /api/dictaphone/settings  -> {"enabled", "padMinutes", "denoise", "language"}
+ *   GET  /dictaphone/<date>/<file> -> a recording's .m4a (with Range, for seeking), .txt or .json
  * Serves the Z1's own kiosk (127.0.0.1) and phones on the camper Wi-Fi.
  */
-class HttpServer(private val assets: AssetManager, private val controller: Controller, private val port: Int = 8080) {
+class HttpServer(private val assets: AssetManager, private val controller: Controller,
+                 private val dictaphone: Dictaphone? = null, private val port: Int = 8080) {
     private val pool = Executors.newCachedThreadPool()
     private var server: ServerSocket? = null
 
@@ -48,11 +55,14 @@ class HttpServer(private val assets: AssetManager, private val controller: Contr
             val requestLine = readLine(input) ?: return@runCatching
             val (method, rawPath) = requestLine.split(" ").let { it.getOrElse(0) { "" } to it.getOrElse(1) { "/" } }
             var length = 0
+            var range: String? = null
             while (true) {
                 val h = readLine(input) ?: break
                 if (h.isEmpty()) break
                 if (h.lowercase().startsWith("content-length:")) length = h.substringAfter(":").trim().toIntOrNull() ?: 0
+                if (h.lowercase().startsWith("range:")) range = h.substringAfter(":").trim()
             }
+            length = length.coerceAtMost(1_000_000)
             val body = ByteArray(length).also { var r = 0; while (r < length) { val n = input.read(it, r, length - r); if (n < 0) break; r += n } }
             val path = rawPath.substringBefore("?")
             val out = c.getOutputStream()
@@ -69,6 +79,18 @@ class HttpServer(private val assets: AssetManager, private val controller: Contr
                     val r = runCatching { controller.command(JSONObject(String(body, Charsets.UTF_8))) }
                         .getOrElse { JSONObject().put("ok", false).put("error", it.message ?: it.toString()) }
                     send(out, 200, "application/json", r.toString().toByteArray())
+                }
+                method == "GET" && path == "/api/dictaphone" -> send(out, 200, "application/json", (dictaphone?.let {
+                    if (rawPath.contains("list=1")) it.status().put("recordings", it.recordings()) else it.status() } ?: JSONObject().put("error", "dictaphone not running")).toString().toByteArray())
+                method == "POST" && path == "/api/dictaphone/settings" -> {
+                    val r = dictaphone?.let { d -> runCatching { d.updateSettings(JSONObject(String(body, Charsets.UTF_8))) }
+                        .getOrElse { JSONObject().put("error", it.message) } } ?: JSONObject().put("error", "dictaphone not running")
+                    Log.i(Controller.TAG, "dictaphone settings from ${c.inetAddress.hostAddress}")
+                    send(out, 200, "application/json", r.toString().toByteArray())
+                }
+                method == "GET" && path.startsWith("/dictaphone/") -> {
+                    val f = dictaphone?.file(java.net.URLDecoder.decode(path.removePrefix("/dictaphone/"), "UTF-8"))
+                    if (f == null) send(out, 404, "text/plain", "not found".toByteArray()) else sendFile(out, f, range)
                 }
                 method == "GET" -> {
                     val name = if (path == "/" || path.isEmpty()) "index.html" else path.trimStart('/')
@@ -98,6 +120,33 @@ class HttpServer(private val assets: AssetManager, private val controller: Contr
         out.write(("HTTP/1.1 $code $reason\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\n" +
             "Cache-Control: no-store\r\nConnection: close\r\n\r\n").toByteArray())
         out.write(body)
+        out.flush()
+    }
+
+    /** Streams a file; honours "Range: bytes=a-b" so the browser's audio player can seek. */
+    private fun sendFile(out: OutputStream, f: File, range: String?) {
+        val size = f.length()
+        var a = 0L; var b = size - 1; var partial = false
+        Regex("bytes=(\\d*)-(\\d*)").find(range ?: "")?.let { m ->
+            val (x, y) = m.destructured
+            if (x.isNotEmpty()) { a = x.toLong(); if (y.isNotEmpty()) b = minOf(y.toLong(), size - 1) }
+            else if (y.isNotEmpty()) a = maxOf(0, size - y.toLong())
+            partial = a in 0..b
+        }
+        if (!partial) { a = 0; b = size - 1 }
+        val type = when (f.extension) { "m4a" -> "audio/mp4"; "txt" -> "text/plain; charset=utf-8"; "json" -> "application/json"; else -> "application/octet-stream" }
+        out.write(((if (partial) "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes $a-$b/$size\r\n" else "HTTP/1.1 200 OK\r\n") +
+            "Content-Type: $type\r\nContent-Length: ${b - a + 1}\r\nAccept-Ranges: bytes\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n").toByteArray())
+        RandomAccessFile(f, "r").use { r ->
+            r.seek(a)
+            val buf = ByteArray(64 * 1024)
+            var left = b - a + 1
+            while (left > 0) {
+                val n = r.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
+                if (n <= 0) break
+                out.write(buf, 0, n); left -= n
+            }
+        }
         out.flush()
     }
 

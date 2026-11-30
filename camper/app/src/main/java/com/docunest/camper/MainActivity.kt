@@ -33,7 +33,9 @@ class MainActivity : Activity() {
         // Bluetooth scan for the diesel heater needs location on Android 11 (granted over adb on the Z1 anyway)
         val perms = if (Build.VERSION.SDK_INT >= 31) arrayOf("android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT")
         else arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION)
-        if (perms.any { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }) requestPermissions(perms, 1)
+        // + the room dictaphone's microphone
+        val wanted = perms + android.Manifest.permission.RECORD_AUDIO
+        if (wanted.any { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }) requestPermissions(wanted, 1)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         web = WebView(this).apply {
             setBackgroundColor(Color.parseColor("#0A0C0F"))
@@ -58,6 +60,13 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         hideBars()
+        // Android 11 opens the microphone only for a service started from the foreground: restart it from here.
+        CamperService.start(this)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        CamperService.start(this)   // re-declares the microphone type and starts recording if it was just allowed
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

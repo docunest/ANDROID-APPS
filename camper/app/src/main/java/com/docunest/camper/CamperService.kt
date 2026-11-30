@@ -22,6 +22,8 @@ class CamperService : Service() {
     companion object {
         private const val CHANNEL = "camper"
         @Volatile var running = false
+        /** The room recorder (null until the service runs). The kiosk pokes it on resume: see Dictaphone.ensureCapturing. */
+        @Volatile var dictaphone: com.docunest.camper.dictaphone.Dictaphone? = null
 
         fun start(ctx: Context) {
             val i = Intent(ctx, CamperService::class.java)
@@ -41,7 +43,7 @@ class CamperService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForegroundNow()
-        if (!running) startControl()
+        if (!running) startControl() else dictaphone?.ensureCapturing()
         return START_STICKY
     }
 
@@ -51,12 +53,16 @@ class CamperService : Service() {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val n = Notification.Builder(this, CHANNEL)
             .setContentTitle("Camper control running")
-            .setContentText("Floor heating and AC are being managed")
+            .setContentText("Climate control and room dictaphone")
             .setSmallIcon(R.drawable.ic_camper)
             .setOngoing(true)
             .setContentIntent(open)
             .build()
-        if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        // Microphone type only with the permission (else Android refuses to start the service at all).
+        val mic = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or
+            (if (mic) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0))
+        else if (Build.VERSION.SDK_INT >= 30 && mic) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         else startForeground(1, n)
     }
 
@@ -71,8 +77,11 @@ class CamperService : Service() {
 
         val c = Controller(applicationContext)
         controller = c
-        server = HttpServer(assets, c).also { runCatching { it.start() }.onFailure { e -> Log.e(Controller.TAG, "server", e) } }
         val cfg = Config.load(applicationContext)
+        val dict = runCatching { com.docunest.camper.dictaphone.Dictaphone(applicationContext, cfg).also { it.start() } }
+            .onFailure { e -> Log.e(Controller.TAG, "dictaphone", e) }.getOrNull()
+        dictaphone = dict
+        server = HttpServer(assets, c, dict).also { runCatching { it.start() }.onFailure { e -> Log.e(Controller.TAG, "server", e) } }
         val url = cfg["CAMPER_REMOTE_URL"]; val token = cfg["CAMPER_REMOTE_TOKEN"]
         if (url != null && token != null) remote = RemoteSync(c, url, token).also { it.start() }
         loop = Thread({
@@ -87,6 +96,7 @@ class CamperService : Service() {
         running = false
         loop?.interrupt()
         server?.stop()
+        dictaphone?.stop(); dictaphone = null
         remote?.stop()
         runCatching { wake?.release() }
         runCatching { wifi?.release() }
