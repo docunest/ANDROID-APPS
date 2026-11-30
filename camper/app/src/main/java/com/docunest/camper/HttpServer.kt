@@ -3,6 +3,7 @@ package com.docunest.camper
 import android.content.res.AssetManager
 import android.util.Log
 import org.json.JSONObject
+import com.docunest.camper.dictaphone.Api
 import com.docunest.camper.dictaphone.Dictaphone
 import java.io.BufferedInputStream
 import java.io.File
@@ -23,12 +24,15 @@ import java.util.concurrent.Executors
  *   POST /api/dictaphone/settings  -> {"enabled", "padMinutes", "denoise", "language"}
  *   POST /api/dictaphone/voices    -> {"action":"enroll"|"cancel"|"remove", "name"}: family voices
  *   POST /api/dictaphone/keep      -> {"id":"_maybe/<date>/<time>"}: keep an other-voice recording
+ *   GET|POST /api/update           -> app version / check for a new release now (Updater.kt)
+ *   /api/dictaphone/v1/...         -> REST API for the Mac (dictaphone/Api.kt)
  *   GET  /dictaphone/<date>/<file> -> a recording's .m4a (with Range, for seeking), .txt or .json
  * Serves the Z1's own kiosk (127.0.0.1) and phones on the camper Wi-Fi.
  */
 class HttpServer(private val assets: AssetManager, private val controller: Controller,
                  private val dictaphone: Dictaphone? = null, private val port: Int = 8080) {
     private val pool = Executors.newCachedThreadPool()
+    private val api = dictaphone?.let { Api(it) }
     private var server: ServerSocket? = null
 
     fun start() {
@@ -58,13 +62,15 @@ class HttpServer(private val assets: AssetManager, private val controller: Contr
             val (method, rawPath) = requestLine.split(" ").let { it.getOrElse(0) { "" } to it.getOrElse(1) { "/" } }
             var length = 0
             var range: String? = null
+            var auth: String? = null
             while (true) {
                 val h = readLine(input) ?: break
                 if (h.isEmpty()) break
                 if (h.lowercase().startsWith("content-length:")) length = h.substringAfter(":").trim().toIntOrNull() ?: 0
                 if (h.lowercase().startsWith("range:")) range = h.substringAfter(":").trim()
+                if (h.lowercase().startsWith("authorization:")) auth = h.substringAfter(":").trim()
             }
-            length = length.coerceAtMost(1_000_000)
+            length = length.coerceAtMost(8_000_000)
             val body = ByteArray(length).also { var r = 0; while (r < length) { val n = input.read(it, r, length - r); if (n < 0) break; r += n } }
             val path = rawPath.substringBefore("?")
             val out = c.getOutputStream()
@@ -82,8 +88,20 @@ class HttpServer(private val assets: AssetManager, private val controller: Contr
                         .getOrElse { JSONObject().put("ok", false).put("error", it.message ?: it.toString()) }
                     send(out, 200, "application/json", r.toString().toByteArray())
                 }
+                path.startsWith("/api/dictaphone/v1/") || path == "/api/dictaphone/v1" -> {
+                    val r = dictaphone?.let { api?.handle(method, rawPath, auth, body) } ?: Api.Resp(503, body = "{\"error\":\"dictaphone not running\"}".toByteArray())
+                    if (method != "GET") Log.i(Controller.TAG, "dictaphone api $method $path from ${c.inetAddress.hostAddress}: ${r.code}")
+                    if (r.file != null) sendFile(out, r.file, range) else send(out, r.code, r.type, r.body)
+                }
+                path == "/api/update" -> {
+                    if (method == "POST") Updater.checkSoon()
+                    send(out, 200, "application/json", Updater.json().toString().toByteArray())
+                }
                 method == "GET" && path == "/api/dictaphone" -> send(out, 200, "application/json", (dictaphone?.let {
-                    if (rawPath.contains("list=1")) it.status().put("recordings", it.recordings()) else it.status() } ?: JSONObject().put("error", "dictaphone not running")).toString().toByteArray())
+                    val st = if (rawPath.contains("list=1")) it.status().put("recordings", it.recordings()) else it.status()
+                    // the Mac key only to the wall screen itself, never to other devices on the network
+                    if (c.inetAddress.isLoopbackAddress) st.getJSONObject("access").put("key", it.apiKey)
+                    st } ?: JSONObject().put("error", "dictaphone not running")).toString().toByteArray())
                 method == "POST" && path == "/api/dictaphone/settings" -> {
                     val r = dictaphone?.let { d -> runCatching { d.updateSettings(JSONObject(String(body, Charsets.UTF_8))) }
                         .getOrElse { JSONObject().put("error", it.message) } } ?: JSONObject().put("error", "dictaphone not running")
@@ -131,7 +149,7 @@ class HttpServer(private val assets: AssetManager, private val controller: Contr
     }
 
     private fun send(out: OutputStream, code: Int, type: String, body: ByteArray) {
-        val reason = mapOf(200 to "OK", 404 to "Not Found", 405 to "Method Not Allowed")[code] ?: "Error"
+        val reason = mapOf(200 to "OK", 400 to "Bad Request", 401 to "Unauthorized", 404 to "Not Found", 405 to "Method Not Allowed", 503 to "Service Unavailable")[code] ?: "Error"
         out.write(("HTTP/1.1 $code $reason\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\n" +
             "Cache-Control: no-store\r\nConnection: close\r\n\r\n").toByteArray())
         out.write(body)

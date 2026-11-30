@@ -24,6 +24,8 @@
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <!-- Room dictaphone (dictaphone/): records the room, keeps the time around speech. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Self-update from GitHub releases (Updater.kt). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
     <application
@@ -61,6 +63,10 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Always-on local control of camper heating and AC, and the room dictaphone" />
         </service>
+
+        <receiver
+            android:name=".UpdateReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".BootReceiver"

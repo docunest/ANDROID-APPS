@@ -5,6 +5,7 @@
 const $stage = document.getElementById('stage');
 let S = null;
 let D = null;   // room dictaphone status (/api/dictaphone)
+let U = null;   // app version / self-update (/api/update)
 const dieselOn = () => !!(S && S.diesel && S.diesel.connected);
 const ui = { screen: ['adjust', 'weather', 'dict'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home', sheet: null, tab: 'floor', wxView: 'now', wxSrc: 'camper', offline: false, toast: null };
 
@@ -384,7 +385,7 @@ function dictHTML() {
   }).join('') || '<div class="note">No recordings yet. Speak in the room; a recording is saved once it has been quiet for the padding time.</div>';
   return `<div class="screen">${top}<div class="body2">
     <div class="panel recs">${recs}</div>
-    <div class="panel">
+    <div class="panel dside">
       <button class="bigtoggle" data-act="dict:toggle" style="${on ? 'border-color:#FF4D4D;background:#FF4D4D1F;color:#FF8A8A' : ''}">
         <span class="recdot${on && D.speaking ? ' on' : ''}" style="background:${on ? '#FF4D4D' : 'var(--mute)'}"></span>${on ? (D.speaking ? 'Recording speech' : 'Listening') : 'Paused · tap to record'}</button>
       ${D.error ? `<div class="warnnote">${esc(D.error)}</div>` : ''}
@@ -393,7 +394,8 @@ function dictHTML() {
       <div class="meter" title="sound level vs room noise"><div style="width:${lvl}%;background:${D.speaking ? '#FF4D4D' : '#5CC8FF'}"></div><i style="left:${fl}%"></i></div>
       <div class="two"><button class="adjust" data-act="dict:denoise" style="margin-top:0">Cleanup ${D.settings.denoise ? 'on' : 'off'}</button>
         <button class="adjust" data-act="dict:voices" style="margin-top:0">Voices${vcount ? ` · ${vcount}` : ''}</button></div>
-      <div class="note" style="font-size:12px">${esc(trLine)}<br>${esc(D.mic || '')}${D.freeMb >= 0 ? ` · ${(D.freeMb / 1000).toFixed(1)} GB free` : ''}</div>
+      <div class="note" style="font-size:12px">${esc(trLine)}<br>${D.freeMb >= 0 ? `${(D.freeMb / 1000).toFixed(1)} GB free · ` : ''}Mac: ${esc(D.access ? D.access.url : '')}${D.access && D.access.key ? ` · key <b class="sel">${esc(D.access.key)}</b>` : ' · key on the wall screen'}
+        <br><button class="link" data-act="upd">${esc(U ? `App v${U.version} · ${U.status}` : 'App version')}${U && U.latest > U.build ? ` (v${U.latest} out)` : ''} · check</button></div>
     </div></div></div>`;
 }
 
@@ -411,6 +413,7 @@ async function loadDict() {
   try {
     const r = await fetch(`api/dictaphone${ui.screen === 'dict' ? '?list=1' : ''}`, { cache: 'no-store' });
     const j = await r.json();
+    if (ui.screen === 'dict') { try { U = await (await fetch('api/update', { cache: 'no-store' })).json(); } catch (e) { /* older app */ } }
     if (ui.screen !== 'dict' && D) j.recordings = D.recordings;
     D = j;
     updateVoices();
@@ -555,6 +558,7 @@ function handle(a, b, c) {
       return;
     case 'go': ui.screen = b; ui.sheet = null; if (b === 'dict') loadDict().then(render); break;
     case 'play': openPlayer([b, c].filter(Boolean).join(':')); return;
+    case 'upd': fetch('api/update', { method: 'POST' }).then((r) => r.json()).then((j) => { U = j; toast('Checking for a new version…'); }).catch(() => toast('Camper not reachable')); return;
     case 'keep': dictPost('api/dictaphone/keep', { id: b }).then(() => toast('Kept: it will be transcribed')); return;
     case 'dict': {
       if (!D || !D.settings) return;

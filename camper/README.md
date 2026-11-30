@@ -59,7 +59,24 @@ The Z1 listens to the room all the time and keeps only the time around speech:
 - **Screen**: the home screen shows a 🎙 status button → Dictaphone screen: on/pause, padding,
   live level, noise cleanup, recordings with player and transcript. Phones on the camper Wi-Fi see
   the same at `http://<z1-ip>:8080/#dict`.
-- **Copy everything off**: `adb pull /sdcard/Android/data/com.docunest.camper/files/dictaphone/recordings`.
+- **From the Mac (same network): REST API** on the Z1, `http://<z1-ip>:8080/api/dictaphone/v1`
+  (address and key are on the Dictaphone screen; the key only shows on the wall screen itself):
+  | | |
+  |---|---|
+  | `GET /status` | recorder status |
+  | `GET /recordings?since=&until=&other=include\|only\|exclude&limit=` | list, newest first (`updatedAt` for syncing) |
+  | `GET /recordings/<id>` | full metadata: times, speech spans, transcript segments with voices, `custom` |
+  | `GET /recordings/<id>/audio`, `/transcript` | `.m4a` (Range) / text with clock times |
+  | `PATCH /recordings/<id>` | `{"custom":{…}}` merged (`null` removes); `{"transcript":{"segments":[…],"source":"mac"}}` replaces |
+  | `DELETE /recordings/<id>[?hard=1]` | to trash (purged after 7 days) or gone now |
+  | `POST /recordings/<id>/keep` | a TV-only recording becomes normal and is transcribed |
+  Ids look like `2026-11-30_091500`. Reading is open on the camper network (like the screen); PATCH,
+  DELETE and POST need `Authorization: Bearer <key>`. A transcript pushed from the Mac is never
+  overwritten by the Z1's own.
+- **Mac script**: `camper/tools/dictaphone-sync.py` (Python 3, nothing to install) — `pull` (new and
+  changed only, to `~/Dictaphone/<date>/`; TV-only ones to `_other/`), `list`, `meta`, `transcript`,
+  `delete`, `keep`. Run `dictaphone-sync.py -h`.
+- **adb**: `adb pull /sdcard/Android/data/com.docunest.camper/files/dictaphone/recordings`.
 
 Place the Z1 in the middle of the room's long wall, microphones (bottom edge) not facing a corner.
 
@@ -89,4 +106,11 @@ Every push to `camper/` runs the protocol tests and publishes release `camper-vN
 The signing key `camper.keystore` is committed on purpose, so builds install over each other.
 Locally: `./gradlew testDebugUnitTest assembleRelease`.
 
-Planned: self-update from GitHub releases (like `dock`), Victron over Bluetooth, the diesel heater.
+## Self-update
+
+The app checks GitHub releases (`camper-vN`) an hour after start and then every 6 h; *App vX · check*
+on the Dictaphone screen (or `POST http://<z1-ip>:8080/api/update`) checks now. With root it installs
+silently; without root Android 11 shows one *Update* tap on the wall screen (the very first time also
+*Allow from this source*). The version is on the Dictaphone screen and at `GET /api/update`.
+
+Planned: Victron over Bluetooth, the diesel heater.

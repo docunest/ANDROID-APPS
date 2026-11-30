@@ -75,6 +75,7 @@ class CamperService : Service() {
         wifi = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "camper:wifi").apply { acquire() }
         multicast = wm.createMulticastLock("camper:discovery").apply { setReferenceCounted(false); acquire() }
 
+        Updater.start(applicationContext)
         val c = Controller(applicationContext)
         controller = c
         val cfg = Config.load(applicationContext)

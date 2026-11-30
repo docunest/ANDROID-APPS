@@ -31,6 +31,8 @@ import kotlin.math.abs
  *   maybe/<date>/<time>.*          recordings with only non-family voices (TV): no transcript, deleted
  *                                  after [Settings.maybeDays] days unless "Keep" is tapped
  *   voices.json                    family voice fingerprints (see [VoiceId])
+ *   trash/<date>/<time>.*          deleted through the API: purged after 7 days
+ *   api-key.txt                    the key the Mac uses to change or delete (shown on the screen)
  *   spool/                         the rolling tape (only the last few minutes)
  */
 class Dictaphone(private val ctx: Context, cfg: Config) {
@@ -65,6 +67,8 @@ class Dictaphone(private val ctx: Context, cfg: Config) {
     private val stateFile = File(root, "state.json")
     private val settingsFile = File(root, "settings.json")
     private val maybeDir = File(root, "maybe")
+    private val trashDir = File(root, "trash")
+    private val keyFile = File(root, "api-key.txt")
     private val voicesFile = File(root, "voices.json")
     val speakers = Speakers(ctx.assets)
     @Volatile var voices: List<Voice> = runCatching {
@@ -239,6 +243,8 @@ class Dictaphone(private val ctx: Context, cfg: Config) {
         if (now - lastClean < 3600_000L) return
         lastClean = now
         val limit = now - settings.maybeDays * DAY_MS
+        trashDir.walkTopDown().filter { it.isFile && now - it.lastModified() > 7 * DAY_MS }.forEach { it.delete() }
+        trashDir.listFiles()?.filter { it.isDirectory && it.list()?.isEmpty() == true }?.forEach { it.delete() }
         for (j in maybeDir.walkTopDown().filter { it.isFile && it.name.endsWith(".json") && it.parentFile?.name != "clips" }.toList()) {
             val start = runCatching { JSONObject(j.readText()).getLong("startMs") }.getOrDefault(now)
             if (start >= limit) continue
@@ -368,6 +374,7 @@ class Dictaphone(private val ctx: Context, cfg: Config) {
             .put("clips", clipArr).put("transcript", JSONObject().put("source", "ai").put("text", "").put("segments", JSONArray()))
             .put("voices", if (filter) JSONArray(verdicts.mapNotNull { it.voice }.distinct()) else JSONObject.NULL)
         if (otherOnly) meta.put("other", true).put("expires", iso(a.from + settings.maybeDays * DAY_MS))
+        meta.put("updatedAt", System.currentTimeMillis())
         synchronized(lock) { File(dir, "$base.json").writeText(meta.toString(1)) }
         lastExport = rel
         Log.i(TAG, "saved ${if (otherOnly) "other-voice " else ""}$rel (${secs.toInt()} s, ${clips.size} clips)")
@@ -390,7 +397,9 @@ class Dictaphone(private val ctx: Context, cfg: Config) {
                 .put("voice", voice ?: JSONObject.NULL))
         }
         all.sortBy { it.optDouble("start") }
+        if (tr.optString("source", "ai") != "ai") return@synchronized   // a transcript pushed from the Mac wins
         tr.put("segments", JSONArray(all)).put("text", all.joinToString(" ") { it.optString("text") }.trim()).put("model", result.optString("model"))
+        meta.put("updatedAt", System.currentTimeMillis())
         val clips = meta.getJSONArray("clips")
         for (i in 0 until clips.length()) clips.getJSONObject(i).let { if (it.optString("id") == clip.getString("id")) it.put("status", "done") }
         jf.writeText(meta.toString(1))
@@ -410,6 +419,102 @@ class Dictaphone(private val ctx: Context, cfg: Config) {
         for (i in 0 until clips.length()) clips.getJSONObject(i).let { if (it.optString("id") == clip.getString("id")) it.put("status", "failed").put("error", why) }
         jf.writeText(meta.toString(1))
     }
+
+    // ---------- REST API (Api.kt) ----------
+
+    /** The Mac's key: made once on the Z1, shown on the Dictaphone screen. */
+    val apiKey: String by lazy {
+        runCatching { keyFile.readText().trim() }.getOrNull()?.takeIf { it.length >= 16 } ?: run {
+            val k = java.security.SecureRandom().let { r -> (1..20).map { "abcdefghjkmnpqrstuvwxyz23456789"[r.nextInt(31)] }.joinToString("") }
+            root.mkdirs(); keyFile.writeText(k); k
+        }
+    }
+
+    fun apiKeyOk(k: String?): Boolean = k != null && java.security.MessageDigest.isEqual(k.toByteArray(), apiKey.toByteArray())
+
+    fun find(id: String): Rec? {
+        val (date, base) = Rec.split(id) ?: return null
+        for ((dir, where) in listOf(recDir to "recordings", maybeDir to "maybe", trashDir to "trash")) {
+            val d = File(dir, date)
+            if (File(d, "$base.json").exists() || File(d, "$base.m4a").exists()) return Rec(id, d, base, where)
+        }
+        return null
+    }
+
+    private fun readMeta(r: Rec): JSONObject = synchronized(lock) { runCatching { JSONObject(r.json.readText()) }.getOrDefault(JSONObject()) }
+
+    fun metaApi(r: Rec): JSONObject = readMeta(r).put("id", r.id).put("where", r.where)
+        .put("audioBytes", r.audio.length()).put("audioUrl", "/api/dictaphone/v1/recordings/${r.id}/audio")
+        .put("transcriptUrl", "/api/dictaphone/v1/recordings/${r.id}/transcript")
+
+    /** Newest first. [other]: include | only | exclude other-voice (TV) recordings. Times: ISO or epoch ms. */
+    fun listApi(since: String?, until: String?, other: String, limit: Int): JSONArray {
+        fun ms(s: String?): Long? = s?.toLongOrNull() ?: s?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() }
+        val a = ms(since) ?: Long.MIN_VALUE; val b = ms(until) ?: Long.MAX_VALUE
+        val dirs = buildList {
+            if (other != "only") add(recDir to "recordings")
+            if (other != "exclude") add(maybeDir to "maybe")
+        }
+        val out = mutableListOf<JSONObject>()
+        for ((dir, where) in dirs) for (d in dir.listFiles() ?: emptyArray()) {
+            if (!d.isDirectory || d.name == "clips") continue
+            for (f in d.listFiles { x -> x.name.endsWith(".json") } ?: emptyArray()) {
+                val r = Rec(Rec.idOf(d.name, f.name.removeSuffix(".json")), d, f.name.removeSuffix(".json"), where)
+                val m = readMeta(r)
+                val start = m.optLong("startMs")
+                if (start < a || start > b) continue
+                val clips = m.optJSONArray("clips") ?: JSONArray()
+                val st = (0 until clips.length()).map { clips.getJSONObject(it).optString("status") }
+                out.add(JSONObject().put("id", r.id).put("where", where).put("start", m.optString("start")).put("startMs", start)
+                    .put("end", m.optString("end")).put("durationSec", m.optDouble("durationSec")).put("speechSec", m.optDouble("speechSec"))
+                    .put("voices", m.opt("voices") ?: JSONObject.NULL).put("expires", m.opt("expires") ?: JSONObject.NULL)
+                    .put("transcript", JSONObject().put("source", m.optJSONObject("transcript")?.optString("source") ?: "ai")
+                        .put("chars", m.optJSONObject("transcript")?.optString("text")?.length ?: 0)
+                        .put("clips", st.size).put("done", st.count { it == "done" }).put("pending", st.count { it == "pending" }))
+                    .put("custom", m.optJSONObject("custom") ?: JSONObject())
+                    .put("updatedAt", m.optLong("updatedAt", f.lastModified())).put("audioBytes", r.audio.length()))
+            }
+        }
+        return JSONArray(out.sortedByDescending { it.optLong("startMs") }.take(limit.coerceIn(1, 5000)))
+    }
+
+    /** Your own metadata (merged into "custom") and/or a replacement transcript (e.g. from the Mac). */
+    fun patch(r: Rec, custom: JSONObject?, transcript: JSONObject?): JSONObject = synchronized(lock) {
+        val m = readMeta(r)
+        if (custom != null) mergeJson(m.optJSONObject("custom") ?: JSONObject().also { m.put("custom", it) }, custom)
+        if (transcript != null) {
+            val (segs, source) = parseTranscript(transcript) ?: throw IllegalArgumentException("transcript.segments: [{start, end, text}] in seconds")
+            m.put("transcript", JSONObject().put("source", source).put("segments", segs)
+                .put("text", (0 until segs.length()).joinToString(" ") { segs.getJSONObject(it).optString("text") }.trim()))
+            val clock = SimpleDateFormat("HH:mm:ss", Locale.US); val startMs = m.optLong("startMs")
+            r.txt.writeText((0 until segs.length()).joinToString("\n") { i -> val x = segs.getJSONObject(i)
+                val who = x.opt("voice").takeIf { it is String }?.let { "$it: " } ?: ""
+                "[${clock.format(Date(startMs + (x.optDouble("start") * 1000).toLong()))}] $who${x.optString("text")}" } + "\n")
+        }
+        m.put("updatedAt", System.currentTimeMillis())
+        r.json.writeText(m.toString(1))
+        metaApi(r)
+    }
+
+    /** To trash (kept 7 days) or, with [hard], gone now. Its waiting clips go too. */
+    fun delete(r: Rec, hard: Boolean): JSONObject = synchronized(lock) {
+        val prefix = "${r.dir.name.replace("-", "")}-${r.base}-"
+        for (dir in listOf(pendingDir, File(maybeDir, "clips"))) dir.listFiles { f -> f.name.startsWith(prefix) }?.forEach { it.delete() }
+        val files = listOf(r.json, r.audio, r.txt).filter { it.exists() }
+        if (hard || r.where == "trash") files.forEach { it.delete() }
+        else {
+            val t = File(trashDir, r.dir.name).apply { mkdirs() }
+            files.forEach { f -> f.renameTo(File(t, f.name)); File(t, f.name).setLastModified(System.currentTimeMillis()) }
+        }
+        if (r.dir.list()?.isEmpty() == true) r.dir.delete()
+        JSONObject().put("ok", true).put("id", r.id).put("deleted", if (hard || r.where == "trash") "for good" else "to trash (7 days)")
+    }
+
+    /** "http://<z1-ip>:8080" for the screen's Mac-access box. */
+    fun address(): String = runCatching {
+        java.net.NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
+            .flatMap { it.inetAddresses.toList() }.firstOrNull { it is java.net.Inet4Address }?.hostAddress?.let { "http://$it:8080" }
+    }.getOrNull() ?: "http://<z1-ip>:8080"
 
     fun updateSettings(j: JSONObject): JSONObject {
         val s = Settings.from(j, settings)
@@ -431,6 +536,7 @@ class Dictaphone(private val ctx: Context, cfg: Config) {
         .put("pendingClips", (pendingDir.listFiles { f -> f.name.endsWith(".json") } ?: emptyArray()).size)
         .put("lastSaved", lastExport ?: JSONObject.NULL)
         .put("transcriber", uploader.status())
+        .put("access", JSONObject().put("url", address()))
         .put("voices", JSONObject()
             .put("model", speakers.error ?: if (voices.isEmpty()) "not loaded yet" else if (speakers.available) "ok" else "missing")
             .put("list", JSONArray(voices.map { JSONObject().put("name", it.name).put("seconds", it.seconds) }))

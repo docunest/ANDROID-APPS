@@ -164,3 +164,12 @@ body.dim::after { content: ''; position: fixed; inset: 0; background: #000; opac
 .rec .rt b { white-space: nowrap; }
 #voices.busy .vlist, #voices.busy .vadd, #voices.busy .vinfo { display: none; }
 @media (max-height: 420px) { #voices, #player { padding: 6px; } #voices .pbox, #player .pbox { padding: 10px; gap: 8px; } .vtext { font-size: 16px; padding: 8px 10px; } }
+.link { background: none; border: none; padding: 0; color: var(--mute); text-decoration: underline; font-size: 12px; text-align: left; }
+.sel { user-select: text; -webkit-user-select: text; color: var(--ink2); font-family: var(--num); }
+.dside { gap: 7px; padding: 10px; }
+.dside .bigtoggle { height: 44px; }
+.dside .pm2 { margin-top: 4px; }
+.dside .pm2 button { height: 36px; }
+.dside .pm2 span { font-size: 20px; }
+.dside .adjust { height: 38px; }
+.dside .note { line-height: 1.35; }
