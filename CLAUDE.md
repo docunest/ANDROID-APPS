@@ -14,3 +14,27 @@ One folder per app; each has its own README (and rules where needed):
   new APK.
 
 Don't change one app's files while working on another.
+
+## HARD RULES for all docunest apps (owner, 2026-11-20)
+
+**Load the `docunest-hosting` skill before any work here**
+(`.claude/skills/docunest-hosting/SKILL.md`, canonical copy in `docunest/claude`)
+and follow it. Don't ask the owner to restate it. In short:
+
+- **Shared hosting:** one repo (`docunest/monorepo`), one Next.js app, one
+  Vercel project (MapPal's), one Supabase DB, one set of keys. Each app is a
+  DDD domain (`domains/<app>`, `<app>_*` tables) that never imports or touches
+  another. No new repo, project, DB, login system or framework.
+- **One app per device:** phones use the one web app. The car, kid tablet,
+  camper screen and projector each have one app. iPhone native only after a
+  feasibility check.
+- **Upkeep:** if `upkeep.json` is older than 24 h, audit deps, patch security
+  issues, test, merge and deploy without asking.
+- **Personal-use security:** trusted devices, name-handle users with a
+  switcher, a token per agent/MCP, no secrets in git, RLS on.
+- **Access:** Claude issues tokens and login links itself through the app
+  (MapPal connector: `issue_login_link`, `issue_agent_token`) and gives the
+  owner the clickable link. Never ask the owner to paste a token anywhere.
+- **Reporting:** results in simple words. Merge and deploy once refined and
+  proven. Every build ends with ONE sentence: done or not, plus the clickable
+  URL or APK version. Questions go first, never buried.
