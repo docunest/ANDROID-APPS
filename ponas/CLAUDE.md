@@ -92,7 +92,7 @@ API:
   - `color`: a bright `#RRGGBB` tile background.
   - `order`: tile position, lower comes first. Taken so far: balionai 10, piesimas 20, linkejimai 30, matematika 40, raidziu-memory 50,
     raidziu-poros 60, abecele 70, skiemenys 80, gulsciukas 90, minos 100, ateiviai 110, rasyk 112, skaityk 114,
-    deliok 116, skaitymas 120, bokstas 130, karoliukai 140, darbai 150, garsai 160, zemelapis 170.
+    deliok 116, skaitymas 120, bokstas 130, karoliukai 140, darbai 150, garsai 160, zemelapis 170, disko 180.
   - `group`: home-screen section: `"learning"` (shown first), `"fun"` or `"other"`. Missing means
     `"other"`. Moving a game between sections needs no new APK.
   - `version`: **bump it when you change a game** ("1" → "2"). The parent sees it on the install
@@ -100,6 +100,10 @@ API:
   - `enabled: false` hides the game from the install list. It stays on tablets that already
     have it.
   - `"network": ["ntfy.sh"]` is needed only if the game uses `Ponas.net`.
+  - `"permissions": ["mic"]`: the game may use the microphone (`getUserMedia({audio})`). Only
+    `"mic"` exists (owner 2026-12-15, for `disko`); the app grants it to these games only, and
+    Android asks the parent once. Needs app build with RECORD_AUDIO (Ponas APK after 2026-12-15);
+    on older apps the request is denied, so a mic game must still work without it.
 - **`icon.png`:** exactly **256×256 PNG**. A transparent background is fine, because the tile
   colour shows behind it. One big, simple picture: the child recognises the game by it. Draw it
   with Python Pillow (`pip install pillow --break-system-packages`) at 4× size and downscale,

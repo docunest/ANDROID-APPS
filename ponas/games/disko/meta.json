@@ -1,0 +1,10 @@
+{
+  "title": "Disko",
+  "icon": "icon.png",
+  "color": "#7C4DFF",
+  "order": 180,
+  "group": "fun",
+  "version": "1",
+  "enabled": true,
+  "permissions": ["mic"]
+}

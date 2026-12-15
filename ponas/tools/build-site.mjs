@@ -33,6 +33,8 @@ const COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
 // Hosts a game may reach. The app has the same list (GameActivity.ALLOWED_HOSTS), so adding a host
 // needs the parent's OK AND a new APK.
 const ALLOWED_HOSTS = ['ntfy.sh', 'map-pal-mike-base.vercel.app'];
+// Device access a game may ask for with meta.json "permissions" (GameActivity grants only these).
+const ALLOWED_PERMISSIONS = ['mic'];
 const RESERVED = ['ponas.js', 'game.json'];
 
 const args = process.argv.slice(2);
@@ -94,6 +96,7 @@ for (const id of dirs) {
   const group = meta.group ?? 'other';
   const version = String(meta.version ?? '1');
   const network = meta.network ?? [];
+  const permissions = meta.permissions ?? [];
   const enabled = meta.enabled !== false;
 
   if (typeof title !== 'string' || !title.trim()) err(id, 'meta.title must be a non-empty string');
@@ -106,6 +109,11 @@ for (const id of dirs) {
   if (!/^[0-9A-Za-z.\-]{1,20}$/.test(version)) err(id, 'meta.version must be short, like "1" or "1.2"');
   if (!Array.isArray(network) || network.some((h) => !ALLOWED_HOSTS.includes(h))) {
     err(id, `meta.network may only list ${ALLOWED_HOSTS.join(', ')} (ask the parent before adding hosts)`);
+  }
+
+  // Device access a game may ask for. The app grants only these (GameActivity, "mic" since 2026-12-15).
+  if (!Array.isArray(permissions) || permissions.some((x) => !ALLOWED_PERMISSIONS.includes(x))) {
+    err(id, `meta.permissions may only list ${ALLOWED_PERMISSIONS.join(', ')} (ask the parent before adding others)`);
   }
 
   const paths = listFiles(dir).filter((p) => p !== 'meta.json');
@@ -168,6 +176,7 @@ for (const id of dirs) {
     version,
     enabled,
     network,
+    permissions,
     updated: gitTime(`games/${id}`, 'sdk') ?? Math.floor(Date.now() / 1000),
     size: total,
     hash: hash.digest('hex').slice(0, 16),

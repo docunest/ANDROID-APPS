@@ -22,6 +22,8 @@ data class Game(
     val size: Long = 0L,
     val enabled: Boolean = true,
     val network: List<String> = emptyList(),
+    /** Device access the game asked for in meta.json "permissions" (only "mic" exists). */
+    val permissions: List<String> = emptyList(),
     /** Previous installed version, kept one round so a running game never loses its files. */
     val prev: String? = null,
 ) {
@@ -29,12 +31,14 @@ data class Game(
         .put("id", id).put("title", title).put("color", color).put("order", order).put("group", group)
         .put("icon", icon).put("hash", hash).put("version", version).put("updated", updated)
         .put("size", size).put("enabled", enabled).put("network", JSONArray(network))
+        .put("permissions", JSONArray(permissions))
         .apply { if (prev != null) put("prev", prev) }
 
     companion object {
         fun fromJson(o: JSONObject): Game {
             val id = o.getString("id")
             val net = o.optJSONArray("network")
+            val perms = o.optJSONArray("permissions")
             return Game(
                 id = id,
                 title = o.optString("title", id),
@@ -48,6 +52,7 @@ data class Game(
                 size = o.optLong("size", 0L),
                 enabled = o.optBoolean("enabled", true),
                 network = if (net == null) emptyList() else (0 until net.length()).map { net.optString(it) },
+                permissions = if (perms == null) emptyList() else (0 until perms.length()).map { perms.optString(it) },
                 prev = if (o.has("prev")) o.optString("prev") else null,
             )
         }

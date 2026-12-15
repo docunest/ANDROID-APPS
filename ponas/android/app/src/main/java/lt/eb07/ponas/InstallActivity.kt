@@ -189,6 +189,7 @@ class InstallActivity : Activity() {
             if (g.updated > 0) append(" · ").append(day(g.updated))
             if (g.size > 0) append(" · ").append(g.size / 1024).append(" KB")
             if (g.network.isNotEmpty()) append(" · online: ").append(g.network.joinToString())
+            if ("mic" in g.permissions) append(" · microphone")
         }
         texts.addView(TextView(this).apply {
             text = details

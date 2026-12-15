@@ -9,6 +9,10 @@
     <!-- Normal permission (Android 12+): lets the self-update install without a tap. -->
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
+    <!-- Microphone (owner 2026-12-15, the "disko" sound game): only games with
+         "permissions": ["mic"] in meta.json get it (GameActivity). Android asks once. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <!-- Fake GPS (owner-approved 2026-11-25): the tablet has no GPS chip, so Ponas is Android's mock
          location app and feeds the family's position from MapPal to every app (FakeGps.kt). -->
     <uses-permission

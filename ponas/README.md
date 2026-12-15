@@ -10,8 +10,9 @@ phone / Claude ──push──▶ GitHub main ──Actions──▶ GitHub Pag
 ```
 
 - **App** (`android/`): Kotlin with plain Android Views. Its only dependencies are
-  `androidx.core` and `androidx.webkit`. Permissions: `INTERNET`, `ACCESS_NETWORK_STATE`, and for
-  self-update `REQUEST_INSTALL_PACKAGES` + `UPDATE_PACKAGES_WITHOUT_USER_ACTION`.
+  `androidx.core` and `androidx.webkit`. Permissions: `INTERNET`, `ACCESS_NETWORK_STATE`, for
+  self-update `REQUEST_INSTALL_PACKAGES` + `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, and
+  `RECORD_AUDIO` (only games with `"permissions": ["mic"]` get the microphone, e.g. Disko).
   - **Isolation:** each game runs in its own fresh browser process, which is ended when the game
     closes, so nothing leaks from one game into the next.
   - **Own storage:** each game has its own origin, so its saved progress stays private to it.

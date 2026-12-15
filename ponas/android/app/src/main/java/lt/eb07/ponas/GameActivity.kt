@@ -4,7 +4,9 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.Manifest
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
@@ -35,6 +37,9 @@ import java.io.File
  * localStorage is private to that game and survives updates. Files come from
  * filesDir/games/<id>/<hash>/. The only network access is to hosts the game lists in meta.json
  * "network" AND that are in [ALLOWED_HOSTS]; a Content-Security-Policy enforces this too.
+ *
+ * Microphone: only for games whose meta.json has "permissions": ["mic"] (e.g. "disko", owner
+ * 2026-12-15). The first time, Android asks once; every other game's request is denied.
  */
 class GameActivity : Activity() {
 
@@ -42,6 +47,8 @@ class GameActivity : Activity() {
         private const val EXTRA_ID = "id"
         private const val EXTRA_HASH = "hash"
         private const val EXTRA_NETWORK = "network"
+        private const val EXTRA_MIC = "mic"
+        private const val REQ_MIC = 7
         private const val TWO_FINGER_EXIT_MS = 1500L
 
         /** Hosts any game may reach. Must match ALLOWED_HOSTS in tools/build-site.mjs. */
@@ -51,11 +58,14 @@ class GameActivity : Activity() {
             .putExtra(EXTRA_ID, g.id)
             .putExtra(EXTRA_HASH, g.hash)
             .putExtra(EXTRA_NETWORK, g.network.filter { it in ALLOWED_HOSTS }.toTypedArray())
+            .putExtra(EXTRA_MIC, "mic" in g.permissions)
     }
 
     private var webView: WebView? = null
     private val handler = Handler(Looper.getMainLooper())
     private val exitRunnable = Runnable { finish() }
+    private var micAllowed = false
+    private var pendingMic: PermissionRequest? = null
 
     /** Exposed to the game as window.PonasApp (used by ponas.js). */
     inner class Bridge {
@@ -72,6 +82,7 @@ class GameActivity : Activity() {
         val hash = intent.getStringExtra(EXTRA_HASH) ?: ""
         val network = (intent.getStringArrayExtra(EXTRA_NETWORK) ?: emptyArray())
             .filter { it in ALLOWED_HOSTS }.toSet()
+        micAllowed = intent.getBooleanExtra(EXTRA_MIC, false)
         val dir = File(File(File(filesDir, "games"), id), hash)
         if (!Regex("^[a-z0-9][a-z0-9-]{0,39}$").matches(id) || hash.isEmpty() || !File(dir, "index.html").isFile) {
             finish()
@@ -166,7 +177,22 @@ class GameActivity : Activity() {
 
         wv.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: PermissionRequest) {
-                request.deny()
+                val audio = PermissionRequest.RESOURCE_AUDIO_CAPTURE
+                if (!micAllowed || request.resources.toList() != listOf(audio)) {
+                    request.deny()
+                    return
+                }
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    request.grant(arrayOf(audio))
+                } else {
+                    pendingMic?.deny()
+                    pendingMic = request
+                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+                }
+            }
+
+            override fun onPermissionRequestCanceled(request: PermissionRequest) {
+                if (pendingMic === request) pendingMic = null
             }
         }
         wv.setDownloadListener { _, _, _, _, _ -> }
@@ -176,6 +202,18 @@ class GameActivity : Activity() {
         setContentView(wv, ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         wv.loadUrl("https://$host${prefix}index.html")
+    }
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        if (code != REQ_MIC) return
+        val req = pendingMic ?: return
+        pendingMic = null
+        if (results.isNotEmpty() && results[0] == PackageManager.PERMISSION_GRANTED) {
+            req.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+        } else {
+            req.deny()
+        }
     }
 
     override fun onResume() {
