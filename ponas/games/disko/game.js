@@ -5,10 +5,10 @@
   var menu = document.getElementById('menu'), home = document.getElementById('home');
   var src = document.getElementById('src'), srcIcon = src.querySelector('span'), srcRing = src.querySelector('b');
   var starsEl = document.getElementById('stars');
+  var musicBtn = document.getElementById('music'), micErr = document.getElementById('micerr');
   var cur = null, raf = 0, last = 0, slow = 0, menuDots = null, ringN = 0;
   var FPS = 30;
   var dec = new Date().getMonth() === 11 || new Date().getMonth() === 0 && new Date().getDate() <= 6;
-  var wantSource = P.load('source', 'mic');
 
   // ---------- menu ----------
   function buildMenu() {
@@ -38,44 +38,43 @@
     home.classList.toggle('hidden', !m);
     starsEl.classList.toggle('hidden', !(m && m.game));
     if (m && m.game) D.drawStars();
-    // Visualizers: the button switches between the microphone and our own music. Games listen to the mic.
-    src.classList.toggle('hidden', !m || m.game || m.music);
-    if (m && m.music) { M.layers.jingle = false; M.start(); S.source = 'music'; }
-    else if (m && !m.game) setSource(wantSource === 'music' || S.mic === 'denied' ? 'music' : 'mic', m);
-    else { M.stop(); S.source = 'mic'; }
+    // The mic button is always there: it shows that the mic hears him, turns red if it can't.
+    // Music only plays when the child asks for it (🎵 in light modes, or the DJ pads).
+    src.classList.toggle('hidden', !P.started);
+    musicBtn.classList.toggle('hidden', !m || m.game || m.music);
+    if (m && m.music) { M.layers.jingle = false; M.layers.melody = true; M.start(); S.source = 'music'; }
+    else setMusic(false, m);
     if (m && m.enter) m.enter();
-    if (P.started && (S.mic === 'off') && (!m || m.game || S.source === 'mic')) S.startMic(micReady);
+    if (P.started && S.mic !== 'on') S.startMic(micReady);
     if (m && m.game) P.tone(660, { dur: 0.1, vol: 0.12 });
   }
 
-  function setSource(which, m) {
+  function setMusic(on, m) {
     m = m || cur;
-    S.source = which;
-    if (which === 'music') {
+    if (on) {
       M.xmas(!!(m && m.xmas)); M.layers.melody = !(m && m.xmas);
       M.layers.kick = M.layers.clap = M.layers.hat = M.layers.bass = M.layers.chords = true;
-      M.start();
-      srcIcon.textContent = '🎵';
-    } else {
-      M.stop();
-      srcIcon.textContent = '🎤';
-    }
+      M.start(); S.source = 'music';
+    } else { M.stop(); S.source = 'mic'; }
+    musicBtn.classList.toggle('on', on);
   }
 
-  function micReady(ok) {
-    // No microphone (old app, or not allowed): visualizers play our own music instead.
-    if (!ok && cur && !cur.game && !cur.music && S.source === 'mic') setSource('music');
+  function micReady() { showMic(); }
+  function showMic() {
+    var bad = S.mic === 'denied';
+    src.classList.toggle('off', bad);
+    micErr.textContent = bad ? S.micError : '';
   }
 
   src.addEventListener('pointerdown', function (e) {
     e.preventDefault(); e.stopPropagation();
+    if (P.paused) return;
+    if (S.mic !== 'on') { S.mic = 'off'; S.startMic(micReady); }
+  });
+  musicBtn.addEventListener('pointerdown', function (e) {
+    e.preventDefault(); e.stopPropagation();
     if (P.paused || !cur) return;
-    if (S.source === 'mic') { wantSource = 'music'; setSource('music'); }
-    else {
-      wantSource = 'mic'; setSource('mic');
-      if (S.mic !== 'on') S.startMic(function (ok) { if (!ok) { wantSource = 'music'; setSource('music'); } });
-    }
-    P.save('source', wantSource);
+    setMusic(!M.playing);
   });
   home.addEventListener('pointerdown', function (e) {
     e.preventDefault(); e.stopPropagation();
@@ -119,7 +118,8 @@
     var g = D.g;
     if (cur) cur.frame(g, dt, ts / 1000); else drawMenuBg(g, dt, ts / 1000);
     D.drawParticles(g, dt);
-    if (++ringN % 2 === 0 && !src.classList.contains('hidden')) srcRing.style.transform = 'scale(' + S.level.toFixed(2) + ')';
+    if (++ringN % 2 === 0) srcRing.style.transform = 'scale(' + (S.mic === 'on' && S.source === 'mic' ? S.level : 0).toFixed(2) + ')';
+    if (ringN % 15 === 0) showMic();
     var spent = performance.now() - t0;
     slow = slow * 0.95 + (spent > 24 ? 1 : 0) * 0.05;
     if (slow > 0.6 && D.q > 0.6) { D.q = Math.max(0.6, D.q - 0.25); slow = 0; resize(); }
@@ -134,12 +134,11 @@
     var saved = P.load('mode', null);
     var m = D.modes.filter(function (x) { return x.id === saved; })[0] || null;
     open(m);
-    S.startMic(micReady);
     last = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
   });
   P.onPause(function () { cancelAnimationFrame(raf); raf = 0; S.stopMic(); D.cue(); if (cur && cur.up) cur.up(); });
   P.onResume(function () {
-    if (!cur || cur.game || S.source === 'mic') S.startMic(micReady);
+    S.startMic(micReady);
     last = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
   });
 

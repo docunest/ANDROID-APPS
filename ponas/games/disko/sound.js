@@ -15,13 +15,16 @@
     level: 0, bass: 0, mid: 0, high: 0, bands: new Float32Array(NB),
     beat: false, clap: false, bpm: 0, phase: 0, beats: 0,
     mic: 'off',          // off | asking | on | denied
+    micError: '',        // why the mic failed (shown small under the mic button for the parent)
     source: 'mic',       // what the visualizers listen to: mic | music
     musicOn: false
   };
 
   var ac = null, micAn = null, musAn = null, stream = null, micSrc = null;
   var buf = null, tbuf = null, binHz = 23.4;
-  var bandPeak = 0.4, levelPeak = 0.05, rmsAvg = 0.01, bassAvg = 0.1, hiAvg = 0.01;
+  // Auto gain + noise floor, so a quiet tablet mic and loud music both work.
+  var bandPeak = 0.15, levelPeak = 0.01, noise = 0.002, rmsAvg = 0.002, bassAvg = 0.02, hiAvg = 0.01, bassNoise = 0.01;
+  var waiting = [];
   var lastBeat = 0, lastClap = 0, intervals = [], deafUntil = 0;
 
   function ctx() { return ac || (ac = P.audio()); }
@@ -49,19 +52,27 @@
   S.startMic = function (done) {
     if (!setup()) { if (done) done(false); return; }
     if (stream) { if (done) done(true); return; }
+    if (S.mic === 'asking') { if (done) waiting.push(done); return; }
     var md = navigator.mediaDevices;
-    if (!md || !md.getUserMedia) { S.mic = 'denied'; if (done) done(false); return; }
+    if (!md || !md.getUserMedia) { S.mic = 'denied'; S.micError = 'no getUserMedia'; if (done) done(false); return; }
     S.mic = 'asking';
+    if (done) waiting.push(done);
+    function finish(ok) { var w = waiting; waiting = []; w.forEach(function (f) { try { f(ok); } catch (e) { console.error(e); } }); }
     md.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } })
       .then(function (s) {
-        if (P.paused) { s.getTracks().forEach(function (t) { t.stop(); }); S.mic = 'off'; if (done) done(false); return; }
+        if (P.paused) { s.getTracks().forEach(function (t) { t.stop(); }); S.mic = 'off'; finish(false); return; }
         stream = s;
         micSrc = ac.createMediaStreamSource(s);
         micSrc.connect(micAn);           // analyser only: never to the speaker (no feedback)
-        S.mic = 'on';
-        if (done) done(true);
+        S.mic = 'on'; S.micError = '';
+        if (ac.state === 'suspended' && !P.paused) ac.resume();
+        finish(true);
       })
-      .catch(function () { S.mic = 'denied'; if (done) done(false); });
+      .catch(function (e) {
+        S.mic = 'denied'; S.micError = (e && (e.name || e.message)) || 'error';
+        P.save('micError', S.micError + ' ' + new Date().toISOString());
+        finish(false);
+      });
   };
 
   /** Let go of the microphone (pause, background): Android's mic dot goes away. */
@@ -101,33 +112,36 @@
       for (var k = 0; k < tbuf.length; k++) { var v = (tbuf[k] - 128) / 128; sum += v * v; }
       var rms = Math.sqrt(sum / tbuf.length);
 
+      // Noise floor: drops fast to the quietest recent level, creeps up slowly.
+      noise = rms < noise ? noise * 0.8 + rms * 0.2 : noise * 0.998 + rms * 0.002;
+      var sig = Math.max(0, rms - noise * 1.8);
       // Automatic gain: follow the loudest recent sound, slowly forget it.
-      levelPeak = Math.max(rms, levelPeak * 0.996, 0.035);
-      S.level = Math.min(1, rms / levelPeak);
+      levelPeak = Math.max(sig, levelPeak * 0.997, 0.005, noise * 4);
+      S.level = Math.min(1, sig / levelPeak);
 
       var mx = 0;
       for (var b = 0; b < NB; b++) {
         var e = bandEnergy(edges[b], edges[b + 1]);
         S.bands[b] = e; if (e > mx) mx = e;
       }
-      bandPeak = Math.max(mx, bandPeak * 0.995, 0.3);
+      bandPeak = Math.max(mx, bandPeak * 0.996, 0.06);
       for (b = 0; b < NB; b++) S.bands[b] = Math.min(1, S.bands[b] / bandPeak);
       var bass = bandEnergy(40, 140), hi = bandEnergy(2000, 9000);
       S.bass = Math.min(1, bass / bandPeak); S.mid = Math.min(1, bandEnergy(300, 2000) / bandPeak);
       S.high = Math.min(1, hi / bandPeak);
 
-      // Kick drum (house: four on the floor, ~120–130 BPM): low band jumps above its average.
-      if (bass > bassAvg * 1.3 && bass > 0.22 && now - lastBeat > 280) {
-        markBeat(now);
-      }
-      bassAvg = bassAvg * 0.94 + bass * 0.06;
+      // Kick drum (house: four on the floor, ~120–130 BPM): low band jumps above its recent average.
+      bassNoise = bass < bassNoise ? bassNoise * 0.9 + bass * 0.1 : bassNoise * 0.999 + bass * 0.001;
+      if (bass > bassAvg * 1.25 && bass > bassNoise + 0.04 && now - lastBeat > 280) markBeat(now);
+      bassAvg = bassAvg * 0.92 + bass * 0.08;
 
-      // Clap / shout: a sudden loud, bright sound (a kick alone doesn't count).
-      if (now > deafUntil && now - lastClap > 300 && rms > rmsAvg * 2.4 && rms > 0.04 && hi > hiAvg * 1.8) {
+      // Clap / shout / bang: a sudden jump well above the room's noise (a steady kick doesn't count).
+      if (now > deafUntil && now - lastClap > 300 && rms > rmsAvg * 2 && rms > noise * 4 && rms > 0.006 && hi > hiAvg * 1.3) {
         S.clap = true; lastClap = now;
       }
-      rmsAvg = rmsAvg * 0.95 + rms * 0.05;
-      hiAvg = hiAvg * 0.95 + hi * 0.05;
+      rmsAvg = rmsAvg * 0.93 + rms * 0.07;
+      hiAvg = hiAvg * 0.93 + hi * 0.07;
+      S.rms = rms; S.noise = noise;
     } else {
       S.level *= 0.9; S.bass *= 0.9; S.mid *= 0.9; S.high *= 0.9;
       for (var j = 0; j < NB; j++) S.bands[j] *= 0.9;

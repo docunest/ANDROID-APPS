@@ -19,8 +19,13 @@ the tablet microphone (`meta.json` `"permissions": ["mic"]`) or plays its own ho
 | 🎅 ★ | Rogės (Christmas) | Santa flies over houses; clap to drop a present into a chimney |
 
 - Christmas tiles come first in December and until 6 January.
-- Visualizers: the bottom-right button switches 🎤 microphone ↔ 🎵 built-in music. Without a microphone
-  (old Ponas app, not allowed, or a browser that refuses) it plays the built-in music by itself.
+- Bottom-right 🎤 is always shown: purple with a ring that grows with the sound = the mic hears him;
+  red and crossed out = the mic doesn't work (the tiny text under it is the reason, for the parent;
+  tap it to try again). The game never plays music by itself: 🎵 (light modes) or the DJ pads start it.
+- The tablet needs Ponas app 1.19 or newer (RECORD_AUDIO + MODIFY_AUDIO_SETTINGS; without the
+  second one Android's WebView can't open the mic). The last mic error is kept as `disko:micError`.
+- Tested with recorded sound fed in as the mic: quiet claps 2 m away 6/6 caught, distant 124 BPM house
+  ~1 beat per kick (tempo read as 120), silence 0 claps.
 - Games: a tap anywhere also counts as a clap, so they work with no microphone too. The game's own
   sounds don't count as claps (the detector is "deaf" for a moment after each one).
 - The built-in music is synthesised live (no recordings, no copyright): 124 BPM, happy major

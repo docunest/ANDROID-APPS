@@ -10,12 +10,12 @@
   #tap { position: fixed; left: 0; right: 0; top: 0; bottom: 0; }
 
   /* Menu: big round picture tiles, no words. Top 72px stay free for pause/close. */
-  #menu { position: fixed; left: 0; right: 0; top: 72px; bottom: 0; display: grid;
+  #menu { position: fixed; left: 0; right: 0; top: 72px; bottom: 90px; display: grid;
     grid-template-columns: repeat(6, var(--t)); grid-auto-rows: var(--t); gap: var(--gap);
     justify-content: center; align-content: center; padding-bottom: 6px;
-    --t: min(14.5vw, 37vh); --gap: min(2.2vw, 4vh); }
+    --t: min(14.5vw, calc((100vh - 172px) / 2.2)); --gap: min(2.2vw, 3vh); }
   @media (orientation: portrait) {
-    #menu { grid-template-columns: repeat(3, var(--t)); --t: min(26vw, 17vh); --gap: min(4vw, 2.6vh); }
+    #menu { grid-template-columns: repeat(3, var(--t)); --t: min(26vw, calc((100vh - 172px) / 4.4)); --gap: min(4vw, 2.2vh); }
   }
   .tile { border-radius: 26%; display: flex; align-items: center; justify-content: center;
     font-size: calc(var(--t) * .52); line-height: 1; box-shadow: 0 5px 0 rgba(0,0,0,.35);
@@ -33,6 +33,12 @@
   #home { left: 10px; background: #ffffffe6; }
   #home svg { width: 40px; height: 40px; }
   #src { right: 10px; background: #7C4DFF; overflow: hidden; }
+  #src.off { background: #E53935; animation: cue .5s ease-in-out infinite alternate; }
+  #src.off span::after { content: ''; position: absolute; left: -6px; right: -6px; top: 50%; height: 5px;
+    background: #fff; transform: rotate(-45deg); border-radius: 3px; }
+  #micerr { position: fixed; right: 4px; bottom: 0; font-size: 9px; color: #fff9; z-index: 5; pointer-events: none; }
+  #music { right: 96px; background: #37474F; }
+  #music.on { background: #FF6D00; }
   #src b { position: absolute; inset: 0; border-radius: 50%; background: #ffffff55; transform: scale(0); }
   #src span { position: relative; }
   .hidden { display: none !important; }
@@ -72,7 +78,9 @@
 <button id="home" class="btn hidden" aria-label="meniu">
   <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2" fill="#7C4DFF"/><rect x="13" y="3" width="8" height="8" rx="2" fill="#FF4081"/><rect x="3" y="13" width="8" height="8" rx="2" fill="#00BFA5"/><rect x="13" y="13" width="8" height="8" rx="2" fill="#FFC400"/></svg>
 </button>
-<button id="src" class="btn hidden" aria-label="garsas"><b></b><span>🎤</span></button>
+<button id="music" class="btn hidden" aria-label="muzika">🎵</button>
+<button id="src" class="btn hidden" aria-label="mikrofonas"><b></b><span>🎤</span></button>
+<div id="micerr"></div>
 <script src="ponas.js"></script>
 <script src="sound.js"></script>
 <script src="music.js"></script>

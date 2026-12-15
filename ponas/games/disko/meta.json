@@ -4,7 +4,7 @@
   "color": "#7C4DFF",
   "order": 180,
   "group": "fun",
-  "version": "1",
+  "version": "2",
   "enabled": true,
   "permissions": ["mic"]
 }
