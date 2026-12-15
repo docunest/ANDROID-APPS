@@ -11,11 +11,11 @@
 
   /* Menu: big round picture tiles, no words. Top 72px stay free for pause/close. */
   #menu { position: fixed; left: 0; right: 0; top: 72px; bottom: 90px; display: grid;
-    grid-template-columns: repeat(6, var(--t)); grid-auto-rows: var(--t); gap: var(--gap);
+    grid-template-columns: repeat(7, var(--t)); grid-auto-rows: var(--t); gap: var(--gap);
     justify-content: center; align-content: center; padding-bottom: 6px;
-    --t: min(14.5vw, calc((100vh - 172px) / 2.2)); --gap: min(2.2vw, 3vh); }
+    --t: min(calc((100vw - 64px) / 7), calc((100vh - 172px) / 2.2)); --gap: min(1.4vw, 3vh); }
   @media (orientation: portrait) {
-    #menu { grid-template-columns: repeat(3, var(--t)); --t: min(26vw, calc((100vh - 172px) / 4.4)); --gap: min(4vw, 2.2vh); }
+    #menu { grid-template-columns: repeat(3, var(--t)); --t: min(26vw, calc((100vh - 172px) / 5.5)); --gap: min(4vw, 1.8vh); }
   }
   .tile { border-radius: 26%; display: flex; align-items: center; justify-content: center;
     font-size: calc(var(--t) * .52); line-height: 1; box-shadow: 0 5px 0 rgba(0,0,0,.35);
@@ -87,6 +87,7 @@
 <script src="core.js"></script>
 <script src="modes.js"></script>
 <script src="xmas.js"></script>
+<script src="listen.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

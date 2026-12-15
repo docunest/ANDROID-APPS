@@ -17,7 +17,7 @@
     var list = D.modes.slice().sort(function (a, b) { return dec ? (b.xmas ? 1 : 0) - (a.xmas ? 1 : 0) : 0; });
     list.forEach(function (m) {
       var t = document.createElement('div');
-      t.className = 'tile' + (m.xmas ? ' xmas' : '') + (m.game ? ' game' : '');
+      t.className = 'tile' + (m.xmas ? ' xmas' : '') + (m.game && m.stars !== false ? ' game' : '');
       t.style.background = m.color;
       if (m.icon === 'eq') t.innerHTML = '<div class="eq"><i style="height:40%"></i><i style="height:80%"></i><i style="height:100%"></i><i style="height:60%"></i><i style="height:30%"></i></div>';
       else t.textContent = m.icon;
@@ -36,7 +36,7 @@
     D.clearParticles(); D.cue();
     menu.classList.toggle('hidden', !!m);
     home.classList.toggle('hidden', !m);
-    starsEl.classList.toggle('hidden', !(m && m.game));
+    starsEl.classList.toggle('hidden', !(m && m.game && m.stars !== false));
     if (m && m.game) D.drawStars();
     // The mic button is always there: it shows that the mic hears him, turns red if it can't.
     // Music only plays when the child asks for it (🎵 in light modes, or the DJ pads).
@@ -114,7 +114,7 @@
     last = ts;
     var t0 = performance.now();
     S.update(ts);
-    if (S.clap && cur && cur.clap) cur.clap();
+    if ((S.clap || S.sound) && cur && cur.clap) cur.clap(S.sound || "clap");
     var g = D.g;
     if (cur) cur.frame(g, dt, ts / 1000); else drawMenuBg(g, dt, ts / 1000);
     D.drawParticles(g, dt);

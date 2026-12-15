@@ -17,6 +17,27 @@ the tablet microphone (`meta.json` `"permissions": ["mic"]`) or plays its own ho
 | 🎄 | Eglutė (Christmas) | tree lights each follow a pitch, the top star shines on the beat, snow |
 | ⛄ ★ | Senis besmegenis (Christmas) | every clap adds a snowman part; 9 parts = star |
 | 🎅 ★ | Rogės (Christmas) | Santa flies over houses; clap to drop a present into a chimney |
+| 🚂 ★ | Traukinys | "tū-tū!" (or "čiu-čiu") → the train leaves; at the next station an animal gets on = star. "čiu-čiu" while moving = faster, "sss" = steam. Tap the screen = tū-tū |
+| 👂 | Klausau | every recognised sound pops up as a picture (🚂 💨 👏 🐍 🎵), the tablet answers, his voice draws a line (high/low) |
+
+## Sound recognition (sound.js, no AI, works offline)
+
+A "sound" is a stretch louder than the room. When it ends, its length, how much of it had a steady
+voice pitch and how hissy its start was decide what it was:
+
+| Name | He says | Rule |
+|---|---|---|
+| `tu` → `tutu` | "tū", "tū-tū", "tuuuu" | voiced, steady pitch, 0.12–1.1 s, soft start; two within 1.4 s or one ≥ 0.55 s = `tutu` |
+| `chu` → `chug` | "čiu-čiu", "ču-ču" | ≤ 0.5 s with a hissy start or mostly unvoiced; two within 1.2 s = `chug` |
+| `hiss` | "ssss", "šššš" | unvoiced, hissy, > 0.5 s |
+| `hum` | "mmmm", singing "laaa" | voiced > 1.1 s |
+| clap | 👏 | ≤ 0.18 s, no voice, bright, ≥ 3× the room noise |
+
+Every other game takes any of these as "a sound" (the bunny jumps on "tū" too). Tested with
+recorded child-like sounds fed in as the mic: 15/15 recognised (tū-tū, čiu-čiu ×3, sss, hum, 2 claps,
+long tuuu, single tū, quiet tū-tū); distant house music: beats, 0 false claps; silence: nothing.
+Not yet tuned on the real child's voice: if a sound is missed, the last one heard is in
+`DiskoSound.lastEvent` (length, voiced share, pitch, hissiness), which is what to adjust.
 
 - Christmas tiles come first in December and until 6 January.
 - Bottom-right 🎤 is always shown: purple with a ring that grows with the sound = the mic hears him;

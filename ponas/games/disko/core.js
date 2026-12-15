@@ -58,6 +58,29 @@
     hop: function () { S.deaf(300); P.tone(440, { dur: 0.08, type: 'square', vol: 0.06 }); P.tone(660, { delay: 0.06, dur: 0.1, type: 'square', vol: 0.06 }); },
     pop: function (n) { S.deaf(350); P.tone(400 + (n || 0) * 70, { dur: 0.14, type: 'triangle', vol: 0.18 }); },
     bell: function () { S.deaf(700); P.tone(1319, { dur: 0.5, vol: 0.15 }); P.tone(1568, { delay: 0.12, dur: 0.6, vol: 0.13 }); P.tone(2093, { delay: 0.24, dur: 0.7, vol: 0.1 }); },
+    whistle: function () {   // two-tone steam whistle answer: "tūū-tūū"
+      S.deaf(1500);
+      var ac = P.audio(); if (!ac) return;
+      [0, 0.55].forEach(function (d) {
+        [440, 554, 659].forEach(function (f) {
+          var o = ac.createOscillator(), fl = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime + d;
+          o.type = 'sawtooth'; o.frequency.setValueAtTime(f * 0.97, t); o.frequency.linearRampToValueAtTime(f, t + 0.08);
+          fl.type = 'bandpass'; fl.frequency.value = 1400; fl.Q.value = 1.2;
+          g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.07, t + 0.06);
+          g.gain.setValueAtTime(0.07, t + 0.38); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.48);
+          o.connect(fl); fl.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + 0.5);
+        });
+      });
+    },
+    chuff: function () {     // a little steam puff
+      S.deaf(400);
+      var ac = P.audio(); if (!ac) return;
+      var n = ac.createBuffer(1, ac.sampleRate * 0.15, ac.sampleRate), d = n.getChannelData(0);
+      for (var i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+      var src = ac.createBufferSource(), fl = ac.createBiquadFilter(), g = ac.createGain();
+      src.buffer = n; fl.type = 'bandpass'; fl.frequency.value = 900; g.gain.value = 0.25;
+      src.connect(fl); fl.connect(g); g.connect(ac.destination); src.start();
+    },
     fanfare: function () {
       S.deaf(1500);
       [523, 659, 784, 1047, 784, 1047].forEach(function (f, i) { P.tone(f, { delay: i * 0.13, dur: i === 5 ? 0.6 : 0.16, type: 'triangle', vol: 0.22 }); });
@@ -130,8 +153,10 @@
 
   // ---------- "clap!" hint ----------
   var cue = document.getElementById('cue');
-  D.cue = function (x, y) {
+  D.cue = function (x, y, icon) {
     if (x === undefined) { cue.classList.add('hidden'); return; }
+    var want = icon || '👏';
+    if (cue.textContent !== want) cue.textContent = want;
     cue.style.left = Math.round(x) + 'px'; cue.style.top = Math.round(y) + 'px';
     cue.classList.remove('hidden');
   };
