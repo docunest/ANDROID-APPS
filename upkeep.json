@@ -1,1 +1,1 @@
-{"lastAudit": "2026-12-15T02:24:15Z", "result": "reelbox: cross-spawn critical + tar high fixed (@capacitor/cli 8.7.1), 4 moderate left (vite-plugin-pwa major), build ok; reelbox/native: cross-spawn fixed, tsc ok; camper Gradle unchanged"}
+{"lastAudit": "2026-12-17T20:48:35Z", "result": "reelbox: 4 moderate left (vite-plugin-pwa major); reelbox/native: 3 moderate (minimatch via expo, needs major); camper Gradle unchanged"}
