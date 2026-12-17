@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="lt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Raidžių rūbai</title>
+<link rel="stylesheet" href="kit.css">
+<style>
+  /* Fonts: Google Fonts (SIL OFL), subset to A–Z + Lithuanian letters by .tools/make-fonts.py */
+  @font-face { font-family: f-nunito;   src: url(fonts/nunito.woff2) format('woff2'); }
+  @font-face { font-family: f-andika;   src: url(fonts/andika.woff2) format('woff2'); }
+  @font-face { font-family: f-slab;     src: url(fonts/slab.woff2) format('woff2'); }
+  @font-face { font-family: f-lora;     src: url(fonts/lora.woff2) format('woff2'); }
+  @font-face { font-family: f-mali;     src: url(fonts/mali.woff2) format('woff2'); }
+  @font-face { font-family: f-courier;  src: url(fonts/courier.woff2) format('woff2'); }
+  @font-face { font-family: f-patrick;  src: url(fonts/patrick.woff2) format('woff2'); }
+  @font-face { font-family: f-playfair; src: url(fonts/playfair.woff2) format('woff2'); }
+  @font-face { font-family: f-kalam;    src: url(fonts/kalam.woff2) format('woff2'); }
+  @font-face { font-family: f-caveat;   src: url(fonts/caveat.woff2) format('woff2'); }
+  @font-face { font-family: f-dancing;  src: url(fonts/dancing.woff2) format('woff2'); }
+
+  body { background: #FFF3E0; font-family: f-nunito, sans-serif; color: #37474F; }
+  #game { position: fixed; left: 0; right: 0; top: 72px; bottom: 0; display: flex; flex-direction: row; }
+  @media (orientation: portrait) { #game { flex-direction: column; } }
+
+  /* side panel: back-to-menu button + the prompt (target letter or speaker) */
+  #panel { flex: 0 0 auto; width: min(24vw, 150px); display: flex; flex-direction: column; align-items: center;
+    justify-content: space-between; padding: 4px 0 10px 8px; }
+  @media (orientation: portrait) { #panel { width: auto; height: min(20vh, 130px); flex-direction: row-reverse; padding: 0 10px 4px; } }
+  #main { flex: 1 1 auto; position: relative; display: flex; align-items: center; justify-content: center; padding: 4px 10px 10px; min-width: 0; min-height: 0; }
+  #menuBtn { width: 64px; height: 64px; border-radius: 18px; background: #fff; box-shadow: 0 4px 0 #00000018;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 15px; flex: 0 0 auto; }
+  #menuBtn i { border-radius: 4px; background: #FFA726; }
+  #menuBtn i:nth-child(2), #menuBtn i:nth-child(3) { background: #42A5F5; }
+  #prompt { width: min(22vw, 130px); height: min(22vw, 130px); border-radius: 26px; background: #fff;
+    box-shadow: 0 5px 0 #00000018, 0 0 0 5px #FFA726; display: flex; align-items: center; justify-content: center;
+    font-size: min(16vw, 92px); line-height: 1; container-type: size; }
+  @media (orientation: portrait) { #prompt { width: min(28vw, 112px); height: min(28vw, 112px); font-size: min(19vw, 80px); } }
+  #prompt.speaker::before { content: ''; width: 46%; height: 46%; background: #FFA726;
+    clip-path: polygon(0 32%, 28% 32%, 62% 0, 62% 100%, 28% 68%, 0 68%); }
+  #prompt.speaker::after { content: ''; width: 18%; height: 46%; border: 6px solid #FFA726; border-left: 0; border-radius: 0 50% 50% 0 / 0 50% 50% 0; margin-left: 4%; }
+
+  /* letter / word tiles */
+  .tile { position: relative; background: #fff; border-radius: 18px; box-shadow: 0 5px 0 #00000018;
+    display: flex; align-items: center; justify-content: center; line-height: 1; container-type: size;
+    transition: transform .15s, opacity .3s, box-shadow .2s, background .2s; }
+  .tile span { display: block; font-size: calc(min(66cqh, 66cqw) * var(--s, 1)); white-space: nowrap; }
+  .tile.word span { font-size: calc(min(48cqh, 150cqw / var(--n, 5)) * var(--s, 1)); }
+  .tile.sel { transform: scale(1.06); box-shadow: 0 5px 0 #00000018, 0 0 0 6px #FFCA28; }
+  .tile.ok { background: #C8E6C9; box-shadow: 0 5px 0 #00000018, 0 0 0 5px #66BB6A; }
+  .tile.ok span { color: #1B5E20; }
+  .tile.gone { opacity: .35; }
+  .tile.pop { animation: pop .35s; }
+  @keyframes pop { 50% { scale: 1.15; } }
+
+  .grid { display: grid; gap: min(2.2vmin, 12px); width: 100%; height: 100%; }
+
+  /* link modes: two facing rows (landscape) / columns (portrait) */
+  .link { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: space-between; }
+  .link .side { display: flex; gap: min(2.4vmin, 14px); height: 36%; }
+  .link .side .tile { flex: 1 1 0; }
+  @media (orientation: portrait) { .link { flex-direction: row; } .link .side { flex-direction: column; height: auto; width: 38%; } }
+  .link svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  .link line { stroke: #66BB6A; stroke-width: 7; stroke-linecap: round; }
+  .link line.draft { stroke: #FFCA28; stroke-dasharray: 2 12; }
+
+  /* read mode: word + three pictures */
+  .read { width: 100%; height: 100%; display: flex; flex-direction: column; gap: min(3vmin, 14px); }
+  .read .tile.word { flex: 0 0 34%; }
+  .read .pics { flex: 1 1 auto; display: flex; gap: min(3vmin, 14px); min-height: 0; }
+  @media (orientation: portrait) { .read .tile.word { flex-basis: 20%; }
+    .read .pics { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+    .read .pic:nth-child(3) { grid-column: span 2; justify-self: center; width: 50%; } }
+  .pic { flex: 1 1 0; border-radius: 18px; background: #fff center / cover no-repeat; box-shadow: 0 5px 0 #00000018;
+    transition: transform .15s, box-shadow .2s; min-width: 0; min-height: 0; }
+    .pic.ok { box-shadow: 0 5px 0 #00000018, 0 0 0 7px #66BB6A; transform: scale(1.04); }
+  .pic.gone { opacity: .35; }
+
+  /* menu: six mode cards — top row letters (orange), bottom row words (blue) */
+  #menu { position: fixed; left: 0; right: 0; top: 72px; bottom: 0; display: grid; grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: 1fr 1fr; gap: min(2.6vmin, 14px); padding: 4px 14px 14px; background: #FFF3E0; z-index: 3; }
+  @media (orientation: portrait) { #menu { grid-template-columns: 1fr 1fr; grid-template-rows: repeat(3, 1fr); } }
+  #menu.hide { display: none; }
+  .card { border-radius: 22px; background: #fff; box-shadow: 0 5px 0 #00000018, inset 0 0 0 5px var(--c);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; container-type: size;
+    transition: transform .12s; min-width: 0; min-height: 0; overflow: hidden; }
+  .card:active { transform: scale(.95); }
+  .card .face { display: flex; align-items: center; gap: 8cqw; font-size: min(36cqh, 22cqw); line-height: 1.1; white-space: nowrap; }
+  .card .face.w { font-size: min(24cqh, 14cqw); flex-direction: column; gap: 0; }
+  .card .face .dash { width: 12cqw; height: 5px; border-radius: 3px; background: #66BB6A; }
+  .card .face .odd { color: #E53935; }
+  .card .face img { height: 42cqh; border-radius: 10px; }
+  .card .lbl { font-size: min(12cqh, 8cqw); color: #78909C; font-weight: bold; }
+  .card .lvl { display: flex; gap: 4px; }
+  .card .lvl i { width: 9px; height: 9px; border-radius: 50%; background: #0000001a; }
+  .card .lvl i.on { background: var(--c); }
+  .L { --c: #FFA726; } .W { --c: #42A5F5; }
+</style>
+</head>
+<body>
+<div id="stars"></div>
+<div id="game">
+  <div id="panel"><div id="menuBtn"><i></i><i></i><i></i><i></i></div><div id="prompt"></div></div>
+  <div id="main"></div>
+</div>
+<div id="menu"></div>
+<script src="ponas.js"></script>
+<script src="kit.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

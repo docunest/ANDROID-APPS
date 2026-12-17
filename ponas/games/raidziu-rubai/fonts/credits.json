@@ -1,0 +1,16 @@
+{
+ "license": "SIL Open Font License 1.1 (all fonts, via Google Fonts / Fontsource), subset to A-Z + Lithuanian letters by .tools/make-fonts.py",
+ "fonts": {
+  "nunito": "Nunito — Vernon Adams, Cyreal, Jacques Le Bailly",
+  "lora": "Lora — Cyreal",
+  "slab": "Roboto Slab — Christian Robertson",
+  "patrick": "Patrick Hand — Patrick Wagesreiter",
+  "andika": "Andika — SIL International",
+  "mali": "Mali — Cadson Demak",
+  "courier": "Courier Prime — Alan Dague-Greene",
+  "playfair": "Playfair Display — Claus Eggers Sørensen",
+  "kalam": "Kalam — Indian Type Foundry",
+  "caveat": "Caveat — Impallari Type",
+  "dancing": "Dancing Script — Impallari Type"
+ }
+}

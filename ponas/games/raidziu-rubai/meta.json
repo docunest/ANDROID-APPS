@@ -1,0 +1,9 @@
+{
+  "title": "Raidžių rūbai",
+  "icon": "icon.png",
+  "color": "#26A69A",
+  "order": 190,
+  "group": "learning",
+  "version": "1",
+  "enabled": true
+}
