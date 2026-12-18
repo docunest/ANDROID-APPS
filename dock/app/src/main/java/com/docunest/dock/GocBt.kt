@@ -66,7 +66,36 @@ object GocBt {
         if (!send("CD")) return "couldn't write to $SERIAL"
         SystemClock.sleep(3000)
         send("CC$mac")
+        ensureBack(mac)
         return "phone dropped and reconnecting via the Bluetooth module ($mac)"
+    }
+
+    @Volatile private var ensuring = false
+
+    /**
+     * The kick must be temporary (owner 2026-12-18: "it must not stay disconnected"): watch the module's log and
+     * connect the phone again if it isn't back after 15 s, then 30 s and 60 s. Gives up quietly after that (the
+     * phone may really have left the car).
+     */
+    private fun ensureBack(mac: String) {
+        if (ensuring) return
+        ensuring = true
+        Thread({
+            try {
+                var waited = 0L
+                for (wait in longArrayOf(15_000, 15_000, 30_000)) {
+                    SystemClock.sleep(wait); waited += wait
+                    if (state.phoneConnected) {
+                        DebugLog.log("BT", "kick: phone back on Bluetooth (checked after ${waited / 1000} s)")
+                        return@Thread
+                    }
+                    DebugLog.log("BT", "kick: phone not back after ${waited / 1000} s — connecting it again")
+                    send("CC$mac")
+                }
+                SystemClock.sleep(20_000)
+                DebugLog.log("BT", if (state.phoneConnected) "kick: phone back on Bluetooth" else "kick: phone still not connected — leaving it (out of range?)")
+            } finally { ensuring = false }
+        }, "goc-ensure").start()
     }
 
     /**

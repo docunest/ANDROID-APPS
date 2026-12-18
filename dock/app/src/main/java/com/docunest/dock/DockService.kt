@@ -67,7 +67,7 @@ class DockService : Service() {
     private var tripTicks = 0
     private val roadLoop = object : Runnable {
         override fun run() {
-            if (miniMap == null) miniMap = MiniMap(this@DockService, wm)
+            if (miniMap == null) miniMap = MiniMap(this@DockService, wm).also { it.onNearby = { showDetours() } }
             miniMap?.sync()
             if (tripTicks++ % 15 == 0) Trip.tick(this@DockService)
             main.postDelayed(this, 2000)
@@ -727,47 +727,115 @@ class DockService : Service() {
         }
     }
 
-    // --- Nearby (detour) sheet -------------------------------------------
+    // --- Nearby sheet: the nearest places, offline --------------------------
     private var detours: View? = null
+    private val closeDetours = Runnable { hideDetours() }
 
     /**
-     * Big buttons over Waze: fuel, toilet, café… → Google Maps searches
-     * around here in the other half of the screen. An overlay, not an
-     * activity, so Waze stays the app in front and keeps its half.
+     * 🎯 Nearest (owner 2026-12-18, driving with no internet: "I would love an option to just see the nearest
+     * locations"): one kind at a time — ⛽ diesel first — nearest first from the offline packs, widening
+     * 5 → 15 → 40 → 100 km until something is found, with direction from the van and distance. Tap a row =
+     * Waze. The Google Maps search (needs internet) is one small button at the bottom. An overlay on the
+     * left, not an activity, so Waze stays in front.
      */
     private fun showDetours() {
         hideDetours()
         val sheet = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(Color.argb(245, 17, 24, 39), dp(18).toFloat(), Palette.GMAPS, dp(2))
-            setPadding(dp(14), dp(12), dp(14), dp(14))
+            background = rounded(Color.argb(245, 17, 24, 39), dp(18).toFloat(), Palette.BLUE, dp(2))
+            setPadding(dp(12), dp(10), dp(12), dp(12))
             elevation = dp(10).toFloat()
         }
-        sheet.addView(label("Find nearby — opens Google Maps beside Waze", 15f, Palette.MUTED))
-        val cols = 4
-        var row: LinearLayout? = null
-        val buttons = Split.DETOURS.map { (icon, name, query) ->
-            bigButton("$icon\n$name", Palette.CARD_HI, 16f) { hideDetours(); Split.nearby(this, query) }
-        } + bigButton("🗺\nJust Maps", Palette.CARD_HI, 16f) { hideDetours(); Split.openMaps(this) }
-        buttons.forEachIndexed { i, b ->
-            if (i % cols == 0) {
-                row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                sheet.addView(row)
-            }
-            row!!.addView(b, LinearLayout.LayoutParams(dp(130), dp(88)).apply { setMargins(dp(4), dp(6), dp(4), 0) })
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val status = label("", 13f, Palette.MUTED).apply { maxLines = 2 }
+        head.addView(label("🎯 Nearest", 18f, bold = true))
+        head.addView(status, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(10) })
+        head.addView(bigButton("✕", Palette.CARD, 18f) { hideDetours() }, LinearLayout.LayoutParams(dp(56), dp(48)))
+        sheet.addView(head)
+        val kindsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        sheet.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(kindsRow) },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        sheet.addView(rows, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+        val search = bigButton("", Palette.CARD, 13f) {}
+        sheet.addView(search, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(8) })
+
+        fun touched() { main.removeCallbacks(closeDetours); main.postDelayed(closeDetours, 90_000L) }
+
+        lateinit var load: (Nearest.Kind) -> Unit
+        fun renderKinds(sel: Nearest.Kind) {
+            kindsRow.removeAllViews()
+            for (k in Nearest.KINDS) kindsRow.addView(bigButton("${k.icon}\n${k.name}", if (k == sel) Palette.BLUE else Palette.CARD_HI, 13f) {
+                touched(); load(k)
+            }.apply { setPadding(dp(4), dp(2), dp(4), dp(2)) }, LinearLayout.LayoutParams(dp(84), dp(64)).apply { marginEnd = dp(6) })
         }
-        sheet.addView(bigButton("✕ Close", Palette.CARD, 16f) { hideDetours() }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)).apply {
-            setMargins(dp(4), dp(10), dp(4), 0)
-        })
-        val params = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
-            gravity = Gravity.CENTER
+        load = { kind ->
+            prefs.nearKind = kind.id
+            renderKinds(kind)
+            search.text = "🔎 Search Google Maps for “${kind.search}” (needs internet)"
+            search.setOnClickListener { hideDetours(); Split.nearby(this, kind.search) }
+            rows.removeAllViews()
+            val here = Trip.here(this)
+            when {
+                !OfflinePois.available(this) -> {
+                    status.text = "No offline places installed (⚙ → Offline map data, over Starlink)."
+                }
+                here == null -> status.text = "Waiting for a GPS position…"
+                else -> {
+                    status.text = "Looking…"
+                    val heading = here.bearing.takeIf { here.hasBearing() && here.hasSpeed() && here.speed > 2.5f }
+                    Thread {
+                        val (found, radius) = runCatching { Nearest.find(this, here.latitude, here.longitude, kind) }
+                            .getOrElse { DebugLog.log("NEAR", "lookup failed: ${it.message}"); emptyList<OfflinePois.Poi>() to 0.0 }
+                        main.post {
+                            if (detours !== sheet || prefs.nearKind != kind.id) return@post
+                            status.text = if (found.isEmpty()) "No ${kind.name.lowercase()} within ${km(radius.toFloat())} in the offline data."
+                            else "Offline map data · nearest first" + if (heading != null) " · ↑ = ahead" else " · ↑ = north"
+                            rows.removeAllViews()
+                            found.forEach { p -> rows.addView(nearRow(p, here, heading)) }
+                            DebugLog.log("NEAR", "${kind.id}: ${found.size} within ${km(radius.toFloat())}")
+                        }
+                    }.start()
+                }
+            }
+        }
+        load(Nearest.kind(prefs.nearKind))
+
+        val params = overlayParams(minOf(dp(620), (resources.displayMetrics.widthPixels * 0.55).toInt()), WindowManager.LayoutParams.WRAP_CONTENT).apply {
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            x = dp(10)
         }
         wm.addView(sheet, params)
         detours = sheet
-        main.postDelayed({ hideDetours() }, 60_000L)
+        touched()
+    }
+
+    /** One place: icon · name · "↗ 4.2 km · ahead right · diesel ✓ · 24/7". Tap = Waze, hold 3 s = restart Waze + send. */
+    private fun nearRow(p: OfflinePois.Poi, here: android.location.Location, heading: Float?): View = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        background = rounded(Palette.CARD, dp(12).toFloat())
+        setPadding(dp(10), dp(6), dp(10), dp(6))
+        minimumHeight = dp(56)
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(5) }
+        addView(label(p.icon, 22f), LinearLayout.LayoutParams(dp(38), LinearLayout.LayoutParams.WRAP_CONTENT))
+        val col = LinearLayout(this@DockService).apply { orientation = LinearLayout.VERTICAL }
+        val b = Nearest.bearing(here.latitude, here.longitude, p.lat, p.lng)
+        col.addView(label(p.title, 16f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+        col.addView(label(listOfNotNull(Nearest.where(p.distM, b, heading), p.brand?.takeIf { it != p.title }, p.info).joinToString(" · "), 14f, Palette.MUTED)
+            .apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+        addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        addView(label("Waze ›", 15f, Palette.WAZE, bold = true))
+        isClickable = true
+        WazeHold.attach(this, {
+            hideDetours()
+            Trip.setDockDestination(this@DockService, p.lat, p.lng, p.title)
+            Nav.goTo(this@DockService, p.lat, p.lng, Prefs.NAV_WAZE)
+        }, { hideDetours(); Nav.goTo(this@DockService, p.lat, p.lng, Prefs.NAV_WAZE, restart = true, title = p.title) })
     }
 
     private fun hideDetours() {
+        main.removeCallbacks(closeDetours)
         detours?.let { runCatching { wm.removeView(it) } }
         detours = null
     }

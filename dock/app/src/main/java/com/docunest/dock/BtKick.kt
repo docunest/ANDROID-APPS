@@ -205,7 +205,15 @@ object BtKick {
     private fun doKick(): String {
         pendingAt = SystemClock.elapsedRealtime()
         if (GocBt.present()) return GocBt.kick()
-        if (Root.run("svc bluetooth disable", "sleep 2", "svc bluetooth enable")) return "Bluetooth off/on (root)"
+        if (Root.run("svc bluetooth disable", "sleep 2", "svc bluetooth enable")) {
+            // Never leave Bluetooth off (owner 2026-12-18): check it came back, switch it on again if not.
+            Thread({
+                SystemClock.sleep(10_000)
+                val on = runCatching { (app.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter?.isEnabled }.getOrNull()
+                if (on == false) { DebugLog.log("BT", "kick: Bluetooth still off after 10 s — switching it on"); Root.run("svc bluetooth enable") }
+            }, "bt-ensure").start()
+            return "Bluetooth off/on (root)"
+        }
         val adapter = (app.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter ?: return "no Bluetooth"
         @Suppress("DEPRECATION")
         val ok = runCatching { adapter.disable().also { SystemClock.sleep(2500) } && adapter.enable() }.getOrDefault(false)

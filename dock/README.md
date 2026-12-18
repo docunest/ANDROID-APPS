@@ -34,7 +34,7 @@ docunest/MapPal `lib/dock/`).
 - **Split screen — Waze keeps the route, Google Maps beside it**:
   - Slide menu → **Google Maps** always opens in split screen next to Waze.
   - New place card → **Preview**: the place in Google Maps beside Waze (name, photos, reviews) without touching the route; **Drive · Waze** when you decide.
-  - Slide menu → **🔎 Nearby**: big buttons over Waze — Fuel, Toilet, Café, Groceries, Parking, Pharmacy, Camper area, Just Maps — each a Google Maps search around you in the other half.
+  - Slide menu → **🔎 Nearby**: the 🎯 Nearest list (offline, see 2026-12-18 below); its bottom button searches Google Maps in the other half.
   - **Split screen is checked, not assumed** (2026-11-13, KSW firmware): each method is followed by a look at the real window state (`dumpsys activity activities`, `SplitState.kt`, tested) — Maps must be in one split half and Waze in the other. Order: already split → **root-task** (Waze's own task put into the primary half with Android's IActivityTaskManager.setTaskWindowingModeSplitScreenPrimary via `RootSplit.kt` through the unit's adb, then Maps adjacent) → `am start --windowingMode` → the accessibility toggle (now only if a split divider really appears). If none splits, Waze is brought back to the front. Every step is in the debug log (tag SPLIT). Waze goes in the **right** half, Maps on the left (⚙ → Split screen to flip; applies the next time split screen starts — an already-open split keeps its sides).
 - **Self-update can't hang any more** (2026-11-13: stuck on "Downloading v40"): the download has connect/read timeouts, goes to a temp file checked against its size, retries 3 times; a check stuck for 6 min gets a fresh thread; the root install gets 2 min. Every step logged (tag UPD).
   - **Google Maps never takes over Waze**: every Google Maps launch in the dock (slide menu, list **G**, map bar, new-place card, Google Maps as default app, fallbacks) goes through split screen. If split screen can't be made, it says so and does **not** open Maps — put Waze in split screen by hand (recent apps → Waze icon → Split screen) and try again. From the dock's own panel, the panel closes first so Waze gets the other half.
@@ -62,7 +62,7 @@ docunest/MapPal `lib/dock/`).
   - **No internet vs broken Wi-Fi**: while connected it pings the hotspot (iPhone 172.20.10.1) and probes the internet once a minute through Wi-Fi (~1 KB). Hotspot answers but no internet = *the iPhone has no mobile data (tunnel)* — not Android's or the iPhone's fault, nothing to fix.
   - **Gets back on by itself**: scans every 5 s while lost. Hotspot visible but Android doesn't rejoin within 20 s → (root) a "user" connect through Android's Wi-Fi service (`RootWifi.kt` via `app_process`), then Wi-Fi off/on + connect; up to 3 tries per drop. That connect also clears Android 10's **no-internet block**: after a hotspot had no internet once (tunnel), Android marks it `NETWORK_SELECTION_PERMANENTLY_DISABLED / NO_INTERNET_PERMANENT` and never auto-joins it again — the screen shows this as "Android auto-join: blocked".
   - **Aggressive since 2026-11-08** (`WifiPlan.kt`, tested): "your networks" = every saved network (read with root) + every one Dock has been on — both iPhone hotspots and Starlink, not just the last one. While down it scans every 2 s and joins whichever of yours shows up: 2 s after it appears, then 6 / 10 / 20 / 30 s apart (every third try restarts Wi-Fi first), no give-up. Mid-handshake joins are left alone.
-  - **Bluetooth kick**: none of your networks visible but an iPhone is connected to the car's Bluetooth → Bluetooth off 2 s and on again (root `svc bluetooth`). The iPhone's Shortcuts automation switches Personal Hotspot on when the car's Bluetooth connects *or* disconnects, so the hotspot comes back and Dock joins it. Not during a call, not in the first 25 s after Bluetooth connected by itself (that already fired the automation), then 45 s / 1 / 2 / 5 min apart. Each kick is judged (did one of your networks appear within 60 s, how fast) — the Wi-Fi doctor shows "3 of 4 kicks brought a hotspot back, typically after ~9 s". **Kick Bluetooth** button to test it; switch to turn it off. Needs Android's own Bluetooth: if the unit runs Bluetooth on a separate module, the screen says so and it never kicks (`BtKick.kt`).
+  - **Bluetooth kick** (automatic, no card — 2026-12-18): none of your networks visible but an iPhone is connected to the car's Bluetooth → Bluetooth off 2 s and on again (root `svc bluetooth`). The iPhone's Shortcuts automation switches Personal Hotspot on when the car's Bluetooth connects *or* disconnects, so the hotspot comes back and Dock joins it. Not during a call, not in the first 25 s after Bluetooth connected by itself (that already fired the automation), then 45 s / 1 / 2 / 5 min apart. Each kick is judged (did one of your networks appear within 60 s, how fast) — the Wi-Fi doctor shows "3 of 4 kicks brought a hotspot back, typically after ~9 s". **Kick Bluetooth** button to test it; switch to turn it off. Needs Android's own Bluetooth: if the unit runs Bluetooth on a separate module, the screen says so and it never kicks (`BtKick.kt`).
   - The GPS doctor no longer switches location off ("Restart GPS") while Wi-Fi is down — Android 10 hides Wi-Fi scan results with location off.
   - Hotspot not visible → nothing Android can join: a notification says to open Personal Hotspot on the iPhone; it keeps scanning and joins the moment it's back.
   - With root at every start: Wi-Fi scan throttling off, and `cmd wifi set-ipreach-disconnect disabled` so Android doesn't hang up when the iPhone (in power save) misses a few ARP replies. Optional keep-alive ping every 15 s.
@@ -176,6 +176,26 @@ shows proximity or the direction … 5 blocks away brings less value … a speci
   far too long. Panel at the top: "⏱ AVERAGE SPEED 100 · you 97 · now 104" + "3.2 km left · max 108 km/h for the rest"; steady edge glow green /
   amber (within 3 of the limit) / red (over). Settings → Police ahead: on/off + "Test the average-speed panel". Older packs have no `zone`
   table → nothing shown until the packs are updated.
+
+## Driving with no internet: nearest places, a van you can see, automatic Bluetooth kick (2026-12-18)
+
+Owner, driving on the A-49 with no internet: "the map does not show my location … impossible to find points of interest nearby …
+I would love an option to just see nearest locations" and "kicking Bluetooth must stay automatic … no pop-up … a tiny button".
+Log of that drive: 12:42 the dock asked "Kick Bluetooth?" on a card, nobody could answer while driving, the hotspot never came back.
+
+- **🎯 Nearest** (slide menu → 🔎 Nearby, and 🎯 Near in the mini-map's big view): one kind at a time — ⛽ Diesel (first), 🛒 Shop,
+  ☕ Services, ⛺ Camper, 🚻 WC, 💧 Water, 🅿️ Parking — nearest first from the **offline packs**, widening 5 → 15 → 40 → 100 km until
+  something is found. Each row: "↗ 9.2 km · ahead right · diesel ✓ · 24/7" (arrow relative to the van while moving, north-up when
+  standing). Tap = Waze, hold 3 s = restart Waze + send. A small button at the bottom still searches Google Maps (needs internet).
+  A sheet on the left, closes after 90 s. `Nearest.kt` (tested on real A-49 stations).
+- **Dock panel**: 🎯 Near me uses the same list with kind chips; the panel opens on it when Wi-Fi is down.
+- **The van on the maps**: bigger orange arrow with a white outline and a blue halo (a dot when standing), drawn by the dock from the
+  same position as everything else on both the dock map and the mini-map (osmdroid's small person icon is gone). **◎ Me** on the dock
+  map: the van in the middle, 3 km across, following it.
+- **Bluetooth kick is automatic again** (no card): only when Wi-Fi is down and none of your networks is in range (checked again right
+  before acting), never in a call. The module drops the phone, reconnects it 3 s later, and checks it's back after 15 / 30 / 60 s —
+  connecting again if not — so Bluetooth never stays off. Cutting a working Wi-Fi (stalled hotspot, Starlink ↔ iPhone) still asks.
+- **ᛒ↻** tiny chip next to the Wi-Fi chip on the dock map, only while Wi-Fi is down: kick Bluetooth by hand.
 
 ## Wi-Fi doctor asks before cutting a connection (2026-11-20)
 

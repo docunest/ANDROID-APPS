@@ -31,8 +31,6 @@ import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
-import org.osmdroid.views.overlay.mylocation.GpsMyLocationProvider
-import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay
 
 /**
  * The full dock window: app tiles, "save this spot", and every place sent
@@ -48,6 +46,7 @@ class DockActivity : Activity() {
     private lateinit var gpsChip: TextView
     private lateinit var skyChip: TextView
     private lateinit var wifiChip: TextView
+    private lateinit var btChip: TextView
     private val gpsTicker = object : Runnable {
         override fun run() {
             renderGps()
@@ -57,7 +56,6 @@ class DockActivity : Activity() {
         }
     }
     private val gpsHandler = Handler(Looper.getMainLooper())
-    private var myLocation: MyLocationNewOverlay? = null
     private var skyOverlay: SkyMapOverlay? = null
     private var dropped: Marker? = null
     private var centeredOnce = false
@@ -83,6 +81,7 @@ class DockActivity : Activity() {
     private val autoZoom = AutoZoom()
     /** Left column: "places" (sent / saved), "route" (along the route), "near" (around the van). */
     private var listMode = "places"
+    private var nearGen = 0
     /** The map follows the van (Auto / 3 / 25 / 80 km) until it's dragged. */
     private var following = true
     private var lastListAt = 0L
@@ -108,6 +107,8 @@ class DockActivity : Activity() {
         Sync.init(this)
         WifiDoctor.start(this)
         showMore = intent?.getBooleanExtra(EXTRA_SHOW_MORE, false) == true
+        // No internet: open on 🎯 Near me (offline places) — sent places can't change without signal anyway.
+        if (!WifiDoctor.connected && WifiDoctor.downSince != 0L) listMode = "near"
         build()
         val missing = buildList {
             if (!Locator.hasPermission(this@DockActivity)) add(android.Manifest.permission.ACCESS_FINE_LOCATION)
@@ -132,7 +133,6 @@ class DockActivity : Activity() {
         renderTrip()
         if (::feeder.isInitialized) feeder.refresh()
         map.onResume()
-        runCatching { myLocation?.enableMyLocation() }
         render()
         gpsHandler.post(gpsTicker)
         Sync.pollSoon()
@@ -161,7 +161,6 @@ class DockActivity : Activity() {
         Trip.removeListener(tripListener)
         MapFilter.removeListener(filterListener)
         gpsHandler.removeCallbacks(gpsTicker)
-        runCatching { myLocation?.disableMyLocation() }
         map.onPause()
         if (current === this) current = null
         super.onPause()
@@ -169,11 +168,10 @@ class DockActivity : Activity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        runCatching { myLocation?.disableMyLocation(); map.onPause(); map.onDetach() }
+        runCatching { map.onPause(); map.onDetach() }
         centeredOnce = false
         build()
         map.onResume()
-        runCatching { myLocation?.enableMyLocation() }
         render()
     }
 
@@ -247,7 +245,9 @@ class DockActivity : Activity() {
             controller.setCenter(GeoPoint(40.2, -4.0)) // Iberia until we know better
         }
         mapFrame.addView(map, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        tripOverlay = TripOverlay(this, drawVan = false)
+        // The van drawn by the dock itself from the same position as everything else (Trip.here), big and outlined:
+        // osmdroid's small person icon was hard to find on a map without tiles (owner 2026-12-18).
+        tripOverlay = TripOverlay(this, drawVan = true).apply { vanScale = 2f }
         poiOverlay = PoiOverlay(this) { hits -> tapPois(hits) }
         map.overlays.add(tripOverlay)
         map.overlays.add(poiOverlay)
@@ -289,6 +289,17 @@ class DockActivity : Activity() {
         chips.addView(skyChip)
         chips.addView(space(6))
         chips.addView(wifiChip)
+        // Tiny manual Bluetooth kick (owner 2026-12-18): only while there's no Wi-Fi; the kick itself is automatic.
+        btChip = chip("ᛒ↻", WifiDoctorActivity::class.java).apply {
+            setTextColor(Palette.WAZE)
+            visibility = View.GONE
+            setOnClickListener {
+                WifiDoctor.kickNow()
+                toast("Bluetooth off/on — the iPhone switches its hotspot on")
+            }
+        }
+        chips.addView(space(6))
+        chips.addView(btChip)
         chips.addView(space(6))
         chips.addView(chip("🛰", GpsDoctorActivity::class.java).apply {
             alpha = if (prefs.skyOnMap) 1f else 0.5f
@@ -330,9 +341,6 @@ class DockActivity : Activity() {
                 return true
             }
         }))
-        myLocation = runCatching {
-            MyLocationNewOverlay(GpsMyLocationProvider(this), map).also { map.overlays.add(it) }
-        }.getOrNull()
         // The satellites around the van, north-up like the map (🛰 chip toggles it).
         skyOverlay = SkyMapOverlay {
             (GpsDoctor.fix ?: lastLocation)?.let { GeoPoint(it.latitude, it.longitude) }
@@ -422,6 +430,7 @@ class DockActivity : Activity() {
         }
         wifiChip.text = wText
         wifiChip.setTextColor(wColor)
+        if (::btChip.isInitialized) btChip.visibility = if (w.enabled && !w.connected && w.downSince != 0L) View.VISIBLE else View.GONE
     }
 
     private fun space(d: Int) = View(this).apply { layoutParams = LinearLayout.LayoutParams(dp(d), dp(d)) }
@@ -729,6 +738,10 @@ class DockActivity : Activity() {
                 textSize = size
                 layoutParams = LinearLayout.LayoutParams(dp(68), ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
             })
+        // ◎ = where am I: the van in the middle, 3 km across, following it (owner 2026-12-18).
+        add("◎ Me", following && mode == "3", 14f) {
+            if (Trip.here(this) == null) toast("No position yet — waiting for GPS") else setView("3")
+        }
         add("Auto", following && mode == MapViews.AUTO) { setView(MapViews.AUTO) }
         add("＋", false, 22f) { zoomBy(closer = true) }
         spanLabel = label("", 12f, bold = true).apply {
@@ -793,6 +806,10 @@ class DockActivity : Activity() {
         if (listMode != "places" && now - lastListAt > 15_000) render()
         val here = Trip.here(this)
         here?.let { autoZoom.feed(it) }
+        if (::tripOverlay.isInitialized && here != null && tripOverlay.here !== here) {
+            tripOverlay.here = here
+            if (::map.isInitialized) map.invalidate()
+        }
         renderSpan()
         if (!following || prefs.mapView == MapViews.ROUTE) return
         if (!force && now - lastFollowAt < 1900) return
@@ -871,19 +888,23 @@ class DockActivity : Activity() {
             }
             return
         }
-        val box = 0.15 // ~15 km
+        // Near me (owner 2026-12-18): one kind at a time, nearest first, widening until something is found —
+        // not everything within 15 km mixed together.
+        val kind = Nearest.kind(prefs.nearKind)
+        val kindRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for (k in Nearest.KINDS) kindRow.addView(mapChip("${k.icon} ${k.name}", k == kind) { prefs.nearKind = k.id; render() })
+        list.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(kindRow) })
+        val heading = here.bearing.takeIf { here.hasBearing() && here.hasSpeed() && here.speed > 2.5f }
+        val gen = ++nearGen
         Thread {
-            val near = OfflinePois.inBox(this, here.latitude - box, here.latitude + box,
-                here.longitude - box / kotlin.math.cos(Math.toRadians(here.latitude)), here.longitude + box / kotlin.math.cos(Math.toRadians(here.latitude)),
-                layers, perLayer = 300)
-                .filter { MapFilter.matches(it) && !OfflinePois.streetSide(it) } // street parking: map only
-                .map { it.copy(distM = OfflinePois.distM(here.latitude, here.longitude, it.lat, it.lng)) }
-                .sortedBy { it.distM }.take(80)
+            val (near, radius) = runCatching { Nearest.find(this, here.latitude, here.longitude, kind, want = 12) }.getOrElse { emptyList<OfflinePois.Poi>() to 0.0 }
             runOnUiThread {
-                if (listMode != "near") return@runOnUiThread
-                list.removeAllViews()
-                if (near.isEmpty()) list.addView(label("Nothing within ~15 km that matches the buttons above the map.", 15f, Palette.MUTED))
-                near.forEach { list.addView(poiRow(it, listOfNotNull(km(it.distM.toFloat()), it.info).joinToString(" · "))) }
+                if (listMode != "near" || prefs.nearKind != kind.id || gen != nearGen) return@runOnUiThread
+                if (near.isEmpty()) list.addView(label("No ${kind.name.lowercase()} within ${km(radius.toFloat())} in the offline data.", 15f, Palette.MUTED))
+                near.forEach { p ->
+                    val b = Nearest.bearing(here.latitude, here.longitude, p.lat, p.lng)
+                    list.addView(poiRow(p, listOfNotNull(Nearest.where(p.distM, b, heading), p.info).joinToString(" · ")))
+                }
             }
         }.start()
     }

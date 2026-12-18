@@ -50,6 +50,11 @@ class Prefs(context: Context) {
         get() = sp.getString("splitMethod", Split.AUTO) ?: Split.AUTO
         set(value) = sp.edit().putString("splitMethod", value).apply()
 
+    /** Kind last picked in the 🎯 Nearest list (Nearest.KINDS id). */
+    var nearKind: String
+        get() = sp.getString("nearKind", "fuel") ?: "fuel"
+        set(value) = sp.edit().putString("nearKind", value).apply()
+
     var fanNearby: Boolean
         get() = sp.getBoolean("fanNearby", true)
         set(value) = sp.edit().putBoolean("fanNearby", value).apply()

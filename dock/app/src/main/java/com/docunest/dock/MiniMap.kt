@@ -51,6 +51,8 @@ import kotlin.math.sin
  * Hidden while the dock map is open.
  */
 class MiniMap(private val ctx: Context, private val wm: WindowManager) {
+    /** 🎯 in the big view: the nearest places list (DockService's Nearby sheet, works offline). */
+    var onNearby: (() -> Unit)? = null
     private val prefs = Prefs(ctx)
     private val main = Handler(Looper.getMainLooper())
     private var root: FrameLayout? = null
@@ -320,6 +322,7 @@ class MiniMap(private val ctx: Context, private val wm: WindowManager) {
         params.x = (params.x - (bigPx - smallPx) / 2).coerceIn(0, (screenW - bigPx).coerceAtLeast(0))
         params.y = (params.y - (bigPx - smallPx) / 2).coerceIn(0, (screenH - topPx - bigPx).coerceAtLeast(0))
         setDiscShape(round = false)
+        trip.vanScale = 2f
         dial.visibility = View.GONE
         label.visibility = View.GONE
         map.setMultiTouchControls(true)
@@ -339,6 +342,7 @@ class MiniMap(private val ctx: Context, private val wm: WindowManager) {
         params.x = (prefs.miniX.takeIf { it >= 0 } ?: dp(12)).coerceIn(0, (screenW - smallPx).coerceAtLeast(0))
         params.y = (prefs.miniY.takeIf { it >= 0 } ?: (screenH - smallPx - dp(110))).coerceIn(0, (screenH - smallPx).coerceAtLeast(0))
         setDiscShape(round = true)
+        trip.vanScale = 1.4f
         map.setMultiTouchControls(false)
         panel.visibility = View.GONE
         card.visibility = View.GONE
@@ -359,14 +363,16 @@ class MiniMap(private val ctx: Context, private val wm: WindowManager) {
         setOnClickListener { lastTouchAt = SystemClock.elapsedRealtime(); onClick() }
     }
 
-    /** ✕ close · ◎ follow · Auto · 🏙 City · 🛣 Autobahn · 🧭 Explore · Hide — each ≥ 48 dp. */
+    /** ✕ close · ◎ follow · 🎯 nearest · Auto · 🏙 City · 🛣 Autobahn · 🧭 Explore · Hide — each ≥ 48 dp. */
     private fun renderPanel() {
         panel.removeAllViews()
         val chosen = prefs.miniMode
-        val h = ((bigPx - dp(12)) / 7 - dp(5)).coerceIn(dp(48), dp(60))
+        val h = ((bigPx - dp(12)) / 8 - dp(5)).coerceIn(dp(48), dp(60))
         fun add(v: TextView) = panel.addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, h).apply { bottomMargin = dp(5) })
         add(button("✕", false, 20f) { collapse() })
         add(button("◎", !free, 20f) { free = false; shownZoom = 0.0; feeder.refresh(); renderPanel() })
+        // "Just see the nearest" (owner 2026-12-18): diesel / shops / … nearest first, from the offline packs.
+        add(button("🎯\nNear", false, 11f) { collapse(); onNearby?.invoke() })
         add(button("Auto\n${if (chosen == MiniModes.AUTO) mode.icon else ""}".trim(), chosen == MiniModes.AUTO, 12f) { setMode(MiniModes.AUTO) })
         for (m in Mode.entries) add(button("${m.icon}\n${m.title}", chosen == m.name, 11f) { setMode(m.name) })
         add(button("Hide", false, 12f) { hideForGood() })

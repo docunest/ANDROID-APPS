@@ -837,17 +837,11 @@ object WifiDoctor {
                 lastRestartAt = now()
             }
             WifiPlan.Action.BT_KICK -> {
-                if (force) { changed(); lastAction += " → " + BtKick.kick() }
-                else {
-                    // Bluetooth off/on also cuts the phone's Bluetooth: ask first (owner 2026-11-20).
-                    val asked = WifiAsk.ask(app, "btkick", "No hotspot in range",
-                        "Wi-Fi has been down ${GpsDoctor.duration(down)} and none of your networks is visible. " +
-                            "Switch Bluetooth off and on so the iPhone turns its hotspot on? (Bluetooth drops for a few seconds.)",
-                        "Kick Bluetooth",
-                        stillWrong = { !connected && now() - oursSeenAt > VISIBLE_MS },
-                    ) { lastAction = "Bluetooth kick (you asked): " + BtKick.kick(); changed() }
-                    lastAction += if (asked) " → asking you first" else " → not asking again yet"
-                }
+                // Owner 2026-12-18: the Bluetooth kick is harmless (it only makes the iPhone's automation switch the
+                // hotspot on) — automatic, no question card. Cutting a working Wi-Fi still asks ([WifiAsk]).
+                // Last check right before acting: never kick while Wi-Fi is up or one of ours is in range.
+                if (connected || now() - oursSeenAt < VISIBLE_MS) lastAction += " → skipped (Wi-Fi back)"
+                else { changed(); lastAction += " → " + BtKick.kick() }
             }
         }
         changed()

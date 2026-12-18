@@ -145,7 +145,14 @@ class TripOverlay(context: Context, private val drawVan: Boolean) : Overlay() {
     private val policeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(235, 220, 38, 38) }
     private val police = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = 17 * density }
     private val van = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(245, 158, 11) }
-    private val vanEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2 * density; color = Color.BLACK }
+    private val vanEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f * density; color = Color.BLACK }
+    // "My position is barely visible" (owner 2026-12-18, no map tiles offline): a white outline and a blue halo
+    // make the van stand out on a blank grey map as well as on a busy one.
+    private val vanWhite = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeWidth = 4.5f * density; color = Color.WHITE; strokeJoin = Paint.Join.ROUND
+    }
+    private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(70, 37, 99, 235) }
+    private val haloRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.5f * density; color = Color.argb(230, 37, 99, 235) }
     private val path = Path()
     private val pt = Point()
     private val gp = GeoPoint(0.0, 0.0)
@@ -154,6 +161,8 @@ class TripOverlay(context: Context, private val drawVan: Boolean) : Overlay() {
     @Volatile var heading: Float? = null
     /** Draw the route line (the mini-map hides it while we're off the dock's route). */
     @Volatile var showRoute = true
+    /** Size of the van marker (1 = the small round mini-map; big maps use more). */
+    @Volatile var vanScale = 1.4f
 
     override fun draw(c: Canvas, map: MapView, shadow: Boolean) {
         if (shadow) return
@@ -189,13 +198,20 @@ class TripOverlay(context: Context, private val drawVan: Boolean) : Overlay() {
         val h = here
         if (drawVan && h != null) {
             gp.setCoords(h.latitude, h.longitude); proj.toPixels(gp, pt)
-            val s = 11 * density
+            val s = 11 * density * vanScale
             c.save()
             c.translate(pt.x.toFloat(), pt.y.toFloat())
+            c.drawCircle(0f, 0f, s * 2.1f, halo)
+            c.drawCircle(0f, 0f, s * 2.1f, haloRing)
             // The canvas is already turned with the map: a bearing in map space points the right way on screen.
-            (heading ?: h.bearing.takeIf { h.hasBearing() })?.let { c.rotate(it) }
-            val arrow = Path().apply { moveTo(0f, -s * 1.3f); lineTo(s, s); lineTo(0f, s * 0.45f); lineTo(-s, s); close() }
-            c.drawPath(arrow, van); c.drawPath(arrow, vanEdge)
+            val dir = heading ?: h.bearing.takeIf { h.hasBearing() }
+            if (dir != null) {
+                c.rotate(dir)
+                val arrow = Path().apply { moveTo(0f, -s * 1.3f); lineTo(s, s); lineTo(0f, s * 0.45f); lineTo(-s, s); close() }
+                c.drawPath(arrow, vanWhite); c.drawPath(arrow, van); c.drawPath(arrow, vanEdge)
+            } else {
+                c.drawCircle(0f, 0f, s * 0.75f, vanWhite); c.drawCircle(0f, 0f, s * 0.75f, van); c.drawCircle(0f, 0f, s * 0.75f, vanEdge)
+            }
             c.restore()
         }
     }
