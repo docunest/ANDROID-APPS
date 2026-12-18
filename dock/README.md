@@ -188,10 +188,11 @@ Log of that drive: 12:42 the dock asked "Kick Bluetooth?" on a card, nobody coul
   something is found. Each row: "↗ 9.2 km · ahead right · diesel ✓ · 24/7" (arrow relative to the van while moving, north-up when
   standing). Tap = Waze, hold 3 s = restart Waze + send. A small button at the bottom still searches Google Maps (needs internet).
   A sheet on the left, closes after 90 s. `Nearest.kt` (tested on real A-49 stations).
-- **Dock panel**: 🎯 Near me uses the same list with kind chips; the panel opens on it when Wi-Fi is down.
+- **Dock panel**: 🎯 Near me uses the same list with kind chips (the panel still opens on your places).
 - **The van on the maps**: bigger orange arrow with a white outline and a blue halo (a dot when standing), drawn by the dock from the
-  same position as everything else on both the dock map and the mini-map (osmdroid's small person icon is gone). **◎ Me** on the dock
-  map: the van in the middle, 3 km across, following it.
+  same position as everything else on both the dock map and the mini-map (osmdroid's small person icon is gone). (Build 100 also
+  added a ◎ Me button on top of the map's button column: it pushed every button down one slot, so "Mini" became ⤢ and hid the
+  places list. Removed in build 101, the column is as before, and ⤢ is reset once.)
 - **Bluetooth kick is automatic again** (no card): only when Wi-Fi is down and none of your networks is in range (checked again right
   before acting), never in a call. The module drops the phone, reconnects it 3 s later, and checks it's back after 15 / 30 / 60 s —
   connecting again if not — so Bluetooth never stays off. Cutting a working Wi-Fi (stalled hotspot, Starlink ↔ iPhone) still asks.

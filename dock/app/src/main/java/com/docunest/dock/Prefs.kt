@@ -126,6 +126,10 @@ class Prefs(context: Context) {
         get() = sp.getInt("miniSpanM", 0)
         set(value) = sp.edit().putInt("miniSpanM", value).apply()
     /** Dock map full width (list hidden, ⤢ button). */
+    var mapWideReset100: Boolean
+        get() = sp.getBoolean("mapWideReset100", false)
+        set(value) = sp.edit().putBoolean("mapWideReset100", value).apply()
+
     var mapWide: Boolean
         get() = sp.getBoolean("mapWide", false)
         set(value) = sp.edit().putBoolean("mapWide", value).apply()

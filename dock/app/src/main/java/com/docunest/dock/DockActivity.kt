@@ -107,8 +107,9 @@ class DockActivity : Activity() {
         Sync.init(this)
         WifiDoctor.start(this)
         showMore = intent?.getBooleanExtra(EXTRA_SHOW_MORE, false) == true
-        // No internet: open on 🎯 Near me (offline places) — sent places can't change without signal anyway.
-        if (!WifiDoctor.connected && WifiDoctor.downSince != 0L) listMode = "near"
+        // Build 100 moved the map buttons down one slot, so a tap on "Mini" hit ⤢ and hid the places list
+        // (owner 2026-12-18). Undo that once.
+        if (!prefs.mapWideReset100) { prefs.mapWide = false; prefs.mapWideReset100 = true }
         build()
         val missing = buildList {
             if (!Locator.hasPermission(this@DockActivity)) add(android.Manifest.permission.ACCESS_FINE_LOCATION)
@@ -738,10 +739,6 @@ class DockActivity : Activity() {
                 textSize = size
                 layoutParams = LinearLayout.LayoutParams(dp(68), ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
             })
-        // ◎ = where am I: the van in the middle, 3 km across, following it (owner 2026-12-18).
-        add("◎ Me", following && mode == "3", 14f) {
-            if (Trip.here(this) == null) toast("No position yet — waiting for GPS") else setView("3")
-        }
         add("Auto", following && mode == MapViews.AUTO) { setView(MapViews.AUTO) }
         add("＋", false, 22f) { zoomBy(closer = true) }
         spanLabel = label("", 12f, bold = true).apply {
