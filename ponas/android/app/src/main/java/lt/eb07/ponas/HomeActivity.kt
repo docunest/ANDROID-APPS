@@ -87,6 +87,7 @@ class HomeActivity : Activity() {
         Immersive.hide(window)
         SyncManager.addListener(syncListener)
         render()
+        renderSuns()
         SyncManager.maybeSync(this)
         Updater.addListener(updaterListener)
         renderVersion()
@@ -164,6 +165,13 @@ class HomeActivity : Activity() {
         addView(versionText)
     }
 
+    private lateinit var sunChip: TextView
+
+    fun renderSuns() {
+        if (!::sunChip.isInitialized) return
+        sunChip.text = "☀️ ${Suns.balance(this)}"
+    }
+
     private fun renderVersion() {
         if (!::versionText.isInitialized) return
         versionText.text = "v${BuildConfig.VERSION_CODE} · ${Updater.status}"
@@ -238,6 +246,22 @@ class HomeActivity : Activity() {
         root.addView(install, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.BOTTOM or Gravity.END).apply {
             setMargins(0, 0, dp(10), dp(10))
         })
+
+        // The sun wallet (earned in learning games, spent in fun games), top centre, quiet.
+        sunChip = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+            setTextColor(Color.parseColor("#F57F17"))
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(4), dp(16), dp(4))
+            background = GradientDrawable().apply { cornerRadius = dp(22).toFloat(); setColor(0xEEFFF8E1.toInt()) }
+            contentDescription = "Suns"
+        }
+        root.addView(sunChip, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            setMargins(0, dp(8), 0, 0)
+        })
+        renderSuns()
 
         // Invisible hot corner for the parent menu: hold 3 seconds.
         val corner = View(this)

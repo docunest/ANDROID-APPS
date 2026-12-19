@@ -73,6 +73,13 @@ class GameActivity : Activity() {
         fun close() {
             runOnUiThread { finish() }
         }
+
+        /** Shared sun wallet (Suns.kt): the same values for every game. "" when not set. */
+        @JavascriptInterface
+        fun kvGet(key: String): String = Suns.get(this@GameActivity, key) ?: ""
+
+        @JavascriptInterface
+        fun kvSet(key: String, value: String?) = Suns.set(this@GameActivity, key, value)
     }
 
     @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
