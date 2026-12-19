@@ -42,7 +42,7 @@ Living list of design decisions for the coding agent. Mirrors the "Build spec" b
 
 ## 8. Open questions
 - **Bottom bar**: keep it or drop it? The iDrive has its own Nav, Media and Phone buttons.
-- Radio: how to tell where one song ends and the next begins in a stream (stream metadata where the station sends it, else silence detection).
+- Radio: stations that send no song metadata: fall back to silence detection to split songs.
 - Screens for Media, Phone, Vehicle and Settings are not designed yet.
 
 ## 9. Preview on the car
@@ -53,6 +53,7 @@ Living list of design decisions for the coding agent. Mirrors the "Build spec" b
 - **Internet radio** only: there is no FM tuner on the unit. Stations come from a free directory, no account needed.
 - Easy tuning: big ◀ ▶ buttons and a strip of 5 stations with the current one in the middle. The iDrive knob turns the strip.
 - **Taste**: the owner likes **pop, dance and rock**. The app should work out the best way to find and rank stations for these genres (directory tags, the 3-minute keep/skip signal, favourites), learn from what is kept or skipped, and suggest similar stations.
+- **Track what plays (important)**: log every station played and, where the stream sends it, the **now-playing metadata** (ICY StreamTitle: artist and title), with time listened. Use it to show the song on screen, split recordings into songs, and **guess what the owner likes** (kept 3+ min, favourited, repeated) and dislikes (skipped early, blocked), by song, artist, genre and station.
 - Genre filters (in the prototype): Favourites (default), All, Chill, Rock, Local, News, Kids.
 - Player **simple mode**: only ◀ back, play/pause, ▶ forward. Back/forward jump between radio stations, so tapping keeps flicking through streams.
 - Player **directory mode** has four sections: **Favourites** (a station marked as favourite stays there), **Lithuanian**, **Local** (stations near the car's GPS position, from the directory's country/town/coordinates) and **Global**. Own recordings are browsable too. A **block** button removes a station for good: it never reappears in any list, shuffle or suggestion. Must also allow blocking a whole kind, e.g. all Russian stations (by language/country).
