@@ -192,6 +192,9 @@ class DockActivity : Activity() {
         top.addView(space(8))
         top.addView(versionBadge(), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(64)))
         top.addView(space(8))
+        // 🧪 Test: Car home design preview, full screen, reloads itself when the page changes.
+        top.addView(bigButton("Preview", Palette.BLUE, 16f) { startActivity(Intent(this, PreviewActivity::class.java)) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(64)))
+        top.addView(space(8))
         top.addView(bigButton("⚙", Palette.CARD, 20f) { startActivity(Intent(this, SettingsActivity::class.java)) }, LinearLayout.LayoutParams(dp(64), dp(64)))
         top.addView(space(8))
         top.addView(bigButton("✕", Palette.CARD, 20f) { finish() }, LinearLayout.LayoutParams(dp(64), dp(64)))

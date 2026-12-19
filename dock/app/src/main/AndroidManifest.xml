@@ -133,6 +133,15 @@
             android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation" />
 
+        <!-- 🧪 Test: Car home design preview, full screen WebView (GitHub Pages, no login). -->
+        <activity
+            android:name=".PreviewActivity"
+            android:exported="false"
+            android:label="Preview"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+            android:taskAffinity="com.docunest.dock.preview"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize" />
+
         <activity
             android:name=".OfflineDataActivity"
             android:exported="false"
