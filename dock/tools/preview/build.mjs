@@ -4,6 +4,7 @@
 // Usage: node dock/tools/preview/build.mjs [outDir]
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -136,4 +137,7 @@ go(SCREENS[location.hash.slice(1)] ? location.hash.slice(1) : Object.keys(SCREEN
 `;
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, "index.html"), page);
+// Tiny file the head unit polls every few seconds; reload the page only when "hash" changes.
+const hash = createHash("sha256").update(page).digest("hex").slice(0, 12);
+writeFileSync(join(out, "version.json"), JSON.stringify({ hash, built: new Date().toISOString() }) + "\n");
 console.log("preview: " + files.join(", ") + " → " + join(out, "index.html"));
