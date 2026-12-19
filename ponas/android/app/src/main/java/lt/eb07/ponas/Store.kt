@@ -70,6 +70,7 @@ object Store {
     private const val PREFS = "ponas"
 
     const val KEY_PIN = "pin"
+    const val KEY_HIDDEN = "hidden_games"
     const val KEY_LAST_ATTEMPT = "sync_last_attempt"
     const val KEY_LAST_OK = "sync_last_ok"
     const val KEY_LAST_ERROR = "sync_last_error"
@@ -142,6 +143,18 @@ object Store {
             tmp.delete()
             throw java.io.IOException("could not write ${target.name}")
         }
+    }
+
+    /**
+     * Games the parent hid (install screen → Hide). Every other enabled catalog game installs and
+     * updates itself (owner 2026-12-19: no more installing game by game on the tablet).
+     */
+    fun hidden(ctx: Context): Set<String> = prefs(ctx).getStringSet(KEY_HIDDEN, emptySet())?.toSet() ?: emptySet()
+
+    fun setHidden(ctx: Context, id: String, hide: Boolean) {
+        val s = hidden(ctx).toMutableSet()
+        if (hide) s.add(id) else s.remove(id)
+        prefs(ctx).edit().putStringSet(KEY_HIDDEN, s).apply()
     }
 
     fun pin(ctx: Context): String = prefs(ctx).getString(KEY_PIN, DEFAULT_PIN) ?: DEFAULT_PIN
