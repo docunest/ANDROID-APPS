@@ -1,6 +1,6 @@
 # Car home: build spec
 
-Living list of design decisions for the coding agent. Mirrors the "Build spec" board in the design (claude.ai). Updated 20 Dec 2026.
+Living list of design decisions for the coding agent. Mirrors the "Build spec" board in the design (claude.ai). Exact screens: `src/*.dc.html` (copy icons and sizes from there). Updated 20 Dec 2026.
 
 ## 1. Device and rules
 - KSW head unit in the BMW F11, **1920×720**, Android userdebug, root through the Dock app's own adb.
@@ -10,21 +10,31 @@ Living list of design decisions for the coding agent. Mirrors the "Build spec" b
 
 ## 2. Home: two zones
 - **Primary zone** on the left, **full height**. Default app Waze, but any app can go there.
-- **Menu strip** on the driver side (left): a narrow vertical strip, scrollable, with big buttons: Home, Navigate, Media, Apps, Settings. No Phone, no Caravan. Replaces the bottom bar.
-- **Secondary zone** on the right: **swipeable pages of widgets** (like an iPhone home screen): one overview page plus separate pages (e.g. Radio, Caravan). No app tabs or small buttons there.
-- No full-width top bar. A clearly boxed **status bar** at the top of the secondary zone with only: **clock, Wi-Fi, GPS**. Nothing else (no Bluetooth, 4G, towing, OBD, Home Assistant).
-- Wi-Fi and GPS icons show **real reception quality**, as already measured in the Dock app. Tapping either opens Debug and **starts fixing automatically**.
+- **Menu strip** on the driver side (left): a narrow vertical strip, scrollable, with big buttons. No Phone, no Caravan. Replaces the bottom bar. Buttons:
+  - **Home**: the two-zone home screen described here.
+  - **Bookmarks**: every destination sent to the car, the same view as in the Dock app.
+  - **Explore**: nearby POIs, from the Dock app.
+  - **Video**: shrinks the map (Second biggest) and lets the owner start YouTube or one of the installed video apps. **Must show the real YouTube website**, not a stripped-down player.
+  - **What's here**: what is around the car right now, such as factories, museums, military sites and landmarks, each with a short, plain explanation. Made for a curious kid who just saw something cool out of the window and wants to know more. Big cards, nearest first, no typing.
+  - **Apps**: every app installed on the unit, with a **list edit mode** to hide and reorder apps (there are too many). **Settings** is one of these apps, not a strip button: all of the app's settings live there and nowhere else.
+- **Secondary zone** on the right: **swipeable pages of widgets** (like an iPhone home screen): one overview page plus separate pages (e.g. Radio, Caravan). The overview has the radio widget on top and, filling the rest, a **travel overview**: the whole journey on an **OpenStreetMap** map, the part already driven, the car's position, km driven, km left, speed and a **moving average speed over the last 15 minutes** (so a short stop doesn't drop it to zero). **POIs are hidden by default** (a toggle shows them). No app tabs or small buttons there.
+- No full-width top bar. A clearly boxed **status bar** at the top of the secondary zone with only: **clock, weather, Wi-Fi, GPS, volume**. Nothing else (no Bluetooth, 4G, towing, OBD, Home Assistant).
+- Wi-Fi and GPS icons show **real reception quality**, as already measured in the Dock app. Tapping either slides to its own page with reception and Debug, and **starts fixing automatically**.
+- Every status-bar item opens its own page at the **end of the widget carousel**: clock → **sunrise/sunset graph** for where the car is, weather → rain radar, Wi-Fi, GPS, volume → **sound setup** (media and navigation voice levels, lower music while navigation speaks). Tapping the same item again goes back to the page you were on.
+- **Destination weather** in the status bar, for the place the active navigation is heading to, over **arrival time to arrival + 3 h** by default. **No place name** (the map already shows it). Show **only an icon plus a number**, never words (their length can't be controlled): **critical warning** (storm, ice, etc.) → a warning icon plus the temperature range; rain likely → rain icon, **right next to it the highest chance in %**, then the **temperature range**; hot → sun plus the **highest** temperature; otherwise the **temperature range**. Tapping it slides to a **rain radar** page, with the route and destination marked.
 - Default split: primary about **two thirds** of the width.
 
 ## 3. Priority slider
 - Five stops: **Map only · Map first (default) · Even · Second first · Second biggest**.
 - Use case: a passenger needs to find a restaurant, so slide right and Waze shrinks to a strip while the secondary app takes most of the screen.
+- **Drag handle** on the map's right edge: drag sideways to set any map width (from a narrow strip up to map only). The slider dot nearest the dragged width lights up; tapping a dot snaps back to that stop.
 - The slider sits under the widget pages. Map only: a small clock and the slider float over the primary app.
 - Later: smarter automatic switching (to be designed).
 
 ## 4. Choosing apps
-- Tap **Primary** (top left) to choose the primary app from a grid of all apps.
-- A **Swap** button swaps the primary app.
+- App selection lives in **Apps**, not on Home. Home has no app picker and **no Swap button**.
+- Opening **Google Maps or any other navigation app** from Apps **replaces Waze** (or whichever nav app is there) in the primary zone.
+- **Exception: Explore mode.** There a navigation app does not replace the primary one: it must be possible to load **Google Maps side by side** with it.
 
 ## 5. Running real apps in zones
 - First choice: **embedded** via the hidden ActivityView (ACTIVITY_EMBEDDING, hidden_api_policy=1, both set through root).
@@ -43,7 +53,8 @@ Living list of design decisions for the coding agent. Mirrors the "Build spec" b
 
 ## 8. Open questions
 - Radio: stations that send no song metadata: fall back to silence detection to split songs.
-- Screens for Media, Phone, Vehicle and Settings are not designed yet.
+- Screens for Bookmarks, Explore, What's here, Video, Apps (with edit mode) and Settings are not designed yet.
+- What's here: which data source to use for nearby places and their descriptions is still open.
 
 ## 9. Preview on the car
 - No-login page: docunest.github.io/ANDROID-APPS/dock-preview/ (refreshes itself within seconds of a new build).
@@ -51,7 +62,7 @@ Living list of design decisions for the coding agent. Mirrors the "Build spec" b
 
 ## 10. Radio (replaces Spotify)
 - **Internet radio** only: there is no FM tuner on the unit. Stations come from a free directory, no account needed.
-- Radio widget: station name, big **play/pause**, big **Next** button; **long press Next = previous station**. No small station previews.
+- Radio widget, kept compact: **one top line** with station name and what's playing; tapping it opens **browsing mode** in the full secondary area. Below, four big buttons: **play/pause · previous · next · recording**. No small station previews.
 - **Taste**: the owner likes **pop, dance and rock**. The app should work out the best way to find and rank stations for these genres (directory tags, the 3-minute keep/skip signal, favourites), learn from what is kept or skipped, and suggest similar stations.
 - **Track what plays (important)**: log every station played and, where the stream sends it, the **now-playing metadata** (ICY StreamTitle: artist and title), with time listened. Use it to show the song on screen, split recordings into songs, and **guess what the owner likes** (kept 3+ min, favourited, repeated) and dislikes (skipped early, blocked), by song, artist, genre and station.
 - Player **simple mode**: only ◀ back, play/pause, ▶ forward. Back/forward jump between radio stations, so tapping keeps flicking through streams.
@@ -68,3 +79,12 @@ Living list of design decisions for the coding agent. Mirrors the "Build spec" b
 - Live radio plays a few minutes behind real time, so short tunnels and gaps don't interrupt.
 - Music stations preferred; news, traffic and talk aren't kept (they go stale).
 - Private use in the car only: recordings never leave the unit.
+
+## 12. Icons and visual details
+- **Copy icons from the prototype**, don't redraw them: exact SVG paths are in dock/tools/preview/src/Main.dc.html. All are 24×24 line icons, about 2 px stroke, round ends.
+- **GPS**: a satellite (body with two side panels) with **three arcs** under it. Arcs light up green (#3DDC97) by fix quality: 1 = weak, 2 = fair, 3 = good; unlit arcs are faint grey. No fix: all arcs grey.
+- **Wi-Fi**: the usual fan of **three arcs** over a dot. Arcs light up green by signal strength, the same way as GPS.
+- Both sit in pill buttons in the status bar, 60 px tall, with a 20 px label. A weak signal turns the pill's border orange.
+- **Menu strip** icons, 36 px: Home = house · Bookmarks = bookmark ribbon · Explore = compass · Video = camera · Apps = 2×2 grid · What's here = binoculars. Label under each icon at 18 px.
+- **Points of interest** toggle on the map: a map pin in a round 56 px button. Off: grey. On: yellow pin, blue ring.
+- Heater: flame. Play/pause, next, previous: filled triangles and bars. Favourite: star (yellow filled when on). Block: circle with a slash.

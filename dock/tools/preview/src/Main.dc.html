@@ -21,13 +21,13 @@ button{font-family:inherit;cursor:pointer}
 .nav:hover,.chip:hover,.row:hover{background:rgba(46,139,255,0.14)}
 </style>
 </helmet>
-<div style="width:1920px;height:720px;box-sizing:border-box;padding:16px;background:radial-gradient(120% 90% at 50% -10%,#0E1622 0%,#04060A 60%);font-family:'Barlow',system-ui,sans-serif;color:#E6ECF3;display:flex;gap:16px;overflow:hidden;position:relative">
+<div data-home="1" style="width:1920px;height:720px;box-sizing:border-box;padding:16px;background:radial-gradient(120% 90% at 50% -10%,#0E1622 0%,#04060A 60%);font-family:'Barlow',system-ui,sans-serif;color:#E6ECF3;display:flex;gap:16px;overflow:hidden;position:relative">
 
 <nav class="rail" aria-label="Main menu" style="width:112px;flex:none;display:flex;flex-direction:column;gap:12px;overflow-y:auto">
-<sc-for list="{{rail}}" as="item" hint-placeholder-count="5">
-<a href="{{item.href}}" onClick="{{item.pick}}" class="nav" aria-label="{{item.label}}" style="flex:none;height:112px;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:{{item.fg}};background:{{item.bg}};border:2px solid {{item.ring}};box-shadow:{{item.glow}}">
+<sc-for list="{{rail}}" as="item" hint-placeholder-count="6">
+<a href="{{item.href}}" onClick="{{item.pick}}" class="nav" aria-label="{{item.label}}" style="flex:none;height:104px;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:{{item.fg}};background:{{item.bg}};border:2px solid {{item.ring}};box-shadow:{{item.glow}}">
 <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{item.d}}"></path></svg>
-<span style="font-size:18px;font-weight:600">{{item.label}}</span>
+<span style="font-size:18px;font-weight:600;text-align:center;line-height:1.1">{{item.label}}</span>
 </a>
 </sc-for>
 </nav>
@@ -50,10 +50,7 @@ button{font-family:inherit;cursor:pointer}
 <span style="font-size:28px;font-weight:600">{{primary}}</span>
 </div>
 </sc-if>
-<div style="position:absolute;top:20px;left:20px;right:20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
-<button onClick="{{pickPrimary}}" class="chip" aria-label="Choose primary app"><span style="width:12px;height:12px;border-radius:6px;background:{{appColor}}"></span>{{primary}}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
-<button onClick="{{swap}}" class="chip" aria-label="Swap primary and secondary"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4L3 8l4 4 M3 8h14 M17 20l4-4-4-4 M21 16H7"></path></svg>Swap</button>
-</div>
+<button onPointerDown="{{dragDown}}" onPointerMove="{{dragMove}}" onPointerUp="{{dragUp}}" onPointerCancel="{{dragUp}}" onKeyDown="{{dragKey}}" aria-label="Resize map. Drag sideways, or use left and right arrows" style="position:absolute;top:0;right:0;bottom:0;width:56px;border:none;padding:0;background:transparent;cursor:ew-resize;touch-action:none;display:flex;align-items:center;justify-content:center"><span style="width:10px;height:120px;border-radius:5px;background:rgba(230,236,243,0.55);box-shadow:0 0 0 2px rgba(4,6,10,0.6)"></span></button>
 <sc-if value="{{mapOnly}}" hint-placeholder-val="{{ false }}">
 <div style="position:absolute;left:20px;bottom:20px;display:flex;align-items:center;gap:16px;padding:8px 16px;border-radius:30px;background:rgba(6,10,16,0.9);border:1px solid rgba(255,255,255,0.1)">
 <span style="font-family:'Barlow Condensed',sans-serif;font-size:36px;font-weight:600">21:04</span>
@@ -67,40 +64,67 @@ button{font-family:inherit;cursor:pointer}
 </section>
 
 <sc-if value="{{showSecondary}}" hint-placeholder-val="{{ true }}">
-<section style="flex:1;min-width:0;display:flex;flex-direction:column;gap:12px">
+<section style="flex:1;min-width:0;display:flex;flex-direction:column;gap:12px;position:relative">
 
-<div style="flex:none;height:84px;box-sizing:border-box;padding:0 12px 0 22px;border-radius:20px;background:#121A24;border:2px solid rgba(255,255,255,0.12);display:flex;align-items:center;justify-content:space-between;gap:12px">
-<span style="font-family:'Barlow Condensed',sans-serif;font-size:46px;font-weight:600;line-height:1">21:04</span>
-<div style="display:flex;gap:10px">
-<button onClick="{{fixWifi}}" aria-label="Wi-Fi: {{wifiText}}. Tap to open debug and fix" style="height:60px;padding:0 16px;border-radius:16px;border:2px solid {{wifiRing}};background:rgba(255,255,255,0.04);color:#E6ECF3;display:flex;align-items:center;gap:10px">
+<div style="flex:none;height:84px;box-sizing:border-box;padding:0 10px;border-radius:20px;background:#121A24;border:2px solid rgba(255,255,255,0.12);display:flex;align-items:center;justify-content:space-between;gap:12px">
+<button onClick="{{goSun}}" aria-label="21:04. Tap for sunrise and sunset" style="height:64px;flex:none;padding:0 8px;border-radius:16px;border:2px solid {{sunRing}};background:{{sunBg}};color:#E6ECF3;font-family:'Barlow Condensed',sans-serif;font-size:46px;font-weight:600;line-height:1">21:04</button>
+<div style="display:flex;gap:8px">
+<button onClick="{{goWeather}}" aria-label="Weather at destination, {{wxWindow}}: {{wxNote}}. Tap for rain radar" style="height:60px;flex:none;padding:0 14px;border-radius:16px;border:2px solid {{wxRing}};background:{{wxBg}};color:#E6ECF3;display:flex;align-items:center;gap:10px">
+<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="{{wxColor}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{wxIcon}}"></path></svg>
+<span style="font-size:20px;font-weight:600;white-space:nowrap">{{wxShort}}</span>
+</button>
+<button onClick="{{goWifi}}" aria-label="Wi-Fi: {{wifiText}}. Tap to open Wi-Fi and start fixing" style="width:60px;height:60px;flex:none;padding:0;justify-content:center;border-radius:16px;border:2px solid {{wifiRing}};background:{{wifiBg}};color:#E6ECF3;display:flex;align-items:center;gap:10px">
 <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2 8.5a15 15 0 0 1 20 0" stroke="{{wifi3}}"></path><path d="M5.5 12.5a10 10 0 0 1 13 0" stroke="{{wifi2}}"></path><path d="M9 16.3a5 5 0 0 1 6 0" stroke="{{wifi1}}"></path><circle cx="12" cy="19.5" r="1.4" fill="#E6ECF3" stroke="none"></circle></svg>
-<span style="font-size:20px;font-weight:600">Wi-Fi</span>
 </button>
-<button onClick="{{fixGps}}" aria-label="GPS: {{gpsText}}. Tap to open debug and fix" style="height:60px;padding:0 16px;border-radius:16px;border:2px solid {{gpsRing}};background:rgba(255,255,255,0.04);color:#E6ECF3;display:flex;align-items:center;gap:10px">
-<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="{{gpsColor}}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z M12 11.5a2.5 2.5 0 1 0 0-5a2.5 2.5 0 0 0 0 5"></path></svg>
-<span style="font-size:20px;font-weight:600">GPS</span>
+<button onClick="{{goGps}}" aria-label="GPS: {{gpsText}}. Tap to open GPS and start fixing" style="width:60px;height:60px;flex:none;padding:0;justify-content:center;border-radius:16px;border:2px solid {{gpsRing}};background:{{gpsBg}};color:#E6ECF3;display:flex;align-items:center;gap:10px">
+<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2.5h5v5h-5z M2 4h5.5v3H2z M16.5 4H22v3h-5.5z M7.5 5.5h2 M14.5 5.5h2 M12 7.5v2.5" stroke="#E6ECF3"></path><path d="M9.9 12.1a3 3 0 0 0 4.2 0" stroke="{{gps1}}"></path><path d="M7.4 14.6a6.5 6.5 0 0 0 9.2 0" stroke="{{gps2}}"></path><path d="M4.9 17.1a10 10 0 0 0 14.2 0" stroke="{{gps3}}"></path></svg>
+</button>
+<button onClick="{{goSound}}" aria-label="Volume {{volMedia}}. Tap for sound settings" style="height:60px;flex:none;padding:0 14px;border-radius:16px;border:2px solid {{sndRing}};background:{{sndBg}};color:#E6ECF3;display:flex;align-items:center;gap:8px">
+<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z M16 9a4 4 0 0 1 0 6 M19 6a8 8 0 0 1 0 12"></path></svg>
+<span style="font-size:22px;font-weight:600">{{volMedia}}</span>
 </button>
 </div>
 </div>
 
-<div id="pages" data-keep-scroll="1" class="pages" style="flex:1;min-height:0;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:16px">
+<div id="pages" data-keep-scroll="1" class="pages" onScroll="{{onPages}}" style="flex:1;min-height:0;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:16px">
 
-<div style="flex:0 0 100%;scroll-snap-align:start;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1.35fr) minmax(0,1fr);gap:12px">
-<div class="tile" style="grid-column:span 2;box-sizing:border-box;padding:18px 20px;display:flex;flex-direction:column;justify-content:space-between;min-height:0">
-<div style="display:flex;flex-direction:column;gap:2px;min-width:0">
-<span style="font-size:18px;font-weight:600;color:#3DDC97">{{liveLabel}}</span>
-<span style="font-size:34px;font-weight:600;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{st.name}}</span>
-<span style="font-size:20px;color:#B6C1CE;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{st.song}}</span>
-</div>
-<div style="display:flex;gap:12px;align-items:stretch">
-<button onClick="{{togglePlay}}" aria-label="{{playLabel}}" style="width:96px;height:96px;flex:none;border-radius:48px;border:none;background:#2E8BFF;color:#FFFFFF;display:flex;align-items:center;justify-content:center;box-shadow:0 0 28px rgba(46,139,255,0.45)"><svg width="40" height="40" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{playPath}}"></path></svg></button>
-<button onPointerDown="{{nextDown}}" onPointerUp="{{nextUp}}" onPointerLeave="{{nextCancel}}" aria-label="Next station. Hold for previous station" style="flex:1;height:96px;border-radius:24px;border:2px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.05);color:#E6ECF3;display:flex;align-items:center;justify-content:center;gap:14px">
-<svg width="40" height="40" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 5v14l10-7z M16 5h3v14h-3z"></path></svg>
-<span style="display:flex;flex-direction:column;align-items:flex-start"><span style="font-size:26px;font-weight:600">Next</span><span style="font-size:18px;color:#8D9AAB">Hold: previous</span></span>
+<div style="flex:0 0 100%;scroll-snap-align:start;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto minmax(0,1fr);gap:12px">
+<div class="tile" style="grid-column:span 2;box-sizing:border-box;padding:12px 14px;display:flex;flex-direction:column;gap:10px;min-height:0">
+<button onClick="{{openRadio}}" aria-label="{{st.name}}, {{st.song}}. Tap to browse stations" style="height:56px;border-radius:16px;border:none;background:transparent;color:#E6ECF3;display:flex;align-items:center;gap:10px;padding:0 6px;text-align:left;min-width:0">
+<span style="width:12px;height:12px;flex:none;border-radius:6px;background:{{liveDot}}"></span>
+<span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span style="font-size:30px;font-weight:600">{{st.name}}</span><span style="font-size:22px;color:#B6C1CE"> · {{st.song}}</span></span>
+<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#8D9AAB" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
 </button>
+<div style="display:flex;gap:10px">
+<button onClick="{{togglePlay}}" aria-label="{{playLabel}}" style="flex:1;height:80px;border-radius:20px;border:none;background:#2E8BFF;color:#FFFFFF;display:flex;align-items:center;justify-content:center;box-shadow:0 0 28px rgba(46,139,255,0.45)"><svg width="40" height="40" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{playPath}}"></path></svg></button>
+<button onClick="{{prevSt}}" aria-label="Previous station" style="flex:1;height:80px;border-radius:20px;border:2px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.05);color:#E6ECF3;display:flex;align-items:center;justify-content:center"><svg width="40" height="40" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 5v14L9 12z M5 5h3v14H5z"></path></svg></button>
+<button onClick="{{nextSt}}" aria-label="Next station" style="flex:1;height:80px;border-radius:20px;border:2px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.05);color:#E6ECF3;display:flex;align-items:center;justify-content:center"><svg width="40" height="40" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 5v14l10-7z M16 5h3v14h-3z"></path></svg></button>
+<button onClick="{{toggleRec}}" aria-label="{{recLabel}}" aria-pressed="{{recOn}}" style="flex:1;height:80px;border-radius:20px;border:2px solid {{recRing}};background:{{recBg}};color:#E6ECF3;display:flex;align-items:center;justify-content:center"><svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="{{recFill}}" stroke="#FF6B6B" stroke-width="2.4"></circle></svg></button>
 </div>
 </div>
-<div class="tile" style="box-sizing:border-box;padding:16px 18px;display:flex;flex-direction:column;justify-content:space-between;min-height:0">
+<div class="tile" style="grid-column:span 2;position:relative;overflow:hidden;min-height:0">
+<svg viewBox="0 0 600 300" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%" role="img" aria-label="Whole journey on the OpenStreetMap map: driven part in green, the rest in blue, your position marked">
+<rect width="600" height="300" fill="#09101A"></rect>
+<path d="M0 240 C120 210 220 270 340 255 C460 240 520 200 600 215 L600 300 L0 300Z" fill="#0B1B2E"></path>
+<g stroke="#152030" stroke-width="2" fill="none"><path d="M0 60 L600 100"></path><path d="M0 170 L600 150"></path><path d="M110 0 L140 300"></path><path d="M300 0 L280 300"></path><path d="M470 0 L500 300"></path></g>
+<g stroke="#1F2C3D" stroke-width="5" fill="none" stroke-linecap="round"><path d="M-10 130 C150 120 300 200 610 180"></path><path d="M200 -10 C210 100 180 200 220 310"></path></g>
+<path d="M480 78 C510 70 530 60 560 50" fill="none" stroke="#2E8BFF" stroke-width="6" stroke-linecap="round" stroke-dasharray="2 12"></path>
+<path d="M40 250 C120 240 160 190 220 180 S340 150 400 110 S450 85 480 78" fill="none" stroke="#3DDC97" stroke-width="7" stroke-linecap="round"></path>
+<sc-if value="{{poiOn}}" hint-placeholder-val="{{ false }}"><g fill="#F2C46B" stroke="#04060A" stroke-width="2"><circle cx="150" cy="215" r="7"></circle><circle cx="310" cy="140" r="7"></circle><circle cx="430" cy="120" r="7"></circle><circle cx="520" cy="80" r="7"></circle></g></sc-if>
+<circle cx="40" cy="250" r="8" fill="#3DDC97" stroke="#04060A" stroke-width="3"></circle>
+<circle cx="560" cy="50" r="10" fill="#04060A" stroke="#E6ECF3" stroke-width="4"></circle>
+<circle cx="480" cy="78" r="20" fill="#2E8BFF" opacity="0.25"></circle>
+<circle cx="480" cy="78" r="9" fill="#FFFFFF" stroke="#2E8BFF" stroke-width="4"></circle>
+</svg>
+<button onClick="{{togglePoi}}" class="chip" aria-pressed="{{poiPressed}}" aria-label="Points of interest" style="position:absolute;top:12px;right:12px;width:56px;padding:0;justify-content:center;border-color:{{poiRing}};color:{{poiFg}}"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z M12 6.5a2.5 2.5 0 1 1 0 5a2.5 2.5 0 1 1 0-5"></path></svg></button>
+<div style="position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 12px;padding:10px 16px;border-radius:16px;background:rgba(6,10,16,0.88);border:1px solid rgba(255,255,255,0.1)">
+<div style="display:flex;flex-direction:column"><span style="font-size:18px;color:#3DDC97">Driven</span><span style="font-family:'Barlow Condensed',sans-serif;font-size:36px;font-weight:600;line-height:1">212 km</span></div>
+<div style="display:flex;flex-direction:column"><span style="font-size:18px;color:#9CC8FF">Left</span><span style="font-family:'Barlow Condensed',sans-serif;font-size:36px;font-weight:600;line-height:1">38 km</span></div>
+<div style="display:flex;flex-direction:column"><span style="font-size:18px;color:#8D9AAB">Speed</span><span style="font-family:'Barlow Condensed',sans-serif;font-size:36px;font-weight:600;line-height:1">0 km/h</span></div>
+<div style="display:flex;flex-direction:column"><span style="font-size:18px;color:#8D9AAB">Avg 15 min</span><span style="font-family:'Barlow Condensed',sans-serif;font-size:36px;font-weight:600;line-height:1">62 km/h</span></div>
+</div>
+</div>
+<sc-if value="{{ false }}" hint-placeholder-val="{{ false }}"><div class="tile" style="box-sizing:border-box;padding:16px 18px;display:flex;flex-direction:column;justify-content:space-between;min-height:0">
 <span style="font-size:18px;font-weight:600;color:#8D9AAB">Speed</span>
 <span style="font-family:'Barlow Condensed',sans-serif;font-size:64px;font-weight:600;line-height:1">0<span style="font-size:24px;color:#8D9AAB"> km/h</span></span>
 </div>
@@ -110,7 +134,7 @@ button{font-family:inherit;cursor:pointer}
 <span style="font-family:'Barlow Condensed',sans-serif;font-size:56px;font-weight:600;line-height:1">17.4°</span>
 <button onClick="{{toggleHeater}}" aria-label="Toggle diesel heater" style="width:64px;height:64px;flex:none;border-radius:32px;border:2px solid {{heaterBorder}};background:{{heaterBg}};color:{{heaterFg}};display:flex;align-items:center;justify-content:center"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22c4 0 7-3 7-7 0-4-3-6-4-10-2 2-3 4-3 6-1-1-2-2-2-4-2 2-5 5-5 8 0 4 3 7 7 7z"></path></svg></button>
 </div>
-</div>
+</div></sc-if>
 </div>
 
 <div class="tile" style="flex:0 0 100%;scroll-snap-align:start;box-sizing:border-box;padding:16px;display:flex;flex-direction:column;gap:12px;min-height:0">
@@ -138,10 +162,95 @@ button{font-family:inherit;cursor:pointer}
 <button onClick="{{toggleHeater}}" style="height:72px;border-radius:20px;border:2px solid {{heaterBorder}};background:{{heaterBg}};color:{{heaterFg}};font-size:24px;font-weight:600">{{heaterLabel}}</button>
 </div>
 
+<div class="tile" style="flex:0 0 100%;scroll-snap-align:start;box-sizing:border-box;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-height:0">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span style="font-size:24px;font-weight:600">Sunrise and sunset here</span><div style="display:flex;gap:8px;flex:none"><button onClick="{{toggleTimerMenu}}" class="chip" aria-label="Set timer" style="flex:none;border-color:{{timerRing}}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6a7.5 7.5 0 1 1 0 15a7.5 7.5 0 1 1 0-15 M12 10v4l2.5 2 M10 2h4 M12 2v4"></path></svg>{{timerLabel}}</button><button onClick="{{closeSpecial}}" class="chip" style="flex:none">Close</button></div></div>
+<sc-if value="{{timerOpen}}" hint-placeholder-val="{{ false }}">
+<div style="flex:none;display:flex;gap:8px">
+<sc-for list="{{timerOpts}}" as="t" hint-placeholder-count="5">
+<button onClick="{{t.pick}}" style="flex:1;min-width:0;height:56px;border-radius:16px;border:2px solid {{t.ring}};background:{{t.bg}};color:#E6ECF3;font-size:20px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px">{{t.label}}</button>
+</sc-for>
+</div>
+</sc-if>
+<svg viewBox="0 0 600 260" preserveAspectRatio="xMidYMid meet" style="flex:1;min-height:0;width:100%;border-radius:16px" role="img" aria-label="Sun today: rises 07:50, sets 17:18. Trip started 18:40, now 21:04, arrival 21:38">
+<rect width="600" height="260" fill="#09101A"></rect>
+<rect x="196" y="0" width="236" height="150" fill="rgba(242,196,107,0.08)"></rect>
+<path d="M0 150 H600" stroke="rgba(255,255,255,0.22)" stroke-width="2"></path>
+<path d="M150 0 V260 M300 0 V260 M450 0 V260" stroke="#152030" stroke-width="2"></path>
+<path d="M0 210 C80 230 140 190 196 150 C240 110 270 70 314 70 C358 70 388 110 432 150 C488 190 540 230 600 210" fill="none" stroke="#F2C46B" stroke-width="4" stroke-linecap="round"></path>
+<rect x="466.7" y="0" width="73.7" height="260" fill="rgba(46,139,255,0.10)"></rect>
+<path d="M466.7 0 V260" stroke="#9CC8FF" stroke-width="3"></path>
+<path d="M458.7 0 H474.7 L466.7 12Z" fill="#9CC8FF"></path>
+<path d="M540.4 0 V260" stroke="#3DDC97" stroke-width="3"></path>
+<path d="M532.4 0 H548.4 L540.4 12Z" fill="#3DDC97"></path>
+<path d="M526 0 V260" stroke="rgba(230,236,243,0.6)" stroke-width="2" stroke-dasharray="6 6"></path>
+<circle cx="526" cy="208" r="10" fill="#F2C46B" stroke="#04060A" stroke-width="3"></circle>
+</svg>
+<div style="display:flex;justify-content:space-between;font-size:18px;color:#8D9AAB"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px 12px">
+<div style="display:flex;flex-direction:column"><span style="font-size:18px;color:#8D9AAB">Sunrise</span><span style="font-family:'Barlow Condensed',sans-serif;font-size:36px;font-weight:600;line-height:1">07:50</span></div>
+<div style="display:flex;flex-direction:column"><span style="font-size:18px;color:#8D9AAB">Sunset</span><span style="font-family:'Barlow Condensed',sans-serif;font-size:36px;font-weight:600;line-height:1">17:18</span></div>
+<div style="display:flex;flex-direction:column"><span style="font-size:18px;color:#8D9AAB">Daylight</span><span style="font-family:'Barlow Condensed',sans-serif;font-size:36px;font-weight:600;line-height:1">9 h 28</span></div>
+<div style="display:flex;flex-direction:column"><span style="font-size:18px;color:#9CC8FF">Trip start</span><span style="font-family:'Barlow Condensed',sans-serif;font-size:36px;font-weight:600;line-height:1">18:40</span></div>
+<div style="display:flex;flex-direction:column"><span style="font-size:18px;color:#E6ECF3">Now</span><span style="font-family:'Barlow Condensed',sans-serif;font-size:36px;font-weight:600;line-height:1">21:04</span></div>
+<div style="display:flex;flex-direction:column"><span style="font-size:18px;color:#3DDC97">ETA</span><span style="font-family:'Barlow Condensed',sans-serif;font-size:36px;font-weight:600;line-height:1">21:38</span></div>
+</div>
+</div>
+
+<div class="tile" style="flex:0 0 100%;scroll-snap-align:start;box-sizing:border-box;padding:16px;display:flex;flex-direction:column;gap:12px;min-height:0">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+<div style="display:flex;flex-direction:column;min-width:0"><span style="font-size:24px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Rain radar · {{wxWindow}}</span><span style="font-size:20px;color:#B6C1CE;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{wxNote}}</span></div>
+<button onClick="{{closeSpecial}}" class="chip" style="flex:none">Close</button>
+</div>
+<svg viewBox="0 0 600 300" preserveAspectRatio="xMidYMid slice" style="flex:1;min-height:0;width:100%;border-radius:16px" role="img" aria-label="Rain radar around the destination">
+<rect width="600" height="300" fill="#09101A"></rect>
+<path d="M0 230 C120 200 220 260 340 250 C460 240 520 200 600 210 L600 300 L0 300Z" fill="#0B1B2E"></path>
+<g stroke="#152030" stroke-width="2"><path d="M0 70 L600 110"></path><path d="M150 0 L180 300"></path><path d="M420 0 L400 300"></path></g>
+<ellipse cx="390" cy="110" rx="130" ry="70" fill="#2E8BFF" opacity="0.25"></ellipse>
+<ellipse cx="420" cy="100" rx="70" ry="38" fill="#2E8BFF" opacity="0.45"></ellipse>
+<ellipse cx="440" cy="95" rx="26" ry="16" fill="#F2C46B" opacity="0.8"></ellipse>
+<path d="M80 260 C160 220 240 200 320 170 S420 150 470 140" fill="none" stroke="#3DDC97" stroke-width="6" stroke-linecap="round"></path>
+<circle cx="470" cy="140" r="9" fill="#04060A" stroke="#E6ECF3" stroke-width="4"></circle>
+<path d="M80 248 L90 272 L80 266 L70 272Z" fill="#FFFFFF"></path>
+</svg>
+</div>
+
+<div class="tile" style="flex:0 0 100%;scroll-snap-align:start;box-sizing:border-box;padding:16px 18px;display:flex;flex-direction:column;gap:16px;min-height:0">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span style="font-size:24px;font-weight:600">Wi-Fi</span><button onClick="{{closeSpecial}}" class="chip" style="flex:none">Close</button></div>
+<div style="display:flex;align-items:center;gap:18px">
+<svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2 8.5a15 15 0 0 1 20 0" stroke="{{wifi3}}"></path><path d="M5.5 12.5a10 10 0 0 1 13 0" stroke="{{wifi2}}"></path><path d="M9 16.3a5 5 0 0 1 6 0" stroke="{{wifi1}}"></path><circle cx="12" cy="19.5" r="1.4" fill="#E6ECF3" stroke="none"></circle></svg>
+<div style="display:flex;flex-direction:column"><span style="font-family:'Barlow Condensed',sans-serif;font-size:56px;font-weight:600;line-height:1">Fair</span><span style="font-size:18px;color:#8D9AAB">Reception as measured by the Dock app</span></div>
+</div>
+<div style="padding:16px 18px;border-radius:16px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);display:flex;flex-direction:column;gap:6px"><span style="font-size:22px;font-weight:600;color:#3DDC97">Fixing…</span><span style="font-size:20px;color:#B6C1CE">Debug opened and fixing started automatically.</span></div>
+</div>
+
+<div class="tile" style="flex:0 0 100%;scroll-snap-align:start;box-sizing:border-box;padding:16px 18px;display:flex;flex-direction:column;gap:16px;min-height:0">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span style="font-size:24px;font-weight:600">GPS</span><button onClick="{{closeSpecial}}" class="chip" style="flex:none">Close</button></div>
+<div style="display:flex;align-items:center;gap:18px">
+<svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2.5h5v5h-5z M2 4h5.5v3H2z M16.5 4H22v3h-5.5z M7.5 5.5h2 M14.5 5.5h2 M12 7.5v2.5" stroke="#E6ECF3"></path><path d="M9.9 12.1a3 3 0 0 0 4.2 0" stroke="{{gps1}}"></path><path d="M7.4 14.6a6.5 6.5 0 0 0 9.2 0" stroke="{{gps2}}"></path><path d="M4.9 17.1a10 10 0 0 0 14.2 0" stroke="{{gps3}}"></path></svg>
+<div style="display:flex;flex-direction:column"><span style="font-family:'Barlow Condensed',sans-serif;font-size:56px;font-weight:600;line-height:1">Good fix</span><span style="font-size:18px;color:#8D9AAB">Reception as measured by the Dock app</span></div>
+</div>
+<div style="padding:16px 18px;border-radius:16px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);display:flex;flex-direction:column;gap:6px"><span style="font-size:22px;font-weight:600;color:#3DDC97">Fixing…</span><span style="font-size:20px;color:#B6C1CE">Debug opened and fixing started automatically.</span></div>
+</div>
+
+<div class="tile" style="flex:0 0 100%;scroll-snap-align:start;box-sizing:border-box;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-height:0;overflow-y:auto">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span style="font-size:24px;font-weight:600">Sound</span><button onClick="{{closeSpecial}}" class="chip" style="flex:none">Close</button></div>
+<sc-for list="{{volRows}}" as="v" hint-placeholder-count="2">
+<div style="flex:none;display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:16px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07)">
+<button onClick="{{v.down}}" aria-label="Lower {{v.label}}" style="width:64px;height:64px;flex:none;border-radius:32px;border:2px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.03);color:#E6ECF3;display:flex;align-items:center;justify-content:center"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:8px"><div style="display:flex;justify-content:space-between;gap:8px"><span style="font-size:22px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{v.label}}</span><span style="font-size:22px;font-weight:600">{{v.val}}</span></div><div style="height:10px;border-radius:5px;background:rgba(255,255,255,0.1)"><div style="width:{{v.pct}};height:10px;border-radius:5px;background:#2E8BFF"></div></div></div>
+<button onClick="{{v.up}}" aria-label="Raise {{v.label}}" style="width:64px;height:64px;flex:none;border-radius:32px;border:2px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.03);color:#E6ECF3;display:flex;align-items:center;justify-content:center"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14 M12 5v14"></path></svg></button>
+</div>
+</sc-for>
+<div style="flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-radius:16px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07)">
+<span style="font-size:20px;font-weight:600">Lower music when navigation speaks</span>
+<button onClick="{{toggleDuck}}" aria-label="Lower music when navigation speaks" style="width:84px;height:48px;flex:none;border-radius:24px;border:none;background:{{duckTrack}};position:relative;padding:0"><span style="position:absolute;top:6px;left:{{duckKnob}};width:36px;height:36px;border-radius:18px;background:#FFFFFF"></span></button>
+</div>
+</div>
+
 </div>
 
 <div style="flex:none;height:56px;display:flex;align-items:center;justify-content:space-between">
-<div style="display:flex;gap:10px;padding-left:8px" aria-hidden="true"><span style="width:14px;height:14px;border-radius:7px;background:#E6ECF3"></span><span style="width:14px;height:14px;border-radius:7px;background:rgba(255,255,255,0.3)"></span><span style="width:14px;height:14px;border-radius:7px;background:rgba(255,255,255,0.3)"></span></div>
+<div style="display:flex;align-items:center;gap:8px;padding-left:8px" aria-hidden="true"><sc-for list="{{dots}}" as="d" hint-placeholder-count="8"><span style="width:14px;height:14px;border-radius:7px;background:{{d.bg}}"></span></sc-for></div>
 <div role="group" aria-label="Screen priority" style="display:flex;align-items:center;height:56px;padding:0 6px;border-radius:28px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12)">
 <sc-for list="{{stops}}" as="st" hint-placeholder-count="5">
 <button onClick="{{st.pick}}" aria-label="{{st.label}}" style="width:52px;height:56px;border:none;background:transparent;display:flex;align-items:center;justify-content:center;padding:0"><span style="width:{{st.size}};height:{{st.size}};border-radius:14px;background:{{st.dot}};box-shadow:{{st.glow}}"></span></button>
@@ -152,7 +261,7 @@ button{font-family:inherit;cursor:pointer}
 </section>
 </sc-if>
 
-<sc-if value="{{pickerOpen}}" hint-placeholder-val="{{ false }}">
+<sc-if value="{{ false }}" hint-placeholder-val="{{ false }}">
 <div style="position:absolute;inset:0;background:rgba(2,4,8,0.75);display:flex;align-items:center;justify-content:center">
 <div class="tile" style="width:1240px;box-sizing:border-box;padding:28px 32px;display:flex;flex-direction:column;gap:20px;background:#0E141C">
 <div style="display:flex;justify-content:space-between;align-items:center">
@@ -168,15 +277,7 @@ button{font-family:inherit;cursor:pointer}
 </div>
 </sc-if>
 
-<sc-if value="{{debugOpen}}" hint-placeholder-val="{{ false }}">
-<div style="position:absolute;inset:0;background:rgba(2,4,8,0.75);display:flex;align-items:center;justify-content:center">
-<div class="tile" style="width:900px;box-sizing:border-box;padding:28px 32px;display:flex;flex-direction:column;gap:18px;background:#0E141C">
-<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:28px;font-weight:600">{{debugTitle}}</span><button onClick="{{closeDebug}}" class="chip">Close</button></div>
-<span style="font-size:22px;color:#B6C1CE">Debug opened and fixing started automatically. In the real app this runs the Dock app's reception checks and repairs.</span>
-<span style="font-size:22px;color:#3DDC97">Fixing…</span>
-</div>
-</div>
-</sc-if>
+
 
 </div>
 </x-dc>
@@ -184,27 +285,33 @@ button{font-family:inherit;cursor:pointer}
 class Component extends DCLogic {
   constructor(p) {
     super(p);
-    this.state = { focus: 'Home', playing: true, heater: true, pri: 'Waze', sec: 'Widgets', split: 1, st: 0, section: 'Favourites', favs: [0, 1, 4], blocked: [], picker: false, debug: null };
+    this.state = { focus: 'Home', playing: true, heater: true, pri: 'Waze', sec: 'Widgets', split: 1, st: 0, section: 'Favourites', favs: [0, 1, 4], blocked: [], picker: false, page: 0, back: 0, vm: 12, vn: 8, duck: true, rec: true };
     this.holdTimer = null; this.held = false;
   }
   renderVals() {
     const s = this.state;
     const items = [
       ['Home', 'M3 11l9-8 9 8 M5 10v10h14V10 M10 20v-6h4v6', '#'],
-      ['Navigate', 'M12 2 L20 21 L12 17 L4 21 Z', 'Apps.dc.html'],
-      ['Media', 'M9 18V5l11-2v13 M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0 M20 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0', '#'],
+      ['Bookmarks', 'M6 3h12v18l-6-4-6 4z', '#'],
+      ['Explore', 'M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18 M15.5 8.5l-2 5-5 2 2-5z', '#'],
+      ['Video', 'M3 6h12v12H3z M15 10l6-3v10l-6-3z', '#'],
       ['Apps', 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z', 'Apps.dc.html'],
-      ['Settings', 'M4 6h9 M17 6h3 M4 12h3 M11 12h9 M4 18h11 M19 18h1 M15 4v4 M9 10v4 M17 16v4', '#']
+      ['What\'s here', 'M6 4h3v7 M15 4h3v7 M3 15a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M14 15a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M10 15h4', '#']
     ];
     const rail = items.map(([label, d, href]) => {
       const on = s.focus === label;
       return { label, d, href, fg: on ? '#FFFFFF' : '#B6C1CE', bg: on ? 'rgba(46,139,255,0.16)' : 'rgba(255,255,255,0.03)',
-        ring: on ? '#2E8BFF' : 'rgba(255,255,255,0.06)', glow: on ? '0 0 24px rgba(46,139,255,0.35)' : 'none', pick: () => this.setState({ focus: label }) };
+        ring: on ? '#2E8BFF' : 'rgba(255,255,255,0.06)', glow: on ? '0 0 24px rgba(46,139,255,0.35)' : 'none', pick: () => this.setState(label === 'Video' ? { focus: label, split: 4, priW: null } : { focus: label }) };
     });
     const ALL = [['Waze', 'W', '#33CCFF'], ['Google Maps', 'G', '#3DDC97'], ['OsmAnd', 'O', '#F2C46B'], ['MapPal', 'M', '#8BE3B5'], ['Radio', 'R', '#3DDC97'], ['YouTube', 'Y', '#FF6B6B'], ['Caravan', 'C', '#FFB27F'], ['Browser', 'B', '#7FE0F0']];
     const pa = ALL.find((x) => x[0] === s.pri) || ALL[0];
     const splits = [['Map only', '1760px', false], ['Map first', '1160px', true], ['Even', '872px', true], ['Second first', '560px', true], ['Second biggest', '380px', true]];
     const sp = splits[s.split];
+    const stopW = splits.map((x) => parseInt(x[1], 10));
+    const curW = s.priW != null ? s.priW : stopW[s.split];
+    let act = s.split;
+    if (s.priW != null) { let best = 1e9; stopW.forEach((w, i) => { const d = Math.abs(w - curW); if (d < best) { best = d; act = i; } }); }
+    const clampW = (w) => { w = Math.max(380, Math.min(1760, Math.round(w))); return w > 1700 ? 1760 : w; };
     const STATIONS = [
       ['Coastal Chill', 'Global', 'Chill · lo-fi', 'Downtempo mix'],
       ['Road Rock', 'Global', 'Rock', 'Classic rock hour'],
@@ -238,25 +345,71 @@ class Component extends DCLogic {
     return {
       rail,
       primary: pa[0], appColor: pa[2], priColor: pa[2], priMono: pa[1], priGeneric: ['Waze', 'Google Maps', 'OsmAnd', 'MapPal'].indexOf(s.pri) < 0,
-      primaryW: sp[1], showSecondary: sp[2], mapOnly: !sp[2],
-      stops: splits.map((x, i) => ({ label: 'Priority: ' + x[0], size: i === s.split ? '24px' : '12px', dot: i === s.split ? '#2E8BFF' : 'rgba(255,255,255,0.4)', glow: i === s.split ? '0 0 16px rgba(46,139,255,0.6)' : 'none', pick: () => this.setState({ split: i }) })),
+      primaryW: curW + 'px', showSecondary: curW < 1760, mapOnly: curW >= 1760,
+      stops: splits.map((x, i) => ({ label: 'Priority: ' + x[0], size: i === act ? '24px' : '12px', dot: i === act ? '#2E8BFF' : 'rgba(255,255,255,0.4)', glow: i === act ? '0 0 16px rgba(46,139,255,0.6)' : 'none', pick: () => this.setState({ split: i, priW: null }) })),
+      dragDown: (e) => { const el = e.currentTarget; if (el && el.setPointerCapture) el.setPointerCapture(e.pointerId); const root = el && el.closest ? el.closest('[data-home]') : null; const k = root ? root.getBoundingClientRect().width / 1920 : 1; this.drag = { x: e.clientX, w: curW, k: k || 1 }; },
+      dragMove: (e) => { if (!this.drag) return; this.setState({ priW: clampW(this.drag.w + (e.clientX - this.drag.x) / this.drag.k) }); },
+      dragUp: () => { this.drag = null; },
+      dragKey: (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); this.setState({ priW: clampW(curW + (e.key === 'ArrowRight' ? 40 : -40)) }); } },
       pickPrimary: () => this.setState({ picker: true }), closePicker: () => this.setState({ picker: false }), pickerOpen: s.picker,
       pickList: ALL.map(([name, mono, color]) => ({ name, mono, color, ring: name === s.pri ? '#2E8BFF' : 'rgba(255,255,255,0.08)', bg: name === s.pri ? 'rgba(46,139,255,0.14)' : 'rgba(255,255,255,0.03)', pick: () => this.setState({ pri: name, picker: false }) })),
       swap: () => this.setState({ pri: s.pri === 'Waze' ? 'Google Maps' : 'Waze' }),
-      wifi1: wifiQ >= 1 ? on : off, wifi2: wifiQ >= 2 ? on : off, wifi3: wifiQ >= 3 ? on : off, wifiRing: 'rgba(61,220,151,0.5)', wifiText: 'fair',
-      gpsColor: gpsQ >= 3 ? on : '#FFB27F', gpsRing: 'rgba(61,220,151,0.5)', gpsText: 'good fix',
-      fixWifi: () => this.setState({ debug: 'Wi-Fi' }), fixGps: () => this.setState({ debug: 'GPS' }), closeDebug: () => this.setState({ debug: null }),
-      debugOpen: !!s.debug, debugTitle: (s.debug || '') + ' · debug',
+      wifi1: wifiQ >= 1 ? on : off, wifi2: wifiQ >= 2 ? on : off, wifi3: wifiQ >= 3 ? on : off, wifiText: 'fair',
+      gpsColor: gpsQ >= 3 ? on : '#FFB27F', gps1: gpsQ >= 1 ? on : off, gps2: gpsQ >= 2 ? on : off, gps3: gpsQ >= 3 ? on : off, gpsText: 'good fix',
+      
+      ...(() => {
+        const arrive = '20:30', until = '23:30';
+        const FC = [['20:00', 14, 'Light rain', 40, ''], ['21:00', 13, 'Rain', 70, ''], ['22:00', 12, 'Heavy rain', 80, ''], ['23:00', 11, 'Rain', 60, '']];
+        const temps = FC.map((f) => f[1]); const hi = Math.max.apply(null, temps), lo = Math.min.apply(null, temps);
+        const worst = FC.reduce((a, f) => (f[3] > a[3] ? f : a), FC[0]); const rainMax = worst[3]; const warn = FC.find((f) => f[4]);
+        const range = lo + '–' + hi + '°';
+        const ICON = { rain: 'M7 15a4 4 0 1 1 .9-7.9A6 6 0 0 1 19 9a3.5 3.5 0 0 1 0 7H7 M8 19l-1 2 M12 19l-1 2 M16 19l-1 2', sun: 'M12 8a4 4 0 1 1 0 8a4 4 0 1 1 0-8 M12 2v2 M12 20v2 M4.9 4.9l1.4 1.4 M17.7 17.7l1.4 1.4 M2 12h2 M20 12h2 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4', cloud: 'M7 18a4 4 0 1 1 .9-7.9A6 6 0 0 1 19 12a3.5 3.5 0 0 1 0 7H7', warn: 'M12 3L2 20h20Z M12 10v4 M12 17v.5' };
+        let short, icon, color;
+        if (warn) { short = range; icon = ICON.warn; color = '#FF6B6B'; }
+        else if (rainMax >= 30) { short = rainMax + '%  ' + range; icon = ICON.rain; color = '#9CC8FF'; }
+        else if (hi >= 25) { short = 'Max ' + hi + '°'; icon = ICON.sun; color = '#FFB27F'; }
+        else if (hi - lo >= 6) { short = range; icon = ICON.cloud; color = '#B6C1CE'; }
+        else { short = lo === hi ? hi + '°' : range; icon = ICON.cloud; color = '#B6C1CE'; }
+        return { wxShort: short, wxIcon: icon, wxColor: color, wxWindow: 'arrival ' + arrive + '–' + until, wxNote: (warn ? 'Warning: ' + warn[4] + ' at ' + warn[0] + ' · ' : (rainMax >= 30 ? rainMax + '% chance of ' + worst[2].toLowerCase() + ' around ' + worst[0] + ' · ' : '')) + range };
+      })(),
+      ...(() => {
+        const reduce = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const go = (e, i) => { const t = e && e.currentTarget; const root = t && t.closest ? t.closest('[data-home]') : null; const p = root ? root.querySelector('#pages') : null; if (p) p.scrollTo({ left: i * (p.clientWidth + 16), behavior: reduce ? 'auto' : 'smooth' }); this.setState({ page: i }); };
+        const tog = (i) => (e) => { if (s.page === i) go(e, s.back || 0); else { this.setState({ back: s.page < 3 ? s.page : (s.back || 0) }); go(e, i); } };
+        const hl = (i, ring, bg) => [s.page === i ? '#2E8BFF' : ring, s.page === i ? 'rgba(46,139,255,0.16)' : bg];
+        const [sunRing, sunBg] = hl(3, 'transparent', 'transparent');
+        const [wxRing, wxBg] = hl(4, 'rgba(255,255,255,0.12)', 'rgba(255,255,255,0.04)');
+        const [wifiRing, wifiBg] = hl(5, 'rgba(61,220,151,0.5)', 'rgba(255,255,255,0.04)');
+        const [gpsRing, gpsBg] = hl(6, 'rgba(61,220,151,0.5)', 'rgba(255,255,255,0.04)');
+        const [sndRing, sndBg] = hl(7, 'rgba(255,255,255,0.12)', 'rgba(255,255,255,0.04)');
+        const vr = (label, key, val) => ({ label, val, pct: Math.round(val / 30 * 100) + '%', down: () => this.setState({ [key]: Math.max(0, val - 1) }), up: () => this.setState({ [key]: Math.min(30, val + 1) }) });
+        return {
+          goSun: tog(3), goWeather: tog(4), goWifi: tog(5), goGps: tog(6), goSound: tog(7),
+          closeSpecial: (e) => go(e, s.back || 0),
+          openRadio: (e) => go(e, 1),
+          onPages: (e) => { const p = e.currentTarget; if (!p || !p.clientWidth) return; const i = Math.round(p.scrollLeft / (p.clientWidth + 16)); if (i !== this.state.page) this.setState({ page: i }); },
+          sunRing, sunBg, wxRing, wxBg, wifiRing, wifiBg, gpsRing, gpsBg, sndRing, sndBg,
+          dots: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ bg: i === s.page ? '#E6ECF3' : 'rgba(255,255,255,0.3)' })),
+          volRows: [vr('Media', 'vm', s.vm), vr('Navigation voice', 'vn', s.vn)], volMedia: s.vm,
+          toggleDuck: () => this.setState({ duck: !s.duck }), duckTrack: s.duck ? '#2E8BFF' : 'rgba(255,255,255,0.16)', duckKnob: s.duck ? '42px' : '6px'
+        };
+      })(),
       st: { name: cur[0], song: cur[3] },
       liveLabel: s.playing ? 'Live radio' : 'Paused',
       playPath: s.playing ? 'M6 5h4v14H6z M14 5h4v14h-4z' : 'M7 4v16l13-8z',
       playLabel: s.playing ? 'Pause' : 'Play',
       togglePlay: () => this.setState({ playing: !s.playing }),
-      nextDown: () => { this.held = false; clearTimeout(this.holdTimer); this.holdTimer = setTimeout(() => { this.held = true; this.holdTimer = null; step(-1); }, 600); },
-      nextUp: () => { if (this.holdTimer) { clearTimeout(this.holdTimer); this.holdTimer = null; if (!this.held) step(1); } },
-      nextCancel: () => { if (this.holdTimer) { clearTimeout(this.holdTimer); this.holdTimer = null; } },
+      prevSt: () => step(-1), nextSt: () => step(1),
+      liveDot: s.playing ? '#3DDC97' : '#8D9AAB',
+      toggleRec: () => this.setState({ rec: !s.rec }), recOn: s.rec ? 'true' : 'false',
+      recLabel: s.rec ? 'Recording. Tap to stop' : 'Not recording. Tap to record',
+      recFill: s.rec ? '#FF6B6B' : 'none', recRing: s.rec ? 'rgba(255,107,107,0.6)' : 'rgba(255,255,255,0.16)', recBg: s.rec ? 'rgba(255,107,107,0.12)' : 'rgba(255,255,255,0.05)',
       sections, rows, noRows: rows.length === 0,
+      poiOn: !!s.poi, poiPressed: s.poi ? 'true' : 'false', poiLabel: s.poi ? 'POIs on' : 'POIs off', poiRing: s.poi ? '#2E8BFF' : 'rgba(255,255,255,0.14)', poiFg: s.poi ? '#F2C46B' : '#B6C1CE', togglePoi: () => this.setState({ poi: !s.poi }),
       toggleHeater: () => this.setState({ heater: !s.heater }),
+      toggleTimerMenu: () => this.setState({ timerOpen: !s.timerOpen }), timerOpen: !!s.timerOpen,
+      timerLabel: s.timer ? 'Timer ' + s.timer : 'Set timer', timerRing: s.timer ? '#2E8BFF' : 'rgba(255,255,255,0.14)',
+      timerOpts: ['10 min', '30 min', '1 h', 'At sunset', 'Off'].map((label) => { const on = label === 'Off' ? !s.timer : s.timer === label; return { label, ring: on ? '#2E8BFF' : 'rgba(255,255,255,0.1)', bg: on ? 'rgba(46,139,255,0.16)' : 'rgba(255,255,255,0.03)', pick: () => this.setState({ timer: label === 'Off' ? null : label, timerOpen: false }) }; }),
       heaterLabel: s.heater ? 'Heater on' : 'Heater off',
       heaterBg: s.heater ? 'rgba(255,138,61,0.16)' : 'transparent',
       heaterBorder: s.heater ? 'rgba(255,138,61,0.6)' : 'rgba(255,255,255,0.14)',
