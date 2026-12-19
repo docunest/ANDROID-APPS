@@ -42,7 +42,7 @@ Living list of design decisions for the coding agent. Mirrors the "Build spec" b
 
 ## 8. Open questions
 - **Bottom bar**: keep it or drop it? The iDrive has its own Nav, Media and Phone buttons.
-- **Radio dead zones**: how to keep music going without signal (see section 10).
+- Radio: how to tell where one song ends and the next begins in a stream (stream metadata where the station sends it, else silence detection).
 - Screens for Media, Phone, Vehicle and Settings are not designed yet.
 
 ## 9. Preview on the car
@@ -54,3 +54,13 @@ Living list of design decisions for the coding agent. Mirrors the "Build spec" b
 - Easy tuning: big ◀ ▶ buttons and a strip of 5 stations with the current one in the middle. The iDrive knob turns the strip.
 - Genre filters: Favourites (default), All, Chill, Rock, Local, News, Kids.
 - Now playing: station tile, name, stream info, big play/pause.
+
+## 11. Offline radio library (dead zones)
+- Everything played from internet radio is **recorded while it plays**. That costs no extra data.
+- Rule: a song listened to for **3 minutes or more is kept**. Changed or skipped before 3 minutes → **dropped**, and counted as a "don't like this kind of song" signal.
+- Extra background recording of favourite music stations **only on unmetered Wi-Fi** (Starlink, campsite), never on the phone hotspot.
+- Storage budget: up to **30 GB** on the unit (about 500+ hours). Oldest and least-liked recordings are removed first when full.
+- Signal lost → keep playing from the library (shuffled, liked first). Signal back → return to live.
+- Live radio plays a few minutes behind real time, so short tunnels and gaps don't interrupt.
+- Music stations preferred; news, traffic and talk aren't kept (they go stale).
+- Private use in the car only: recordings never leave the unit.
