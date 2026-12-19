@@ -126,6 +126,24 @@ API:
 - **Kind to the child:** no ads, no outside links, no tracking, no countdowns or timers that
   pressure. A mistake gets a soft sound and another try, never a penalty or a "game over".
 
+## Suns: earn by learning, spend on play (owner 2026-12-19)
+
+`sdk/ponas.js` runs a sun wallet shared by all games (on the tablet through the app's
+`PonasApp.kvGet/kvSet`, Ponas APK with the wallet bridge; in a browser through localStorage).
+- **Learning games (`group: "learning"`) must report every answer**: `Ponas.score.good(info)` on a
+  right answer, `Ponas.score.bad(info)` on a wrong try, `info = { item, options, level, mode, … }` (add
+  anything useful for calibration, e.g. `font`). A wrong try fills a bad-apple ring (2 tries, 1 when
+  `options` ≤ 2); full = a bad apple that takes a plus back. Pluses fill a sun; suns are paid into the
+  wallet when the game closes. Caps: one sun per 2 min of active learning and 20 a day. A memory-type
+  miss on a card never seen yet is not a mistake: don't report it.
+- **Fun games (`group: "fun"`) cost 1 sun per 2 minutes**: the kit spends one at ▶, shows a setting sun,
+  and at the end offers "+2 min for a sun" or home. Nothing to do in the game. `other` games are free.
+- Every game needs `"network": ["map-pal-mike-base.vercel.app"]` in meta.json: the log of every answer
+  and sun goes to MapPal (`/api/ponas/events`, queued offline), and the parent's learning plan comes
+  from `/api/ponas/plan` (focus lessons fill the sun ×1–3 faster). Pull stats with the MapPal
+  connector tool `learning_report`; set the plan with `learning_plan`.
+- `Ponas.score.stats()` gives recent first-try accuracy for adapting difficulty (see raidziu-rubai).
+
 ## Multiplayer (`Ponas.net`, ntfy.sh)
 
 ```js

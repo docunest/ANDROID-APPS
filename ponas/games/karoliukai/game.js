@@ -130,7 +130,8 @@
     if (P.paused || busy || !started || mode !== 'build') return;
     var v = have.h * 100 + have.t * 10 + have.u;
     tries++;
-    if (v === target) return success(tries === 1);
+    if (v === target) { P.score.good({ item: String(target), mode: 'build', level: lvl, tries: 2 }); return success(tries === 1); }
+    P.score.bad({ item: String(target), mode: 'build', level: lvl, tries: 2 });
     K.oops(); K.shake($('mat'));
     K.say(v < target ? 'few' : 'many');
     if (tries >= 2) {        // show which column is off
@@ -141,7 +142,9 @@
   function pick(o, c) {
     if (P.paused || busy || !started) return;
     tries++;
-    if (o === target) { K.say(words(o)); return success(tries === 1, 900); }
+    var nOpt = c.parentNode ? c.parentNode.children.length : 3;
+    if (o === target) { P.score.good({ item: String(target), mode: 'pick', level: lvl, options: nOpt }); K.say(words(o)); return success(tries === 1, 900); }
+    P.score.bad({ item: String(target), mode: 'pick', level: lvl, options: nOpt });
     K.oops(); K.shake(c); K.say(words(o).concat(['tryagain']));
   }
 

@@ -164,7 +164,9 @@
   function tap(card, L) {
     if (phase !== 'guess' || P.paused || !card.classList.contains('closed')) return;
     armIdle();
+    var info = { item: round.target, word: round.word, options: cardsEl.querySelectorAll('.closed').length, level: nCards };
     if (L === round.target) {
+      P.score.good(info);
       phase = 'done';
       clearTimeout(idleTimer);
       card.classList.remove('closed');
@@ -184,6 +186,7 @@
       later(function () { if (stars === 0) drawStars(); newRound(); }, stars === 0 ? 3000 : 2400);
     } else {
       mistakes++;
+      info.picked = L; P.score.bad(info);
       oops();
       card.classList.remove('closed');
       card.classList.add('bad', 'shake');

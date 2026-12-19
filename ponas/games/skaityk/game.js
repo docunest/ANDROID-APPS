@@ -151,7 +151,20 @@
   var queue = P.load('queue', []);
   var sending = false;
   function uid() { return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); }
+  // Suns (sdk/ponas.js): a pick level scores every tap; a word level scores the whole word once,
+  // with one miss per letter that wasn't right on the first tap (2+ misses → a bad apple).
+  function sunScore(a) {
+    var info = { item: String(a.item).split('@')[0], level: a.level, mode: 'L' + a.level, hint: !!a.hint_used };
+    if (a.options && a.options.length) info.options = a.options.length;
+    if (typeof a.letter_ok === 'string') {
+      info.tries = 2;
+      for (var i = 0, z = (a.letter_ok.match(/0/g) || []).length; i < z; i++) P.score.bad(info);
+      P.score.good(info);
+    } else if (a.correct) P.score.good(info);
+    else { info.picked = a.answer; P.score.bad(info); }
+  }
   function log(a) {
+    try { sunScore(a); } catch (e) { /* never block the reading log */ }
     var C = window.SK_CONTENT;
     var itemId = C && C.id(a.level === 1 ? 'pair' : 'word', String(a.item).split('@')[0]);
     if (itemId) a.item_id = itemId;

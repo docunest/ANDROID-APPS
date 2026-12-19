@@ -4,7 +4,7 @@
   "color": "#90CAF9",
   "order": 114,
   "group": "learning",
-  "version": "7",
+  "version": "8",
   "enabled": true,
   "network": [
     "map-pal-mike-base.vercel.app"

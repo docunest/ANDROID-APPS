@@ -92,7 +92,9 @@ for (const g of games) {
       if (!(await page.evaluate(() => Ponas.paused && !document.getElementById('ponas-paused').classList.contains('ponas-hidden')))) problems.push('pause overlay did not show');
       await page.locator('#ponas-paused').click(); await page.waitForTimeout(150);
       if (await page.evaluate(() => Ponas.paused)) problems.push('resume did not work');
-      await page.locator('#ponas-close').click(); await page.waitForTimeout(400);
+      // a learning game shows the suns earned for ~2 s before it closes (sdk/ponas.js), so wait up to 4 s
+      await page.locator('#ponas-close').click();
+      for (let i = 0; i < 20 && page.url().includes(`/games/${g.id}/`); i++) await page.waitForTimeout(200);
       if (page.url().includes(`/games/${g.id}/`)) problems.push('close did not leave the game');
     } catch (e) { problems.push(String(e.message || e).split('\n')[0]); }
     await ctx.close();

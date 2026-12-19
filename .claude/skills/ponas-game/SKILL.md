@@ -45,6 +45,13 @@ Pick an `id`: lowercase Lithuanian word without diacritics, dashes allowed (`spa
   from the internet. Emoji are OK as pictures only if they render on Android WebView (keep it to
   common ones) — prefer drawn shapes.
 
+## 2b. Suns (every learning game)
+
+Report every answer: `Ponas.score.good({ item, options, level, mode })` when right,
+`Ponas.score.bad({...})` on a wrong try (see "Suns" in `ponas/CLAUDE.md`). Add
+`"network": ["map-pal-mike-base.vercel.app"]` to meta.json so the learning log reaches MapPal.
+Fun games need nothing: the kit charges suns for play time.
+
 ## 3. Technical rules (the build rejects the game otherwise)
 
 - Start by copying `templates/game/` to `games/<id>/`. Look at `games/balionai/` as the reference

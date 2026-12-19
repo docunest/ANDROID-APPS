@@ -224,7 +224,9 @@
     if (busy || P.paused || watch || !task || btn.classList.contains('bad')) return;
     armIdle();
     lastPick = v; ev++;
+    var info = { item: task.a + task.op + task.b, op: task.op, level: S.max, options: task.opts.length - optsEl.querySelectorAll('.bad').length, help: !!helped };
     if (v === task.ans) {
+      P.score.good(info);
       busy = true;
       clearTimeout(idleTimer);
       btn.classList.add('ok');
@@ -242,6 +244,7 @@
       broadcast();
       later(newRound, S.stars % 10 === 0 ? 1600 : 1000);
     } else {
+      info.picked = v; P.score.bad(info);
       oops();
       btn.classList.add('bad', 'shake');
       later(function () { btn.classList.remove('shake'); }, 500);

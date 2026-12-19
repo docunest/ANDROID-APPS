@@ -55,11 +55,11 @@
     if (busy) return;
     if (c.parentNode !== $('cards')) { K.say('job-' + job.id + '-' + (i + 1)); return; }   // placed: replay its step
     if (i !== next) {
-      misses++; K.oops(); K.shake(c); K.say('notyet');
+      misses++; P.score.bad({ item: 'seq-' + job.id, options: 4 - next }); K.oops(); K.shake(c); K.say('notyet');
       if (misses >= 2) pulseNext();
       return;
     }
-    misses = 0; K.ok();
+    misses = 0; P.score.good({ item: 'seq-' + job.id, options: 4 - next }); K.ok();
     var slot = $('slots').children[i], a = c.getBoundingClientRect();
     var ghost = el('card gone'); $('cards').replaceChild(ghost, c);   // keep the row from jumping
     slot.appendChild(c);
@@ -100,11 +100,11 @@
   function tapBin(b, e) {
     if (busy) return;
     if (b.id !== sortItem[0][1]) {
-      misses++; K.oops(); K.shake(e); K.say('wrongbin');
+      misses++; P.score.bad({ item: sortItem[0][0], options: D.bins.length }); K.oops(); K.shake(e); K.say('wrongbin');
       if (misses >= 2) K.pulse($('bins').querySelector('[data-bin="' + sortItem[0][1] + '"]'));
       return;
     }
-    busy = true; K.ok();
+    busy = true; P.score.good({ item: sortItem[0][0], options: D.bins.length }); K.ok();
     var it = $('item'), a = it.getBoundingClientRect(), r = e.getBoundingClientRect();
     it.style.transition = 'transform .5s ease-in, opacity .5s ease-in';
     it.style.transform = 'translate(' + (r.left + r.width / 2 - a.left - a.width / 2) + 'px,' + (r.top + r.height / 3 - a.top - a.height / 2) + 'px) scale(.3)';

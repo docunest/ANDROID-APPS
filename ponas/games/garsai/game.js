@@ -72,10 +72,13 @@
     if (bx.done) { if (mode === 'pairs') K.say(['s-' + bx.data.s, 'name-' + bx.data.s]); return; }
     if (mode === 'loud') return tapLoud(bx);
     if (sel === bx) { play(bx, 1); return; }                       // listen again
-    if (!sel) { sel = bx; bx.el.classList.add('sel'); play(bx, 1); return; }
+    if (!sel) { sel = bx; bx.el.classList.add('sel'); play(bx, 1); bx.heard = true; return; }
     var a = sel; sel = null;
     bx.el.classList.add('sel');
+    var knew = boxes.some(function (x) { return x !== a && x !== bx && !x.done && x.data.s === a.data.s && x.heard; });
+    bx.heard = true;
     if (a.data.s === bx.data.s) {
+      P.score.good({ item: bx.data.s, mode: 'pairs', options: boxes.filter(function (x) { return !x.done; }).length - 1 });
       busy = true;
       play(bx, 1, function () {
         a.done = bx.done = true;
@@ -86,6 +89,8 @@
         if (last) busy = true;
       });
     } else {
+      // a memory game: a miss only counts when he had already heard where the partner was
+      if (knew) P.score.bad({ item: a.data.s, mode: 'pairs', options: 3 });
       play(bx, 1);
       K.later(function () {          // not the same: both close again (unless tapped anew meanwhile)
         [a, bx].forEach(function (x) { if (sel !== x) x.el.classList.remove('sel'); });
@@ -96,11 +101,12 @@
   function tapLoud(bx) {
     play(bx, bx.data.gain);
     if (bx.data.rank !== nextLoud) {
-      misses++; K.shake(bx.el);
+      misses++; P.score.bad({ item: 'loud', mode: 'loud', options: boxes.length - nextLoud }); K.shake(bx.el);
       if (misses >= 2) { misses = 0; K.later(function () { K.say('notyet-loud'); }, 1400); }
       return;
     }
     misses = 0;
+    P.score.good({ item: 'loud', mode: 'loud', options: boxes.length - nextLoud });
     bx.done = true; bx.el.classList.add('locked');
     var dots = bx.el.querySelector('.dots');
     for (var i = 0; i <= nextLoud; i++) dots.appendChild(document.createElement('i'));

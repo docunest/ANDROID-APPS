@@ -94,6 +94,7 @@
       var d = Math.hypot(p.x - p.home.x, p.y - p.home.y);
       if (d < Math.max(36, 70 * scale)) return snap(k);
       misses++;
+      P.score.bad({ item: k, mode: 'map', options: Object.keys(pieces).filter(function (q) { return !pieces[q].placed; }).length });
       el.classList.add('back'); moveTo(p, p.start);
       K.oops();
       // dropped over the map in the wrong place: say so; after 2 misses its outline pulses
@@ -105,6 +106,7 @@
   }
   function snap(k) {
     var p = pieces[k];
+    P.score.good({ item: k, mode: 'map', options: Object.keys(pieces).filter(function (q) { return !pieces[q].placed; }).length });
     p.placed = true; misses = 0;
     p.el.classList.add('back', 'placed'); moveTo(p, p.home);
     slots[k].classList.add('full');
@@ -144,11 +146,11 @@
   }
   function tapDot(d) {
     if (d.c !== city) {
-      misses++; K.oops(); K.shake(d.el); K.say('wrongdot');
+      misses++; P.score.bad({ item: city, mode: 'cities', options: dots.length }); K.oops(); K.shake(d.el); K.say('wrongdot');
       if (misses >= 2) dots.forEach(function (x) { if (x.c === city) K.pulse(x.el); });
       return;
     }
-    busy = true; K.ok(); d.el.classList.add('ok');
+    busy = true; P.score.good({ item: city, mode: 'cities', options: dots.length }); K.ok(); d.el.classList.add('ok');
     K.say('right', function () {
       if (cityQueue.length) { busy = false; nextCity(); }
       else K.say('done-cities', finish);

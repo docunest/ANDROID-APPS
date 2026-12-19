@@ -108,14 +108,43 @@
   // ------------------------------------------------------------------ progress
   var MODES = ['find', 'pairs', 'case', 'odd', 'read', 'words'];
   var prog = P.load('prog', {});           // { mode: correct rounds }
-  function level(m) { return Math.min(2, Math.floor((prog[m] || 0) / 6)); }
+  // Level = rounds played (6 per level) plus a bump from how he really does: 12 answers ≥ 90 % right
+  // first time → harder (bump +1), ≤ 50 % → easier. Logged, so too-easy modes show in the learning log.
+  var bump = P.load('bump', {}), win = P.load('win', {});
+  function level(m) { return Math.max(0, Math.min(2, Math.floor((prog[m] || 0) / 6) + (bump[m] || 0))); }
+  function judge(m, first) {
+    var w = win[m] || (win[m] = []); w.push(first ? 1 : 0);
+    if (w.length >= 12) {
+      var r = w.reduce(function (a, b) { return a + b; }, 0) / w.length, before = level(m);
+      if (r >= 0.9) bump[m] = Math.min(2, (bump[m] || 0) + 1);
+      else if (r <= 0.5) bump[m] = Math.max(-1, (bump[m] || 0) - 1);
+      win[m] = [];
+      if (level(m) !== before || r >= 0.9) P.score.log('level', { mode: m, rate: +r.toFixed(2), from: before, to: level(m), bump: bump[m] || 0, atMax: before === 2 && r >= 0.9 });
+      P.save('bump', bump);
+    }
+    P.save('win', win);
+  }
+  // Per font: how often he gets it right first time. Fonts he always reads go to the back of the line.
+  var fstat = P.load('fstat', {});
+  function fontSeen(k, ok) { var f = fstat[k] || (fstat[k] = [0, 0]); f[0]++; if (ok) f[1]++; if (f[0] > 40) { f[0] = Math.round(f[0] / 2); f[1] = Math.round(f[1] / 2); } P.save('fstat', fstat); }
+  function easiness(f) { var s = fstat[f.k]; return s && s[0] >= 5 ? s[1] / s[0] : 0.6; }
+  // one answer: score, log the font, adapt
+  var qMiss = false;
+  function answer(ok, t, info) {
+    var f = t && t._font;
+    info.font = f; info.level = level(mode); info.mode = mode;
+    if (ok) { P.score.good(info); judge(mode, !qMiss); if (f) fontSeen(f, !qMiss); qMiss = false; }
+    else { P.score.bad(info); if (f) fontSeen(f, false); qMiss = true; }
+  }
   function fontsFor(m) {
     var l = level(m), all = chosenFonts(), pool = all.filter(function (f) { return f.lv <= l; });
     return pool.length >= 4 ? pool : all;
   }
   // n different fonts (repeats only if the pool is smaller than n)
   function someFonts(m, n) {
-    var pool = shuffle(fontsFor(m)), out = [];
+    // shuffled, then the fonts he gets wrong more often (or hasn't seen) move to the front
+    var pool = shuffle(fontsFor(m)).map(function (f) { return [f, (1 - easiness(f)) + Math.random() * 0.5]; })
+      .sort(function (a, b) { return b[1] - a[1]; }).map(function (x) { return x[0]; }), out = [];
     // from level 1 on, make sure at least one of the newest fonts shows up
     var l = level(m);
     if (l > 0) { var fresh = pool.filter(function (f) { return f.lv === l; }); if (fresh.length) { pool.splice(pool.indexOf(fresh[0]), 1); pool.unshift(fresh[0]); } }
@@ -137,7 +166,7 @@
     var t = el('div', 'tile' + (isWord ? ' word' : ''), parent);
     var s = el('span', '', t);
     s.textContent = text;
-    s.style.fontFamily = 'f-' + font.k;
+    s.style.fontFamily = 'f-' + font.k; t._font = font.k;
     t.style.setProperty('--s', font.s); t.style.setProperty('--m', font.m); t.style.setProperty('--w', font.w);
     if (isWord) t.style.setProperty('--n', Math.max(4, text.length));
     return t;
@@ -233,7 +262,7 @@
     if (talk) say('pick');
   }
   function startMode(m) {
-    mode = m; P.save('mode', m);
+    mode = m; P.save('mode', m); P.score.mode(m); qMiss = false;
     menuEl.classList.add('hide'); fontBtn.classList.add('hide');
     introClip = 'intro-' + m;
     startRound(true);
@@ -276,9 +305,10 @@
       tap(t, function () {
         if (busy || t.classList.contains('ok')) return;
         if (c === show) {
+          answer(true, t, { item: show, options: n - (want - left) });
           t.classList.add('ok', 'pop'); K.ok(); left--;
           if (left === 0) { say(bravo()); roundWon(); } else say(letterClip(c));
-        } else { K.oops(); K.shake(t); say(letterClip(c)); }
+        } else { answer(false, t, { item: show, picked: c, options: n - (want - left) }); K.oops(); K.shake(t); say(letterClip(c)); }
       });
     });
     prompt([letterClip(show)], first);
@@ -312,9 +342,10 @@
       var x = sel, y = t; clearSel();
       if (x._i === y._i) {
         x.classList.add('ok', 'pop'); y.classList.add('ok', 'pop');
+        answer(true, y, { item: String(a[x._i]), font2: x._font, options: left });
         line(center(x), center(y)); K.ok(); left--;
         if (left === 0) { say(bravo()); roundWon(); } else say(clipOf(x._i));
-      } else { K.oops(); K.shake(x); K.shake(y); }
+      } else { answer(false, y, { item: String(a[x._i]), picked: String(b[y._i]), font2: x._font, options: left }); K.oops(); K.shake(x); K.shake(y); }
       return true;
     }
     tilesA.concat(tilesB).forEach(function (t) {
@@ -397,10 +428,12 @@
       tap(t, function () {
         if (busy) return;
         if (c === odd) {
+          answer(true, t, { item: odd, same: same, options: n });
           t.classList.add('ok', 'pop'); K.ok(); say([letterClip(odd), bravo()]);
           Array.prototype.forEach.call(grid.children, function (x) { if (x !== t) x.classList.add('gone'); });
           roundWon();
         } else {
+          answer(false, t, { item: odd, same: same, options: n });
           K.oops(); K.shake(t); tries++;
           say(letterClip(same));                    // "this one is <same>" — helps notice the other
           if (tries >= 2) Array.prototype.forEach.call(grid.children, function (x) { if (x.textContent === odd) K.pulse(x); });
@@ -416,7 +449,7 @@
     var choices = shuffle([word].concat(distinct(WORDS.filter(function (w) { return w !== word; }), 2)));
     setPrompt(null);
     var box = el('div', 'read', mainEl);
-    tile(word, font, box, true);
+    var readTile = tile(word, font, box, true);
     var pics = el('div', 'pics', box), tries = 0;
     choices.forEach(function (w) {
       var p = el('div', 'pic', pics);
@@ -424,10 +457,12 @@
       tap(p, function () {
         if (busy || p.classList.contains('gone')) return;
         if (w === word) {
+          answer(true, readTile, { item: word, options: 3 });
           p.classList.add('ok'); K.ok(); say([wordClip(word), bravo()]);
           Array.prototype.forEach.call(pics.children, function (x) { if (x !== p) x.classList.add('gone'); });
           roundWon();
         } else {
+          answer(false, readTile, { item: word, picked: w, options: 3 });
           K.oops(); K.shake(p); p.classList.add('gone'); tries++;
           if (tries >= 2) say(wordClip(word));     // after two misses, read it aloud as help
         }

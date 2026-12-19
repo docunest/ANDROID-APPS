@@ -4,7 +4,10 @@
   "color": "#43A047",
   "order": 90,
   "group": "other",
-  "version": "10",
-  "network": ["ntfy.sh"],
+  "version": "11",
+  "network": [
+    "ntfy.sh",
+    "map-pal-mike-base.vercel.app"
+  ],
   "enabled": true
 }

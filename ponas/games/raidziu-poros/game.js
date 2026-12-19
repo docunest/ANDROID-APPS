@@ -166,7 +166,9 @@
   function tap(el, L) {
     if (busy || P.paused || statsOpen) return;
     armIdle();
+    var info = { item: round.target, dir: round.dir, options: round.opts.length };
     if (L === round.answerCase) {
+      P.score.good(info);
       busy = true;
       clearTimeout(idleTimer);
       el.classList.add('ok');
@@ -188,6 +190,7 @@
       else later(newRound, 1600);
     } else {
       mistakes[round.target] = (mistakes[round.target] || 0) + 1;
+      info.picked = L; P.score.bad(info);
       save();
       el.classList.add('bad', 'shake');
       oops();

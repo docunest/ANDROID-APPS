@@ -4,7 +4,12 @@
   "color": "#7C4DFF",
   "order": 180,
   "group": "fun",
-  "version": "5",
+  "version": "6",
   "enabled": true,
-  "permissions": ["mic"]
+  "permissions": [
+    "mic"
+  ],
+  "network": [
+    "map-pal-mike-base.vercel.app"
+  ]
 }

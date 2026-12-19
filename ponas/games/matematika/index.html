@@ -89,6 +89,9 @@
     40% { transform: translateX(9px); } 60% { transform: translateX(-6px); } 80% { transform: translateX(4px); } }
   @keyframes nudge { 0%, 100% { transform: rotate(0) scale(1); } 25% { transform: rotate(-12deg) scale(1.1); }
     75% { transform: rotate(12deg) scale(1.1); } }
+  /* Suns (sdk/ponas.js) replace the star counter and the hearts: the score tray sits top centre. */
+  #stars, #hearts { display: none !important; }
+  #top { left: 76px; transform: none; }
 </style>
 </head>
 <body>

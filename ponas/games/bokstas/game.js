@@ -111,12 +111,14 @@
     var want = next[0];
     if (it !== want) {
       misses++;
+      P.score.bad({ item: kind, options: next.length });
       K.oops(); K.shake(it.el);
       K.say('more-' + kind);
       if (misses >= 2) K.pulse(want.el);
       return;
     }
     misses = 0;
+    P.score.good({ item: kind, options: next.length });
     next.shift();
     place(it);
     K.ok();
