@@ -113,16 +113,29 @@ button{font-family:inherit;cursor:pointer}
 </sc-if>
 
 <sc-if value="{{secMedia}}" hint-placeholder-val="{{ true }}">
-<div style="flex:1;display:flex;flex-direction:column;justify-content:space-between;min-height:0">
-<div style="display:flex;gap:22px;align-items:center">
-<svg width="150" height="150" viewBox="0 0 180 180" style="flex:none;border-radius:14px" role="img" aria-label="Album artwork"><rect width="180" height="180" fill="#1B3F7A"></rect><circle cx="120" cy="70" r="46" fill="#FF8A3D" opacity="0.85"></circle><path d="M0 130 C40 110 80 150 120 128 S170 120 180 112 L180 180 L0 180Z" fill="#04060A" opacity="0.8"></path></svg>
-<div style="display:flex;flex-direction:column;gap:6px;min-width:0"><span style="align-self:flex-start;font-size:13px;font-weight:600;letter-spacing:1.5px;color:#3DDC97">SPOTIFY</span><span style="font-size:30px;font-weight:600;line-height:1.1">Coastal Line</span><span style="font-size:19px;color:#8D9AAB">Nordwave · Night Roads</span></div>
+<div style="flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:12px;min-height:0">
+<div style="display:flex;gap:18px;align-items:center">
+<span style="width:96px;height:96px;flex:none;border-radius:20px;background:{{st.color}};display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-size:40px;font-weight:600;color:#04060A">{{st.mono}}</span>
+<div style="display:flex;flex-direction:column;gap:4px;min-width:0;flex:1">
+<span style="align-self:flex-start;font-size:13px;font-weight:600;letter-spacing:1.5px;color:#3DDC97">{{liveLabel}}</span>
+<span style="font-size:30px;font-weight:600;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{st.name}}</span>
+<span style="font-size:17px;color:#8D9AAB;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{st.info}}</span>
 </div>
-<div style="display:flex;flex-direction:column;gap:8px"><div style="height:6px;border-radius:3px;background:rgba(255,255,255,0.1)"><div style="width:43%;height:6px;background:#2E8BFF;border-radius:3px"></div></div><div style="display:flex;justify-content:space-between;font-size:16px;color:#8D9AAB"><span>1:42</span><span>3:58</span></div></div>
-<div style="display:flex;justify-content:center;align-items:center;gap:36px">
-<button aria-label="Previous track" style="width:64px;height:64px;border-radius:32px;border:1px solid rgba(255,255,255,0.12);background:transparent;color:#E6ECF3;display:flex;align-items:center;justify-content:center"><svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h2v14H6z M20 5v14L9 12z"></path></svg></button>
-<button onClick="{{togglePlay}}" aria-label="{{playLabel}}" style="width:84px;height:84px;border-radius:42px;border:none;background:#2E8BFF;color:#FFFFFF;display:flex;align-items:center;justify-content:center;box-shadow:0 0 32px rgba(46,139,255,0.45)"><svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{playPath}}"></path></svg></button>
-<button aria-label="Next track" style="width:64px;height:64px;border-radius:32px;border:1px solid rgba(255,255,255,0.12);background:transparent;color:#E6ECF3;display:flex;align-items:center;justify-content:center"><svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 5h2v14h-2z M4 5v14l11-7z"></path></svg></button>
+<button onClick="{{togglePlay}}" aria-label="{{playLabel}}" style="width:80px;height:80px;flex:none;border-radius:40px;border:none;background:#2E8BFF;color:#FFFFFF;display:flex;align-items:center;justify-content:center;box-shadow:0 0 28px rgba(46,139,255,0.45)"><svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{playPath}}"></path></svg></button>
+</div>
+<div style="display:flex;align-items:center;gap:10px">
+<button onClick="{{prevSt}}" aria-label="Previous station" style="width:56px;height:64px;flex:none;border-radius:16px;border:1px solid rgba(255,255,255,0.12);background:transparent;color:#E6ECF3;display:flex;align-items:center;justify-content:center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+<div style="flex:1;display:flex;gap:8px;min-width:0;overflow:hidden">
+<sc-for list="{{dial}}" as="d" hint-placeholder-count="5">
+<button onClick="{{d.pick}}" style="flex:1;min-width:0;height:64px;border-radius:16px;border:2px solid {{d.ring}};background:{{d.bg}};color:{{d.fg}};font-family:inherit;font-size:15px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0 6px"><span style="width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{d.name}}</span><span style="font-size:12px;color:#8D9AAB">{{d.tag}}</span></button>
+</sc-for>
+</div>
+<button onClick="{{nextSt}}" aria-label="Next station" style="width:56px;height:64px;flex:none;border-radius:16px;border:1px solid rgba(255,255,255,0.12);background:transparent;color:#E6ECF3;display:flex;align-items:center;justify-content:center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+<sc-for list="{{genres}}" as="g" hint-placeholder-count="6">
+<button onClick="{{g.pick}}" class="chip" style="height:44px;padding:0 16px;font-size:16px;color:{{g.fg}};border-color:{{g.ring}};background:{{g.bg}}">{{g.label}}</button>
+</sc-for>
 </div>
 </div>
 </sc-if>
@@ -179,7 +192,7 @@ button{font-family:inherit;cursor:pointer}
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1920,"height":720}}'>
 class Component extends DCLogic {
-  constructor(p) { super(p); this.state = { focus: 'Home', playing: true, heater: true, pri: 'Waze', sec: 'Media', split: 1, recent: ['Media', 'Google Maps', 'Caravan'], picker: null }; }
+  constructor(p) { super(p); this.state = { focus: 'Home', playing: true, heater: true, pri: 'Waze', sec: 'Radio', st: 0, genre: 'Favourites', split: 1, recent: ['Radio', 'Google Maps', 'Caravan'], picker: null }; }
   renderVals() {
     const s = this.state;
     const items = [
@@ -204,7 +217,7 @@ class Component extends DCLogic {
     });
     const ALL = [
       ['Waze', 'W', '#33CCFF', 'Navigation'], ['Google Maps', 'G', '#3DDC97', 'Navigation'], ['OsmAnd', 'O', '#F2C46B', 'Offline maps'],
-      ['MapPal', 'M', '#8BE3B5', 'Family spots'], ['Media', 'S', '#3DDC97', 'Spotify'], ['YouTube', 'Y', '#FF6B6B', 'Video, parked'],
+      ['MapPal', 'M', '#8BE3B5', 'Family spots'], ['Radio', 'R', '#3DDC97', 'Internet radio'], ['YouTube', 'Y', '#FF6B6B', 'Video, parked'],
       ['Phone', 'P', '#9CC8FF', 'Calls'], ['Caravan', 'C', '#FFB27F', 'Heater, power'], ['Vehicle', 'V', '#C9D3DE', 'Speed, OBD2'], ['Browser', 'B', '#7FE0F0', 'Web']
     ];
     const find = (n) => ALL.find((x) => x[0] === n) || ALL[0];
@@ -214,6 +227,31 @@ class Component extends DCLogic {
       if (zone === 'pri') { this.setState({ pri: name, sec: name === s.sec ? s.pri : s.sec, picker: null }); }
       else { const recent = [name].concat(s.recent.filter((r) => r !== name)).slice(0, 3); this.setState({ sec: name, pri: name === s.pri ? s.sec : s.pri, recent, picker: null }); }
     };
+    const STATIONS = [
+      ['Coastal Chill', 'C', '#7FE0F0', 'Chill', 'Lo-fi and downtempo · 128 kbps'],
+      ['Road Rock', 'R', '#FF8A3D', 'Rock', 'Classic rock · 192 kbps'],
+      ['Lisboa Hits', 'L', '#F2C46B', 'Local', 'Portuguese pop · Lisbon'],
+      ['Vilnius FM', 'V', '#8BE3B5', 'Local', 'Lithuanian pop · Vilnius'],
+      ['Morning News', 'N', '#9CC8FF', 'News', 'News and traffic, EN'],
+      ['Kids Songs', 'K', '#FFB27F', 'Kids', 'Sing-along for the back seat'],
+      ['Jazz Lounge', 'J', '#C9D3DE', 'Chill', 'Smooth jazz · 128 kbps'],
+      ['Flamenco Radio', 'F', '#FF6B6B', 'Local', 'Spanish guitar · Sevilla']
+    ];
+    const FAVS = [0, 1, 2, 3, 5];
+    const pool = s.genre === 'Favourites' ? FAVS : s.genre === 'All' ? STATIONS.map((_, i) => i) : STATIONS.map((x, i) => (x[3] === s.genre ? i : -1)).filter((i) => i >= 0);
+    const pos = Math.max(0, pool.indexOf(s.st));
+    const cur = STATIONS[s.st];
+    const step = (d) => { const n = pool[(pos + d + pool.length) % pool.length]; this.setState({ st: n, playing: true }); };
+    const dial = [-2, -1, 0, 1, 2].map((o) => {
+      const i = pool[(pos + o + pool.length * 3) % pool.length];
+      const x = STATIONS[i]; const on = o === 0;
+      return { name: x[0], tag: x[3], ring: on ? '#2E8BFF' : 'rgba(255,255,255,0.08)', bg: on ? 'rgba(46,139,255,0.16)' : 'rgba(255,255,255,0.03)', fg: on ? '#FFFFFF' : '#B6C1CE', pick: () => this.setState({ st: i, playing: true }) };
+    });
+    const genres = ['Favourites', 'All', 'Chill', 'Rock', 'Local', 'News', 'Kids'].map((label) => {
+      const on = s.genre === label;
+      return { label, fg: on ? '#FFFFFF' : '#B6C1CE', ring: on ? '#2E8BFF' : 'rgba(255,255,255,0.12)', bg: on ? 'rgba(46,139,255,0.16)' : 'rgba(10,15,22,0.82)',
+        pick: () => { const p = label === 'Favourites' ? FAVS : label === 'All' ? STATIONS.map((_, i) => i) : STATIONS.map((x, i) => (x[3] === label ? i : -1)).filter((i) => i >= 0); this.setState({ genre: label, st: p.indexOf(s.st) >= 0 ? s.st : p[0] }); } };
+    });
     const splits = [['Map only', '1872px', false], ['Map first', '1240px', true], ['Even', '928px', true], ['Second first', '560px', true], ['Second biggest', '380px', true]];
     const sp = splits[s.split];
     const secTabs = s.recent.map((label) => {
@@ -227,12 +265,14 @@ class Component extends DCLogic {
       pickerOpen: !!s.picker, pickerTitle: s.picker === 'pri' ? 'Choose the primary app' : 'Choose the secondary app',
       pickList: ALL.map(([name, mono, color, note]) => { const cur = (s.picker === 'pri' ? s.pri : s.sec) === name; return { name, mono, color, note, ring: cur ? '#2E8BFF' : 'rgba(255,255,255,0.08)', bg: cur ? 'rgba(46,139,255,0.14)' : 'rgba(255,255,255,0.03)', pick: () => assign(s.picker, name) }; }),
       priGeneric: ['Waze', 'Google Maps', 'OsmAnd', 'MapPal'].indexOf(s.pri) < 0, priColor: pa[2], priMono: pa[1],
-      secColor: sa[2], secMono: sa[1], secGeneric: ['Media', 'Google Maps', 'Caravan', 'Vehicle'].indexOf(s.sec) < 0,
+      secColor: sa[2], secMono: sa[1], secGeneric: ['Radio', 'Google Maps', 'Caravan', 'Vehicle'].indexOf(s.sec) < 0,
       primaryW: sp[1], showSecondary: sp[2], mapOnly: !sp[2], secName: s.sec,
       priLabelFg: s.split <= 2 ? '#E6ECF3' : '#8D9AAB', secLabelFg: s.split >= 2 ? '#E6ECF3' : '#8D9AAB',
       stops: splits.map((x, i) => ({ label: 'Priority: ' + x[0], size: i === s.split ? '22px' : '10px', dot: i === s.split ? '#2E8BFF' : 'rgba(255,255,255,0.35)', glow: i === s.split ? '0 0 16px rgba(46,139,255,0.6)' : 'none', pick: () => this.setState({ split: i }) })),
       swap: () => this.setState({ pri: s.sec, sec: s.pri }),
-      secTabs, secMedia: s.sec === 'Media', secMaps: s.sec === 'Google Maps', secCaravan: s.sec === 'Caravan', secVehicle: s.sec === 'Vehicle',
+      secTabs, secMedia: s.sec === 'Radio', secMaps: s.sec === 'Google Maps', secCaravan: s.sec === 'Caravan', secVehicle: s.sec === 'Vehicle',
+      st: { name: cur[0], mono: cur[1], color: cur[2], info: cur[4] }, dial, genres, prevSt: () => step(-1), nextSt: () => step(1),
+      liveLabel: s.playing ? 'LIVE · INTERNET RADIO' : 'PAUSED · INTERNET RADIO',
       playPath: s.playing ? 'M6 5h4v14H6z M14 5h4v14h-4z' : 'M7 4v16l13-8z',
       playLabel: s.playing ? 'Pause' : 'Play',
       togglePlay: () => this.setState({ playing: !s.playing }),

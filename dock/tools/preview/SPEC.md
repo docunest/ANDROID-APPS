@@ -42,9 +42,15 @@ Living list of design decisions for the coding agent. Mirrors the "Build spec" b
 
 ## 8. Open questions
 - **Bottom bar**: keep it or drop it? The iDrive has its own Nav, Media and Phone buttons.
-- **Media player**: being refined next.
+- **Radio dead zones**: how to keep music going without signal (see section 10).
 - Screens for Media, Phone, Vehicle and Settings are not designed yet.
 
 ## 9. Preview on the car
 - No-login page: docunest.github.io/ANDROID-APPS/dock-preview/ (refreshes itself within seconds of a new build).
 - Source: dock/tools/preview/ on main. This spec: dock/tools/preview/SPEC.md.
+
+## 10. Radio (replaces Spotify)
+- **Internet radio** only: there is no FM tuner on the unit. Stations come from a free directory, no account needed.
+- Easy tuning: big ◀ ▶ buttons and a strip of 5 stations with the current one in the middle. The iDrive knob turns the strip.
+- Genre filters: Favourites (default), All, Chill, Rock, Local, News, Kids.
+- Now playing: station tile, name, stream info, big play/pause.
