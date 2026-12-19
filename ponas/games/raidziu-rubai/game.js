@@ -11,13 +11,70 @@
   var P = window.Ponas, K = window.K;
 
   // ------------------------------------------------------------------ data
-  // k: CSS family suffix, s: size factor (handwriting fonts draw small), lv: from which level it appears
+  // 50 fonts that look really different to a child: plain, hairline thin, black, condensed, extra wide,
+  // slanted, script, handwriting, pixel, stencil, typewriter, blackletter, uncial, wet paint…
+  // k: CSS family suffix, s: size factor (from x-height/cap-height, Nunito = 1), w: word width factor,
+  // m: letter width cap (wide fonts), lv: from which level it appears, d: on by default (20).
+  // The parent picks which ones are used: hold the "Aa" button on the menu (saved as `fonts`).
   var FONTS = [
-    { k: 'nunito', s: 1, lv: 0 }, { k: 'lora', s: 1.05, lv: 0 }, { k: 'slab', s: 1, lv: 0 },
-    { k: 'patrick', s: 1.12, lv: 0 }, { k: 'andika', s: 1, lv: 0 }, { k: 'mali', s: 1, lv: 1 },
-    { k: 'courier', s: 1, lv: 1 }, { k: 'playfair', s: 1.05, lv: 1 }, { k: 'kalam', s: 1.08, lv: 1 },
-    { k: 'caveat', s: 1.3, lv: 2 }, { k: 'dancing', s: 1.2, lv: 2 }
+    { k: 'nunito', s: 1.00, w: 1.00, m: 1.17, lv: 0, d: 1 },
+    { k: 'andika', s: 1.01, w: 1.05, m: 1.20, lv: 0 },
+    { k: 'slab', s: 0.97, w: 1.05, m: 1.20, lv: 0 },
+    { k: 'lora', s: 1.01, w: 1.00, m: 1.20, lv: 0 },
+    { k: 'playfair', s: 0.98, w: 0.98, m: 1.20, lv: 0 },
+    { k: 'courier', s: 1.15, w: 0.99, m: 1.20, lv: 0 },
+    { k: 'patrick', s: 1.07, w: 0.76, m: 1.20, lv: 0 },
+    { k: 'mali', s: 0.96, w: 1.02, m: 1.20, lv: 0 },
+    { k: 'kalam', s: 1.02, w: 0.89, m: 1.20, lv: 0 },
+    { k: 'caveat', s: 1.19, w: 0.75, m: 1.20, lv: 1 },
+    { k: 'dancing', s: 1.15, w: 0.77, m: 1.20, lv: 1 },
+    { k: 'raleway', s: 0.98, w: 0.98, m: 1.20, lv: 0, d: 1 },
+    { k: 'josefin', s: 1.23, w: 0.88, m: 1.20, lv: 1 },
+    { k: 'poiret', s: 1.07, w: 0.90, m: 1.20, lv: 1 },
+    { k: 'zetta', s: 0.98, w: 1.66, m: 0.94, lv: 1, d: 1 },
+    { k: 'montthin', s: 0.99, w: 1.16, m: 1.20, lv: 1, d: 1 },
+    { k: 'archivo', s: 0.98, w: 1.19, m: 1.20, lv: 0, d: 1 },
+    { k: 'alfaslab', s: 0.91, w: 1.14, m: 1.08, lv: 1, d: 1 },
+    { k: 'titan', s: 0.91, w: 1.18, m: 1.20, lv: 0 },
+    { k: 'rammetto', s: 0.86, w: 1.40, m: 1.00, lv: 0 },
+    { k: 'rubikit', s: 0.98, w: 1.16, m: 1.20, lv: 1, d: 1 },
+    { k: 'shrikhand', s: 0.98, w: 1.20, m: 1.14, lv: 1 },
+    { k: 'giga', s: 0.97, w: 1.50, m: 1.03, lv: 0 },
+    { k: 'krona', s: 0.89, w: 1.50, m: 0.98, lv: 0, d: 1 },
+    { k: 'michroma', s: 0.91, w: 1.41, m: 0.80, lv: 1 },
+    { k: 'league', s: 0.94, w: 0.56, m: 1.20, lv: 0, d: 1 },
+    { k: 'oswald', s: 0.87, w: 0.86, m: 1.20, lv: 0 },
+    { k: 'playfairit', s: 0.95, w: 0.98, m: 1.20, lv: 1, d: 1 },
+    { k: 'baskit', s: 0.92, w: 0.99, m: 1.20, lv: 1 },
+    { k: 'greatvibes', s: 1.09, w: 0.60, m: 0.96, lv: 2, d: 1 },
+    { k: 'pacifico', s: 0.98, w: 0.86, m: 1.06, lv: 1, d: 1 },
+    { k: 'sacramento', s: 1.31, w: 0.67, m: 0.93, lv: 2, d: 1 },
+    { k: 'lobster', s: 0.91, w: 0.88, m: 1.20, lv: 1 },
+    { k: 'parisienne', s: 1.17, w: 0.76, m: 0.96, lv: 2 },
+    { k: 'kaushan', s: 0.94, w: 0.85, m: 1.20, lv: 1, d: 1 },
+    { k: 'alexbrush', s: 0.95, w: 0.73, m: 1.14, lv: 2 },
+    { k: 'yellowtail', s: 1.05, w: 0.72, m: 1.20, lv: 1 },
+    { k: 'petit', s: 0.86, w: 1.22, m: 1.14, lv: 2 },
+    { k: 'indie', s: 1.12, w: 0.90, m: 1.20, lv: 0, d: 1 },
+    { k: 'gloria', s: 0.96, w: 1.02, m: 1.20, lv: 0 },
+    { k: 'sriracha', s: 1.00, w: 0.91, m: 1.20, lv: 1 },
+    { k: 'fascinate', s: 1.01, w: 1.07, m: 1.20, lv: 1 },
+    { k: 'pirata', s: 0.88, w: 0.75, m: 1.20, lv: 1 },
+    { k: 'fruktur', s: 0.87, w: 1.00, m: 1.20, lv: 2 },
+    { k: 'uncial', s: 0.89, w: 1.21, m: 1.02, lv: 2, d: 1 },
+    { k: 'pixel', s: 1.10, w: 1.08, m: 1.20, lv: 0, d: 1 },
+    { k: 'stencil', s: 1.00, w: 1.00, m: 1.20, lv: 1, d: 1 },
+    { k: 'elite', s: 0.98, w: 0.97, m: 1.20, lv: 0, d: 1 },
+    { k: 'wetpaint', s: 0.82, w: 1.13, m: 1.20, lv: 2, d: 1 },
+    { k: 'puddles', s: 0.80, w: 1.13, m: 1.20, lv: 2 }
   ];
+  var DEFAULT_FONTS = FONTS.filter(function (f) { return f.d; }).map(function (f) { return f.k; });
+  var chosen = P.load('fonts', null);
+  if (!chosen || !chosen.length) chosen = DEFAULT_FONTS.slice();
+  function chosenFonts() {
+    var c = FONTS.filter(function (f) { return chosen.indexOf(f.k) >= 0; });
+    return c.length >= 2 ? c : FONTS.filter(function (f) { return f.d; });
+  }
   var LETTERS = 'a ą b c č d e ę ė f g h i į y j k l m n o p r s š t u ų ū v z ž q w x'.split(' ');
   var EN = { q: 1, w: 1, x: 1 };
   // letters that look alike (lower case / capitals) — used for distractors and the odd-one-out
@@ -52,7 +109,10 @@
   var MODES = ['find', 'pairs', 'case', 'odd', 'read', 'words'];
   var prog = P.load('prog', {});           // { mode: correct rounds }
   function level(m) { return Math.min(2, Math.floor((prog[m] || 0) / 6)); }
-  function fontsFor(m) { var l = level(m); return FONTS.filter(function (f) { return f.lv <= l; }); }
+  function fontsFor(m) {
+    var l = level(m), all = chosenFonts(), pool = all.filter(function (f) { return f.lv <= l; });
+    return pool.length >= 4 ? pool : all;
+  }
   // n different fonts (repeats only if the pool is smaller than n)
   function someFonts(m, n) {
     var pool = shuffle(fontsFor(m)), out = [];
@@ -78,7 +138,7 @@
     var s = el('span', '', t);
     s.textContent = text;
     s.style.fontFamily = 'f-' + font.k;
-    t.style.setProperty('--s', font.s);
+    t.style.setProperty('--s', font.s); t.style.setProperty('--m', font.m); t.style.setProperty('--w', font.w);
     if (isWord) t.style.setProperty('--n', Math.max(4, text.length));
     return t;
   }
@@ -125,15 +185,56 @@
       tap(card, function () { startMode(m); });
     });
   }
+  // ------------------------------------------------------------------ parent: font picker
+  var fontBtn = document.getElementById('fontBtn'), fontsEl = document.getElementById('fonts');
+  var flist = document.getElementById('flist'), fcount = document.getElementById('fcount'), holdT = 0;
+  fontBtn.addEventListener('pointerdown', function (e) {
+    e.preventDefault(); e.stopPropagation();
+    if (P.paused) return;
+    fontBtn.classList.add('hold');
+    clearTimeout(holdT); holdT = setTimeout(function () { fontBtn.classList.remove('hold'); openFonts(); }, 1500);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) {
+    fontBtn.addEventListener(ev, function () { clearTimeout(holdT); fontBtn.classList.remove('hold'); });
+  });
+  function openFonts() {
+    K.stop(); K.noHint();
+    flist.innerHTML = '';
+    FONTS.forEach(function (f) {
+      var o = el('div', 'fopt', flist);
+      o.textContent = 'Aa gą'; o.style.fontFamily = 'f-' + f.k; o.style.fontSize = Math.round(34 * Math.min(f.s, 1.25 * f.m)) + 'px';
+      o.dataset.k = f.k;
+      o.addEventListener('click', function () {          // click, not pointerdown: the list scrolls
+        var i = chosen.indexOf(f.k);
+        if (i >= 0) { if (chosen.length <= 4) { K.shake(o); P.tone(220, { dur: 0.12, vol: 0.1 }); return; } chosen.splice(i, 1); }
+        else chosen.push(f.k);
+        P.save('fonts', chosen); syncFonts();
+      });
+    });
+    syncFonts();
+    fontsEl.classList.remove('hide');
+  }
+  function syncFonts() {
+    for (var i = 0; i < flist.children.length; i++) flist.children[i].classList.toggle('on', chosen.indexOf(flist.children[i].dataset.k) >= 0);
+    fcount.textContent = chosen.length + ' / ' + FONTS.length;
+  }
+  fontsEl.querySelector('.bar').addEventListener('click', function (e) {
+    var a = e.target.closest('[data-a]'); if (!a) return;
+    if (a.dataset.a === 'def') chosen = DEFAULT_FONTS.slice();
+    else if (a.dataset.a === 'all') chosen = FONTS.map(function (f) { return f.k; });
+    else if (a.dataset.a === 'ok') { fontsEl.classList.add('hide'); buildMenu(); return; }
+    P.save('fonts', chosen); syncFonts();
+  });
+
   function showMenu(talk) {
     K.stop(); K.noHint(); K.clearTimers(); busy = false; mode = null;
     buildMenu();
-    menuEl.classList.remove('hide');
+    menuEl.classList.remove('hide'); fontBtn.classList.remove('hide');
     if (talk) say('pick');
   }
   function startMode(m) {
     mode = m; P.save('mode', m);
-    menuEl.classList.add('hide');
+    menuEl.classList.add('hide'); fontBtn.classList.add('hide');
     introClip = 'intro-' + m;
     startRound(true);
   }
@@ -339,7 +440,7 @@
 
   // ------------------------------------------------------------------ start
   K.stars(document.getElementById('stars'));
-  buildMenu();
+  buildMenu(); fontBtn.classList.remove('hide');
   P.onStart(function () {
     K.preload(['pick', 'bravo1', 'bravo2', 'bravo3']);
     say('pick');
