@@ -21,31 +21,7 @@ button{font-family:inherit;cursor:pointer}
 </helmet>
 <div style="width:1920px;height:720px;box-sizing:border-box;background:radial-gradient(120% 90% at 50% -10%,#0E1622 0%,#04060A 60%);font-family:'Barlow',system-ui,sans-serif;color:#E6ECF3;display:flex;flex-direction:column;overflow:hidden;position:relative">
 
-<header style="height:64px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 32px;border-bottom:1px solid rgba(255,255,255,0.05)">
-<div style="display:flex;align-items:baseline;gap:18px">
-<span style="font-family:'Barlow Condensed',sans-serif;font-size:34px;font-weight:600;letter-spacing:0.5px">21:04</span>
-<span style="font-size:18px;color:#8D9AAB">Wed 16 Dec</span>
-<span style="font-size:18px;color:#8D9AAB">14° Lisboa</span>
-</div>
-<div style="display:flex;align-items:center;gap:12px" role="group" aria-label="Screen priority">
-<span style="font-size:15px;font-weight:600;letter-spacing:1px;color:{{priLabelFg}}">{{primary}}</span>
-<div style="position:relative;display:flex;align-items:center;gap:0;height:44px;padding:0 6px;border-radius:22px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1)">
-<div style="position:absolute;left:28px;right:28px;top:21px;height:2px;background:rgba(255,255,255,0.14)"></div>
-<sc-for list="{{stops}}" as="st" hint-placeholder-count="5">
-<button onClick="{{st.pick}}" aria-label="{{st.label}}" style="position:relative;width:44px;height:44px;border:none;background:transparent;display:flex;align-items:center;justify-content:center;padding:0"><span style="width:{{st.size}};height:{{st.size}};border-radius:12px;background:{{st.dot}};box-shadow:{{st.glow}}"></span></button>
-</sc-for>
-</div>
-<span style="font-size:15px;font-weight:600;letter-spacing:1px;color:{{secLabelFg}}">{{secName}}</span>
-</div>
-<div style="display:flex;align-items:center;gap:22px;color:#8D9AAB;font-size:15px;font-weight:600;letter-spacing:1px">
-<span style="color:#FFB27F">TOWING</span>
-<span style="display:flex;align-items:center;gap:8px"><span style="width:8px;height:8px;border-radius:4px;background:#3DDC97"></span>OBD</span>
-<span style="display:flex;align-items:center;gap:8px"><span style="width:8px;height:8px;border-radius:4px;background:#3DDC97"></span>HOME ASSISTANT</span>
-<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#C9D3DE" stroke-width="1.8" stroke-linecap="round" aria-label="Bluetooth connected" role="img"><path d="M7 7l10 10-5 5V2l5 5L7 17"></path></svg>
-<svg width="24" height="22" viewBox="0 0 24 22" fill="#C9D3DE" role="img" aria-label="4G signal"><rect x="1" y="15" width="4" height="6" rx="1"></rect><rect x="7" y="11" width="4" height="10" rx="1"></rect><rect x="13" y="6" width="4" height="15" rx="1"></rect><rect x="19" y="1" width="4" height="20" rx="1" opacity="0.35"></rect></svg>
-<span style="color:#C9D3DE">4G</span>
-</div>
-</header>
+
 
 <main style="flex:1;display:flex;gap:16px;padding:16px 24px;min-height:0">
 
@@ -61,6 +37,21 @@ button{font-family:inherit;cursor:pointer}
 <circle cx="560" cy="330" r="30" fill="{{appColor}}" opacity="0.2"></circle>
 <path d="M560 311 L573 343 L560 335 L547 343Z" fill="#FFFFFF"></path>
 </svg>
+<sc-if value="{{mapOnly}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;top:84px;right:20px;display:flex;align-items:center;gap:16px;padding:6px 14px;border-radius:24px;background:rgba(6,10,16,0.88);border:1px solid rgba(255,255,255,0.08)">
+<span style="font-family:'Barlow Condensed',sans-serif;font-size:28px;font-weight:600">21:04</span>
+<div style="display:flex;align-items:center;gap:12px" role="group" aria-label="Screen priority">
+<span style="font-size:15px;font-weight:600;letter-spacing:1px;color:{{priLabelFg}}">{{primary}}</span>
+<div style="position:relative;display:flex;align-items:center;gap:0;height:44px;padding:0 6px;border-radius:22px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1)">
+<div style="position:absolute;left:28px;right:28px;top:21px;height:2px;background:rgba(255,255,255,0.14)"></div>
+<sc-for list="{{stops}}" as="st" hint-placeholder-count="5">
+<button onClick="{{st.pick}}" aria-label="{{st.label}}" style="position:relative;width:44px;height:44px;border:none;background:transparent;display:flex;align-items:center;justify-content:center;padding:0"><span style="width:{{st.size}};height:{{st.size}};border-radius:12px;background:{{st.dot}};box-shadow:{{st.glow}}"></span></button>
+</sc-for>
+</div>
+<span style="font-size:15px;font-weight:600;letter-spacing:1px;color:{{secLabelFg}}">{{secName}}</span>
+</div>
+</div>
+</sc-if>
 <sc-if value="{{priGeneric}}" hint-placeholder-val="{{ false }}">
 <div style="position:absolute;inset:0;background:#0B1017;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px">
 <span style="width:84px;height:84px;border-radius:20px;background:{{priColor}};display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-size:42px;font-weight:600;color:#04060A">{{priMono}}</span>
@@ -79,6 +70,30 @@ button{font-family:inherit;cursor:pointer}
 
 <sc-if value="{{showSecondary}}" hint-placeholder-val="{{ true }}">
 <section class="tile" style="flex:1;min-width:0;box-sizing:border-box;padding:20px 22px;display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;flex-direction:column;gap:12px;padding-bottom:14px;border-bottom:1px solid rgba(255,255,255,0.06)">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap">
+<div style="display:flex;align-items:baseline;gap:14px"><span style="font-family:'Barlow Condensed',sans-serif;font-size:34px;font-weight:600">21:04</span><span style="font-size:17px;color:#8D9AAB">Wed 16 Dec · 14° Lisboa</span></div>
+<div style="display:flex;align-items:center;gap:16px;color:#8D9AAB;font-size:13px;font-weight:600;letter-spacing:1px">
+<span style="color:#FFB27F">TOWING</span>
+<span style="display:flex;align-items:center;gap:8px"><span style="width:8px;height:8px;border-radius:4px;background:#3DDC97"></span>OBD</span>
+<span style="display:flex;align-items:center;gap:8px"><span style="width:8px;height:8px;border-radius:4px;background:#3DDC97"></span>HOME ASSISTANT</span>
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#C9D3DE" stroke-width="1.8" stroke-linecap="round" aria-label="Bluetooth connected" role="img"><path d="M7 7l10 10-5 5V2l5 5L7 17"></path></svg>
+<svg width="24" height="22" viewBox="0 0 24 22" fill="#C9D3DE" role="img" aria-label="4G signal"><rect x="1" y="15" width="4" height="6" rx="1"></rect><rect x="7" y="11" width="4" height="10" rx="1"></rect><rect x="13" y="6" width="4" height="15" rx="1"></rect><rect x="19" y="1" width="4" height="20" rx="1" opacity="0.35"></rect></svg>
+<span style="color:#C9D3DE">4G</span>
+</div>
+</div>
+<div style="display:flex;align-items:center;gap:12px" role="group" aria-label="Screen priority">
+<span style="font-size:15px;font-weight:600;letter-spacing:1px;color:{{priLabelFg}}">{{primary}}</span>
+<div style="position:relative;display:flex;align-items:center;gap:0;height:44px;padding:0 6px;border-radius:22px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1)">
+<div style="position:absolute;left:28px;right:28px;top:21px;height:2px;background:rgba(255,255,255,0.14)"></div>
+<sc-for list="{{stops}}" as="st" hint-placeholder-count="5">
+<button onClick="{{st.pick}}" aria-label="{{st.label}}" style="position:relative;width:44px;height:44px;border:none;background:transparent;display:flex;align-items:center;justify-content:center;padding:0"><span style="width:{{st.size}};height:{{st.size}};border-radius:12px;background:{{st.dot}};box-shadow:{{st.glow}}"></span></button>
+</sc-for>
+</div>
+<span style="font-size:15px;font-weight:600;letter-spacing:1px;color:{{secLabelFg}}">{{secName}}</span>
+</div>
+</div>
+
 <div style="display:flex;align-items:center;gap:10px">
 <span style="font-size:13px;font-weight:600;letter-spacing:1.5px;color:#8D9AAB">SECONDARY</span>
 <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -213,7 +228,7 @@ class Component extends DCLogic {
       pickList: ALL.map(([name, mono, color, note]) => { const cur = (s.picker === 'pri' ? s.pri : s.sec) === name; return { name, mono, color, note, ring: cur ? '#2E8BFF' : 'rgba(255,255,255,0.08)', bg: cur ? 'rgba(46,139,255,0.14)' : 'rgba(255,255,255,0.03)', pick: () => assign(s.picker, name) }; }),
       priGeneric: ['Waze', 'Google Maps', 'OsmAnd', 'MapPal'].indexOf(s.pri) < 0, priColor: pa[2], priMono: pa[1],
       secColor: sa[2], secMono: sa[1], secGeneric: ['Media', 'Google Maps', 'Caravan', 'Vehicle'].indexOf(s.sec) < 0,
-      primaryW: sp[1], showSecondary: sp[2], secName: s.sec,
+      primaryW: sp[1], showSecondary: sp[2], mapOnly: !sp[2], secName: s.sec,
       priLabelFg: s.split <= 2 ? '#E6ECF3' : '#8D9AAB', secLabelFg: s.split >= 2 ? '#E6ECF3' : '#8D9AAB',
       stops: splits.map((x, i) => ({ label: 'Priority: ' + x[0], size: i === s.split ? '22px' : '10px', dot: i === s.split ? '#2E8BFF' : 'rgba(255,255,255,0.35)', glow: i === s.split ? '0 0 16px rgba(46,139,255,0.6)' : 'none', pick: () => this.setState({ split: i }) })),
       swap: () => this.setState({ pri: s.sec, sec: s.pri }),
