@@ -81,6 +81,8 @@
       src.buffer = n; fl.type = 'bandpass'; fl.frequency.value = 900; g.gain.value = 0.25;
       src.connect(fl); fl.connect(g); g.connect(ac.destination); src.start();
     },
+    drop: function () { S.deaf(160); P.tone(1046, { dur: 0.05, type: 'triangle', vol: 0.08 }); P.tone(784, { delay: 0.04, dur: 0.07, type: 'triangle', vol: 0.07 }); },
+    empty: function () { S.deaf(250); P.tone(220, { dur: 0.09, type: 'triangle', vol: 0.08 }); },
     fanfare: function () {
       S.deaf(1500);
       [523, 659, 784, 1047, 784, 1047].forEach(function (f, i) { P.tone(f, { delay: i * 0.13, dur: i === 5 ? 0.6 : 0.16, type: 'triangle', vol: 0.22 }); });
@@ -149,6 +151,30 @@
       g.moveTo(x + f.r, y); g.arc(x, y, f.r, 0, 6.2832);
     }
     g.fill();
+  };
+
+  // ---------- sound bar (games): loudness above the room + the line a sound must reach ----------
+  var mBox = document.getElementById('meterbox'), mEl = document.getElementById('meter');
+  var mCover = document.getElementById('mcover'), mPeak = document.getElementById('mpeak');
+  var mLine = document.getElementById('mline'), mIcon = mLine.querySelector('span');
+  var mShown = false, mv = -1, mp = 0, mpv = -1, mlv = -1, mHitT = 0;
+  D.meter = {
+    show: function (on, icon) {
+      mShown = !!on; mBox.classList.toggle('hidden', !on);
+      if (icon && mIcon.textContent !== icon) mIcon.textContent = icon;
+      mv = mpv = mlv = -1; mp = 0;
+    },
+    hit: function () { mHitT = 0.18; mEl.classList.add('hit'); },
+    update: function (dt) {
+      if (!mShown) return;
+      var v = S.meter;
+      mp = Math.max(v, mp - dt * 0.45);
+      if (Math.abs(v - mv) > 0.008) { mv = v; mCover.style.transform = 'translateY(' + (-v * 100).toFixed(1) + '%)'; }
+      if (Math.abs(mp - mpv) > 0.008) { mpv = mp; mPeak.style.transform = 'translateY(' + ((1 - mp) * 100).toFixed(1) + '%)'; }
+      if (S.line !== mlv) { mlv = S.line; mLine.style.transform = 'translateY(' + ((1 - mlv) * 100).toFixed(1) + '%)'; }
+      if (mHitT > 0) { mHitT -= dt; if (mHitT <= 0) mEl.classList.remove('hit'); }
+      mBox.classList.toggle('off', S.mic !== 'on');
+    }
   };
 
   // ---------- "clap!" hint ----------

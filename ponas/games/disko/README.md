@@ -16,7 +16,7 @@ the tablet microphone (`meta.json` `"permissions": ["mic"]`) or plays its own ho
 | 🚀 ★ | Raketa | hum or sing to fly up, quiet to sink; catch stars |
 | 🎄 | Eglutė (Christmas) | tree lights each follow a pitch, the top star shines on the beat, snow |
 | ⛄ ★ | Senis besmegenis (Christmas) | every clap adds a snowman part; 9 parts = star |
-| 🎅 ★ | Rogės (Christmas) | Santa flies over houses; clap to drop a present into a chimney |
+| 🎅 ★ | Rogės (Christmas) | Santa flies over houses; a sound above the line on the sound bar (or a tap) drops a present into a chimney. He carries 3 (shown at the top and in the sleigh); each used one comes back after 1.8 s |
 | 🚂 ★ | Traukinys | "tū-tū!" (or "čiu-čiu") → the train leaves; at the next station an animal gets on = star. "čiu-čiu" while moving = faster, "sss" = steam. Tap the screen = tū-tū |
 | 👂 | Klausau | every recognised sound pops up as a picture (🚂 💨 👏 🐍 🎵), the tablet answers, his voice draws a line (high/low) |
 
@@ -39,6 +39,13 @@ long tuuu, single tū, quiet tū-tū); distant house music: beats, 0 false claps
 Not yet tuned on the real child's voice: if a sound is missed, the last one heard is in
 `DiskoSound.lastEvent` (length, voiced share, pitch, hissiness), which is what to adjust.
 
+- **Sound bar** (right edge, every clap game except Raketa, which has its own): how far above the room the
+  mic hears him (0–30 dB, fixed scale), a peak mark, and the line a clap must reach. It flashes yellow when a
+  sound counts. In Rogės the line itself is the trigger (🎁 marker): crossing it drops a present, it must get
+  quiet again before the next.
+- **Sensitivity**: tap 🎤 → 🐭 🐱 🐶 🐻 🦁 (🐭 hears the softest clap, e.g. a tablet in a cover). It moves the line
+  (3 / 5 / 7.5 / 10 / 14 dB above the room) and relaxes the clap test (brightness, length) for muffled mics.
+  Saved as `disko:sens`, default 🐶. The menu has a live bar: clap and watch it cross the line.
 - Christmas tiles come first in December and until 6 January.
 - Bottom-right 🎤 is always shown: purple with a ring that grows with the sound = the mic hears him;
   red and crossed out = the mic doesn't work (the tiny text under it is the reason, for the parent;

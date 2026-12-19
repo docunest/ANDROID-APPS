@@ -66,6 +66,39 @@
     opacity: .45; transition: opacity .15s, background .15s; }
   .pad.on { opacity: 1; background: var(--c); }
   .pad.hit { transform: scale(1.08); }
+
+  /* Sound bar on the right (games): how loud the mic hears him, and the line he has to reach. */
+  #meterbox { position: fixed; right: 0; top: 80px; bottom: 96px; width: 70px; z-index: 4; pointer-events: none; }
+  #meter { position: absolute; right: 12px; top: 0; bottom: 0; width: 26px; border-radius: 13px; overflow: hidden;
+    background: linear-gradient(to top, #00E676, #C6FF00 40%, #FFEA00 65%, #FF1744);
+    box-shadow: 0 0 0 2px #ffffff88; transition: box-shadow .12s, opacity .3s; }
+  #meter.hit { box-shadow: 0 0 0 2px #fff, 0 0 0 7px #FFEA00; }
+  #meterbox.off #meter, #meterbox.off #mline { opacity: .3; }
+  #mcover, #mpeak { position: absolute; left: 0; right: 0; top: 0; height: 100%; will-change: transform; }
+  #mcover { background: #1A1433; }
+  #mpeak { border-top: 3px solid #fff; transform: translateY(100%); }
+  #mline { position: absolute; right: 7px; width: 36px; top: 0; height: 100%; box-sizing: border-box;
+    border-top: 5px solid #fff; margin-top: -2px; transform: translateY(55%); pointer-events: none; }
+  #mline span { position: absolute; left: -30px; top: -16px; font-size: 24px; line-height: 1; }
+
+  /* Microphone menu (tap 🎤): how sensitive the ear is, with a live bar to try a clap. */
+  #sens { position: fixed; inset: 0; z-index: 8; background: #0009; display: flex; align-items: center; justify-content: center; }
+  #sens .box { background: #2A1F55; border-radius: 26px; padding: 18px 18px 16px; box-shadow: 0 8px 0 #0006;
+    display: flex; flex-direction: column; align-items: center; gap: 14px; max-width: calc(100vw - 20px); }
+  #sbar { position: relative; width: min(520px, calc(100vw - 60px)); height: 46px; border-radius: 23px; overflow: hidden;
+    background: linear-gradient(to right, #00E676, #C6FF00 40%, #FFEA00 65%, #FF1744); box-shadow: 0 0 0 3px #ffffff88; transition: box-shadow .12s; }
+  #sbar.hit { box-shadow: 0 0 0 3px #fff, 0 0 0 9px #FFEA00; }
+  #sbar i { position: absolute; top: 0; bottom: 0; left: 0; width: 100%; background: #1A1433; will-change: transform; }
+  #sbar b { position: absolute; top: -4px; bottom: -4px; width: 6px; margin-left: -3px; background: #fff; border-radius: 3px; box-shadow: 0 0 0 2px #0008; }
+  #sbar u { position: absolute; top: 50%; margin-top: -14px; font-size: 28px; line-height: 1; text-decoration: none; transform: translateX(-105%); }
+  #slv { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  #slv div { width: 82px; height: 82px; border-radius: 50%; background: #ffffff1f; display: flex; align-items: center;
+    justify-content: center; font-size: 44px; line-height: 1; box-shadow: 0 4px 0 #0006; position: relative; }
+  #slv div.on { background: #FFC400; transform: scale(1.08); }
+  #slv div::after { content: ''; position: absolute; bottom: 6px; left: 50%; height: 6px; margin-left: calc(var(--w) / -2);
+    width: var(--w); border-radius: 3px; background: #fff9; }
+  #serr { font-size: 11px; color: #fff9; min-height: 12px; }
+  @media (orientation: portrait) { #slv { max-width: 290px; } }
 </style>
 </head>
 <body>
@@ -81,6 +114,12 @@
 <button id="music" class="btn hidden" aria-label="muzika">🎵</button>
 <button id="src" class="btn hidden" aria-label="mikrofonas"><b></b><span>🎤</span></button>
 <div id="micerr"></div>
+<div id="meterbox" class="hidden"><div id="meter"><i id="mcover"></i><i id="mpeak"></i></div><div id="mline"><span>👏</span></div></div>
+<div id="sens" class="hidden"><div class="box">
+  <div id="sbar"><i></i><b></b><u>🎤</u></div>
+  <div id="slv"></div>
+  <div id="serr"></div>
+</div></div>
 <script src="ponas.js"></script>
 <script src="sound.js"></script>
 <script src="music.js"></script>

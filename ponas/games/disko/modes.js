@@ -358,7 +358,7 @@
     }
     var hold = false;
     D.add({
-      id: 'raketa', icon: '🚀', color: '#3D5AFE', game: true,
+      id: 'raketa', icon: '🚀', color: '#3D5AFE', game: true, meter: false,   // has its own bar
       enter: function () { layout(); y = 0; lv = 0; items = []; next = 1; },
       resize: layout,
       down: function () { hold = true; }, up: function () { hold = false; },

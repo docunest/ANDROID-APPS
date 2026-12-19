@@ -38,6 +38,7 @@
     home.classList.toggle('hidden', !m);
     starsEl.classList.toggle('hidden', !(m && m.game && m.stars !== false));
     if (m && m.game) D.drawStars();
+    D.meter.show(m && m.game && m.meter !== false, m && m.meterIcon || '👏');
     // The mic button is always there: it shows that the mic hears him, turns red if it can't.
     // Music only plays when the child asks for it (🎵 in light modes, or the DJ pads).
     src.classList.toggle('hidden', !P.started);
@@ -66,10 +67,44 @@
     micErr.textContent = bad ? S.micError : '';
   }
 
+  // ---------- 🎤 → sensitivity menu: 🐭 hears a soft clap … 🦁 only a loud one, live bar to try ----------
+  var sensEl = document.getElementById('sens'), slv = document.getElementById('slv'), sbar = document.getElementById('sbar');
+  var sCover = sbar.querySelector('i'), sLine = sbar.querySelector('b'), sMic = sbar.querySelector('u');
+  var sErr = document.getElementById('serr'), sOpen = false, sHit = 0;
+  S.SENS.forEach(function (lv, i) {
+    var b = document.createElement('div');
+    b.textContent = lv.icon; b.style.setProperty('--w', (12 + (4 - i) * 10) + 'px');   // longer line = hears more
+    b.addEventListener('pointerdown', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      S.setSens(i); syncSens(); P.tone(400 + (4 - i) * 120, { dur: 0.1, vol: 0.1 }); S.deaf(250);
+    });
+    slv.appendChild(b);
+  });
+  function syncSens() {
+    for (var i = 0; i < slv.children.length; i++) slv.children[i].classList.toggle('on', i === S.sens);
+    sLine.style.left = (S.line * 100).toFixed(1) + '%';
+  }
+  function openSens(on) {
+    sOpen = on; sensEl.classList.toggle('hidden', !on);
+    if (on) { syncSens(); sErr.textContent = S.mic === 'denied' ? S.micError : ''; }
+  }
+  sensEl.addEventListener('pointerdown', function (e) {
+    e.preventDefault(); e.stopPropagation();
+    if (e.target === sensEl) openSens(false);   // tap outside the box closes it
+  });
+  function sensFrame(dt) {
+    if (!sOpen) return;
+    sCover.style.transform = 'translateX(' + (S.meter * 100).toFixed(1) + '%)';
+    sMic.style.left = (Math.max(S.meter, 0.15) * 100).toFixed(1) + '%';
+    if (S.meter >= S.line && !S.deafNow) sHit = 0.25;
+    sHit -= dt; sbar.classList.toggle('hit', sHit > 0);
+  }
+
   src.addEventListener('pointerdown', function (e) {
     e.preventDefault(); e.stopPropagation();
     if (P.paused) return;
     if (S.mic !== 'on') { S.mic = 'off'; S.startMic(micReady); }
+    openSens(!sOpen);
   });
   musicBtn.addEventListener('pointerdown', function (e) {
     e.preventDefault(); e.stopPropagation();
@@ -78,7 +113,7 @@
   });
   home.addEventListener('pointerdown', function (e) {
     e.preventDefault(); e.stopPropagation();
-    if (!P.paused) open(null);
+    if (!P.paused) { openSens(false); open(null); }
   });
 
   // ---------- taps: a tap is a clap (and a beat) ----------
@@ -115,6 +150,8 @@
     var t0 = performance.now();
     S.update(ts);
     if ((S.clap || S.sound) && cur && cur.clap) cur.clap(S.sound || "clap");
+    if ((S.clap || S.sound) && !S.fromTap && cur && cur.game) D.meter.hit();
+    D.meter.update(dt); sensFrame(dt);
     var g = D.g;
     if (cur) cur.frame(g, dt, ts / 1000); else drawMenuBg(g, dt, ts / 1000);
     D.drawParticles(g, dt);

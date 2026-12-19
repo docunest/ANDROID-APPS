@@ -19,7 +19,28 @@
     mic: 'off',          // off | asking | on | denied
     micError: '',        // why the mic failed (shown small under the mic button for the parent)
     source: 'mic',       // what the visualizers listen to: mic | music
-    musicOn: false
+    musicOn: false,
+    meter: 0,            // loudness above the room for the side bar: 0..1 = 0..30 dB (not auto-gained)
+    deafNow: false,      // true while our own sound effect plays (the mic hears it)
+    fromTap: false,      // this frame's clap came from a screen tap, not the mic
+    sens: 2,             // sensitivity 0 (hears the quietest clap) … 4 (only loud), see SENS
+    line: 0.25           // the line on the side bar for this sensitivity (same 0..1 scale as meter)
+  };
+  // Sensitivity levels (🐭 … 🦁). db: how far above the room a clap must peak (also the bar's line);
+  // cen: how bright it must sound (a tablet in a cover muffles the highs); dur: longest clap.
+  var SENS = S.SENS = [
+    { icon: '🐭', db: 3, cen: 600, dur: 0.26 },
+    { icon: '🐱', db: 5, cen: 800, dur: 0.23 },
+    { icon: '🐶', db: 7.5, cen: 1000, dur: 0.2 },
+    { icon: '🐻', db: 10, cen: 1200, dur: 0.18 },
+    { icon: '🦁', db: 14, cen: 1400, dur: 0.18 }
+  ];
+  var REF = 0.0007;      // quietest "room" we measure against
+  var need = 2.4;        // peak / room ratio a clap needs (from SENS)
+  S.setSens = function (i) {
+    i = Math.max(0, Math.min(SENS.length - 1, i | 0));
+    S.sens = i; S.line = SENS[i].db / 30; need = Math.pow(10, SENS[i].db / 20);
+    P.save('sens', i);
   };
 
   var ac = null, micAn = null, musAn = null, stream = null, micSrc = null;
@@ -105,7 +126,8 @@
   for (var i = 0; i <= NB; i++) edges.push(40 * Math.pow(300, i / NB));
 
   S.update = function (now) {
-    S.beat = false; S.clap = false; S.sound = '';
+    S.beat = false; S.clap = false; S.sound = ''; S.fromTap = false;
+    S.deafNow = now < deafUntil;
     var an = S.source === 'music' && S.musicOn ? musAn : (S.mic === 'on' ? micAn : null);
     if (an) {
       an.getByteFrequencyData(buf);
@@ -120,6 +142,9 @@
       var learn = now - micAt < 1000;
       noise = learn ? noise * 0.8 + rms * 0.2 : rms < noise ? noise * 0.8 + rms * 0.2 : noise * 0.998 + rms * 0.002;
       noise = Math.min(noise, 0.005);         // music playing for minutes is not "room noise"
+      // Side bar: decibels above the room (fixed scale, so a threshold line on it means the same every time).
+      var db = 20 * Math.log(Math.max(rms, 1e-7) / Math.max(noise, REF)) / Math.LN10;
+      S.meter = Math.max(0, Math.min(1, db / 30));
       var sig = Math.max(0, rms - noise * 1.5);
       // Automatic gain: follow the loudest recent sound, slowly forget it.
       levelPeak = Math.max(sig, levelPeak * 0.997, 0.005, noise * 4);
@@ -148,12 +173,12 @@
       S.rms = rms; S.noise = noise;
       if (an === micAn && !learn) listen(an, now, rms); else S.pitch = 0;
     } else {
-      S.level *= 0.9; S.bass *= 0.9; S.mid *= 0.9; S.high *= 0.9;
+      S.meter *= 0.85; S.level *= 0.9; S.bass *= 0.9; S.mid *= 0.9; S.high *= 0.9;
       for (var j = 0; j < NB; j++) S.bands[j] *= 0.9;
     }
     if (tapPending) {
       tapPending = false;
-      S.clap = true; lastClap = now;
+      S.clap = true; S.fromTap = true; lastClap = now;
       if (!S.beat) markBeat(now);
       S.level = Math.max(S.level, 0.9); S.bass = Math.max(S.bass, 0.9);
       for (var t = 0; t < NB; t++) S.bands[t] = Math.max(S.bands[t], 0.5 + 0.5 * Math.random());
@@ -209,7 +234,8 @@
     var vr0 = e.v / e.n;
     var cen0 = e.cen / e.n;
     S.dbgEnd = { dur: +dur.toFixed(2), vr: +vr0.toFixed(2), cen: Math.round(cen0), peak: +(e.peak / e.start).toFixed(1), n: e.n };
-    if (dur <= 0.18 && vr0 < 0.34 && cen0 > 1200 && e.peak > e.start * 3 && now - lastClap > 250) {
+    var sn = SENS[S.sens];
+    if (dur <= sn.dur && vr0 < 0.34 && cen0 > sn.cen && e.peak > e.start * need && now - lastClap > 250) {
       S.clap = true; lastClap = now; S.lastEvent = { kind: 'clap', dur: +dur.toFixed(2) }; return;
     }
     if (e.n < 2) return;
@@ -234,14 +260,16 @@
   }
   function listen(an, now, rms) {
     var deaf = now < deafUntil;
-    var active = rms > Math.max(noise * 2.5, 0.002) && !deaf;
+    // A sound starts a little below the clap line, so a quiet clap is still measured whole.
+    var act = Math.min(2.5, need * 0.85);
+    var active = rms > Math.max(noise * act, 0.002 * Math.min(1, act / 2.5)) && !deaf;
     S.dbgRms = rms;
     if (active) {
       var pc = voicePitch(an);
       var voiced = pc[0] > 140 && pc[0] < 1000;
       S.pitch = voiced ? pc[0] : 0;
       var cen = centroid(an);
-      if (!ev) ev = { t0: now, n: 0, v: 0, ps: [], cen: 0, on: 0, onN: 0, start: Math.max(noise, 0.0005), peak: 0 };
+      if (!ev) ev = { t0: now, n: 0, v: 0, ps: [], cen: 0, on: 0, onN: 0, start: Math.max(noise, REF), peak: 0 };
       if (rms > ev.peak) ev.peak = rms;
       ev.n++; if (voiced) { ev.v++; ev.ps.push(pc[0]); }
       ev.cen += cen; if (ev.n <= 3) { ev.on += cen; ev.onN++; }
@@ -252,6 +280,8 @@
       if (ev) { quiet++; if (quiet >= 3 || deaf) endEvent(now); }
     }
   }
+
+  S.setSens(P.load('sens', 2));
 
   function markBeat(now) {
     var d = now - lastBeat;

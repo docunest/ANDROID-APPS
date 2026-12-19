@@ -100,15 +100,17 @@
     });
   })();
 
-  // 12. Rogės — Santa flies over the houses; clap to drop a present. In the chimney = a star.
+  // 12. Rogės — Santa flies over the houses; a sound above the line on the side bar drops a present
+  //     (or a tap). Santa carries 3 presents; a used one comes back after a moment. Chimney = a star.
   (function () {
     var sx, sy, vx, gifts, houses, snow, bob = 0, roofY, hw;
+    var MAXG = 3, RELOAD = 1.8, ammo, reload, clock, lastDrop, armed, shakeT, emptyAt, popAt;
     function layout() {
-      var n = D.portrait ? 2 : 3;
-      hw = Math.min(D.W / (n + 1.2), D.PH * 0.42);
+      var n = D.portrait ? 2 : 3, W = D.W - 56;   // the right edge belongs to the sound bar
+      hw = Math.min(W / (n + 1.2), D.PH * 0.42);
       roofY = D.H - (D.portrait ? 96 : 8) - hw * 0.95;
       houses = [];
-      for (var i = 0; i < n; i++) houses.push({ x: D.W * (i + 0.5) / n, lit: 0, c: ['#8D6E63', '#A1887F', '#795548'][i % 3] });
+      for (var i = 0; i < n; i++) houses.push({ x: W * (i + 0.5) / n, lit: 0, c: ['#8D6E63', '#A1887F', '#795548'][i % 3] });
       sy = D.T + D.PH * 0.18; vx = D.W * 0.17;
     }
     function chim(h) { return { x: h.x + hw * 0.18, w: hw * 0.2, y: roofY - hw * 0.12 }; }
@@ -123,6 +125,19 @@
       g.fillRect(h.x - hw * 0.28, top + hw * 0.18, hw * 0.2, hw * 0.2);
       g.fillRect(h.x + hw * 0.08, top + hw * 0.18, hw * 0.2, hw * 0.2);
       g.fillStyle = '#3E2723'; g.fillRect(h.x - hw * 0.08, D.H - hw * 0.3, hw * 0.16, hw * 0.3);
+    }
+    function drawGift(g, x, y, sz, c) {
+      g.fillStyle = c; g.fillRect(x - sz / 2, y - sz / 2, sz, sz);
+      g.fillStyle = '#fff'; g.fillRect(x - sz * 0.1, y - sz / 2, sz * 0.2, sz); g.fillRect(x - sz / 2, y - sz * 0.1, sz, sz * 0.2);
+    }
+    function drop() {
+      if (sx < 0 || sx > D.W - 40) return;
+      if (ammo <= 0) { shakeT = 0.35; if (clock - emptyAt > 0.6) { emptyAt = clock; D.sfx.empty(); } return; }
+      if (clock - lastDrop < 0.12) return;
+      lastDrop = clock;
+      gifts.push({ x: sx, y: sy + 10, vx: vx, vy: 0, c: GIFT[(ammo - 1) % GIFT.length], land: 0 });
+      ammo--;
+      D.sfx.drop(); D.meter.hit();
     }
     function drawSleigh(g, x, y, s) {
       // reindeer
@@ -146,15 +161,22 @@
     }
     var GIFT = ['#FF4081', '#00E5FF', '#76FF03', '#FFC400', '#E040FB'];
     D.add({
-      id: 'roges', icon: '🎅', color: '#D32F2F', xmas: true, game: true,
-      enter: function () { layout(); sx = -60; gifts = []; snow = D.makeSnow(40); },
-      resize: layout,
-      clap: function () {
-        if (gifts.length >= 3 || sx < 0 || sx > D.W) return;
-        gifts.push({ x: sx, y: sy + 10, vx: vx, vy: 0, c: GIFT[(Math.random() * GIFT.length) | 0], land: 0 });
-        D.sfx.hop();
+      id: 'roges', icon: '🎅', color: '#D32F2F', xmas: true, game: true, meterIcon: '🎁',
+      enter: function () {
+        layout(); sx = -60; gifts = []; snow = D.makeSnow(40);
+        ammo = MAXG; reload = 0; clock = 0; lastDrop = -1; armed = false; shakeT = 0; emptyAt = -1; popAt = [-9, -9, -9];
       },
+      resize: layout,
+      down: drop,          // a tap drops one too (works without a microphone)
+      // no clap(): the line on the sound bar decides, so what he sees is what happens
       frame: function (g, dt, t) {
+        clock += dt;
+        // sound above the line → one present; it must get quiet again before the next one
+        if (S.deafNow || S.mic !== 'on') armed = false;
+        else if (!armed && S.meter < S.line * 0.6) armed = true;
+        else if (armed && S.meter >= S.line) { armed = false; drop(); }
+        if (ammo < MAXG) { reload += dt; if (reload >= RELOAD) { reload = 0; popAt[ammo] = clock; ammo++; } } else reload = 0;
+        shakeT = Math.max(0, shakeT - dt);
         var s = Math.min(1.2, Math.min(D.W, D.H) / 375 * 0.95);
         sx += vx * dt; if (sx > D.W + 120 * s) sx = -110 * s;
         bob = Math.sin(t * 2.5) * 6;
@@ -186,7 +208,20 @@
         var landX = sx + vx * 0.35 + vx * 0.6 * fallT; // ~0.35 s for the child to react
         houses.forEach(function (h) { var c = chim(h); if (Math.abs(landX - c.x) < c.w / 2 + gs * 0.5) cueOn = true; });
         drawSleigh(g, sx, sy + bob, s);
-        if (cueOn && gifts.length < 3) D.cue(sx, sy + bob + 70 * s); else D.cue();
+        // the three presents at the top: full = ready, filling up = coming back
+        var hs = 30, gap = 12, hx0 = (D.W - MAXG * hs - (MAXG - 1) * gap) / 2 + hs / 2, hy = D.T + 24;
+        var shake = shakeT > 0 ? Math.sin(clock * 60) * 6 : 0;
+        for (var a = 0; a < MAXG; a++) {
+          var ax = hx0 + a * (hs + gap) + shake, c = GIFT[a % GIFT.length];
+          var pz = Math.max(0, 0.3 - (clock - popAt[a])) * 1.5;
+          D.rr(g, ax - hs / 2 - 4, hy - hs / 2 - 4, hs + 8, hs + 8, 8); g.fillStyle = 'rgba(255,255,255,.14)'; g.fill();
+          if (a < ammo) drawGift(g, ax, hy, hs * (1 + pz), c);
+          else if (a === ammo) {
+            var f = reload / RELOAD;
+            g.globalAlpha = 0.45; g.fillStyle = c; g.fillRect(ax - hs / 2, hy + hs / 2 - hs * f, hs, hs * f); g.globalAlpha = 1;
+          }
+        }
+        if (cueOn && ammo > 0) D.cue(sx, sy + bob + 70 * s); else D.cue();
         D.drawSnow(g, snow, dt, 0.05, t);
       },
       leave: function () { D.cue(); }
