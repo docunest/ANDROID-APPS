@@ -52,3 +52,17 @@ class NearestTest {
         assertEquals(listOf("aire", "dump"), Nearest.kind("camper").layers)
     }
 }
+
+/** Parking colours on the map: green free, orange paid (pack info from tools/poi-packs/build.py). */
+class ParkingPriceTest {
+    private fun park(info: String?, layer: String = "parking") = OfflinePois.Poi("way/1", layer, 37.0, -6.0, null, null, info, 0.0)
+
+    @org.junit.Test fun freePaidUnknown() {
+        org.junit.Assert.assertEquals(false, OfflinePois.paid(park("🆓 free · campers OK")))
+        org.junit.Assert.assertEquals(true, OfflinePois.paid(park("💶 paid · multi storey")))
+        org.junit.Assert.assertEquals(true, OfflinePois.paid(park("🔒 private, paid")))
+        org.junit.Assert.assertEquals(null, OfflinePois.paid(park("surface")))
+        org.junit.Assert.assertEquals(null, OfflinePois.paid(park(null)))
+        org.junit.Assert.assertEquals(null, OfflinePois.paid(park("🆓 free", layer = "toilets")))
+    }
+}

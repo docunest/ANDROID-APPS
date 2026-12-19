@@ -177,6 +177,12 @@ shows proximity or the direction … 5 blocks away brings less value … a speci
   amber (within 3 of the limit) / red (over). Settings → Police ahead: on/off + "Test the average-speed panel". Older packs have no `zone`
   table → nothing shown until the packs are updated.
 
+## Parking colours (2026-12-19)
+
+Owner: "can the app show paid and free parking in different colours?" Parking icons on the dock map and the mini-map: **green** =
+free (OSM `fee=no`), **orange** = paid (`fee=yes`, or private with a fee), **white** = price not in OSM. From the packs' info text
+(`OfflinePois.paid`, tested); the 🆓 / 💶 badge stays.
+
 ## Driving with no internet: nearest places, a van you can see, automatic Bluetooth kick (2026-12-18)
 
 Owner, driving on the A-49 with no internet: "the map does not show my location … impossible to find points of interest nearby …

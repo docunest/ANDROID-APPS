@@ -52,6 +52,20 @@ object OfflinePois {
         if (p.layer == "fuel" && "diesel ✓" in i && "24/7" !in i) return null
         return if ("24/7" in i) "🌙" else null
     }
+    /**
+     * Parking price from the pack's info (build.py: "🆓 free", "💶 paid", "🔒 private, paid"): false = free,
+     * true = paid, null = not known. The map colours parking icons by it (owner 2026-12-19).
+     */
+    fun paid(p: Poi): Boolean? {
+        if (p.layer != "parking") return null
+        val i = p.info ?: return null
+        return when {
+            "free" in i -> false
+            "paid" in i -> true
+            else -> null
+        }
+    }
+
     fun streetSide(p: Poi) = p.layer == "parking" && p.info?.contains("street side") == true
 
     /** How far off the road each kind still counts as "on the way" (MapPal ROAD_LAYERS radius). */

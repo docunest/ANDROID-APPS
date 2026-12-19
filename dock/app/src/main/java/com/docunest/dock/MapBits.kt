@@ -84,6 +84,11 @@ class PoiOverlay(context: Context, private val onTap: (List<OfflinePois.Poi>) ->
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.5f * density; color = Color.rgb(37, 99, 235) }
     private val small = Paint(text).apply { textSize = 10 * density }
     private val badgeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(240, 17, 24, 39) }
+    // Parking by price (owner 2026-12-19): green = free, orange = paid, white = not known.
+    private val freeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(134, 239, 172) }
+    private val freeRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3f * density; color = Color.rgb(22, 163, 74) }
+    private val paidBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(253, 186, 116) }
+    private val paidRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3f * density; color = Color.rgb(234, 88, 12) }
     private val pt = Point()
     private val gp = GeoPoint(0.0, 0.0)
     private var drawn: List<Pair<OfflinePois.Poi, Point>> = emptyList()
@@ -105,7 +110,11 @@ class PoiOverlay(context: Context, private val onTap: (List<OfflinePois.Poi>) ->
             val street = OfflinePois.streetSide(p)
             val rr = if (big) r * 1.2f else if (street) r * 0.75f else r
             val x = pt.x.toFloat(); val y = pt.y.toFloat()
-            c.drawCircle(x, y, rr, bg)
+            when (OfflinePois.paid(p)) {
+                false -> { c.drawCircle(x, y, rr, freeBg); c.drawCircle(x, y, rr, freeRing) }
+                true -> { c.drawCircle(x, y, rr, paidBg); c.drawCircle(x, y, rr, paidRing) }
+                null -> c.drawCircle(x, y, rr, bg)
+            }
             if (big) c.drawCircle(x, y, rr, ring)
             if (turn != 0f) { c.save(); c.rotate(-turn, x, y) }
             val icon = if (street) small else text
