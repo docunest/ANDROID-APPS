@@ -51,6 +51,7 @@ object ParentMenu {
             "Versions",
             "App update",
             "Apps on home screen",
+            "Suns ☀ (wallet, play time)",
         )
         AlertDialog.Builder(home, DIALOG_THEME)
             .setTitle("Ponas – parent menu")
@@ -65,7 +66,28 @@ object ParentMenu {
                     6 -> showText(home, "Versions", versionsText(home))
                     7 -> showUpdate(home)
                     8 -> pickApps(home)
+                    9 -> sunsMenu(home)
                 }
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    /** Sun wallet: learning games earn suns, fun games cost 1 sun per 2 minutes (rules in ponas.js). */
+    private fun sunsMenu(home: HomeActivity) {
+        val on = Suns.enforced(home)
+        val items = arrayOf("+1 ☀", "+5 ☀", "−1 ☀", if (on) "Fun games cost suns: ON (tap to turn off)" else "Fun games cost suns: OFF (tap to turn on)")
+        AlertDialog.Builder(home, DIALOG_THEME)
+            .setTitle("Suns: ${Suns.balance(home)} ☀")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> Suns.add(home, 1)
+                    1 -> Suns.add(home, 5)
+                    2 -> Suns.add(home, -1)
+                    3 -> Suns.setEnforced(home, !on)
+                }
+                home.renderSuns()
+                sunsMenu(home)
             }
             .setNegativeButton("Close", null)
             .show()
