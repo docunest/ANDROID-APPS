@@ -19,7 +19,7 @@ button{font-family:inherit;cursor:pointer}
 .chip:hover,.dock:hover{background:rgba(46,139,255,0.14)}
 </style>
 </helmet>
-<div style="width:1920px;height:720px;box-sizing:border-box;background:radial-gradient(120% 90% at 50% -10%,#0E1622 0%,#04060A 60%);font-family:'Barlow',system-ui,sans-serif;color:#E6ECF3;display:flex;flex-direction:column;overflow:hidden">
+<div style="width:1920px;height:720px;box-sizing:border-box;background:radial-gradient(120% 90% at 50% -10%,#0E1622 0%,#04060A 60%);font-family:'Barlow',system-ui,sans-serif;color:#E6ECF3;display:flex;flex-direction:column;overflow:hidden;position:relative">
 
 <header style="height:64px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 32px;border-bottom:1px solid rgba(255,255,255,0.05)">
 <div style="display:flex;align-items:baseline;gap:18px">
@@ -27,11 +27,18 @@ button{font-family:inherit;cursor:pointer}
 <span style="font-size:18px;color:#8D9AAB">Wed 16 Dec</span>
 <span style="font-size:18px;color:#8D9AAB">14° Lisboa</span>
 </div>
-<div style="display:flex;align-items:center;gap:10px;height:36px;padding:0 16px;border-radius:18px;background:rgba(255,138,61,0.12);border:1px solid rgba(255,138,61,0.35);color:#FFB27F;font-size:16px;font-weight:600;letter-spacing:1px">
-<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 17V8a2 2 0 0 1 2-2h11a5 5 0 0 1 5 5v6H2 M6 10h4v4H6z M13 10h3 M20 17h3 M9 19a2 2 0 1 1-4 0a2 2 0 1 1 4 0"></path></svg>
-TOWING · CARAVAN LINKED
+<div style="display:flex;align-items:center;gap:12px" role="group" aria-label="Screen priority">
+<span style="font-size:15px;font-weight:600;letter-spacing:1px;color:{{priLabelFg}}">{{primary}}</span>
+<div style="position:relative;display:flex;align-items:center;gap:0;height:44px;padding:0 6px;border-radius:22px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1)">
+<div style="position:absolute;left:28px;right:28px;top:21px;height:2px;background:rgba(255,255,255,0.14)"></div>
+<sc-for list="{{stops}}" as="st" hint-placeholder-count="5">
+<button onClick="{{st.pick}}" aria-label="{{st.label}}" style="position:relative;width:44px;height:44px;border:none;background:transparent;display:flex;align-items:center;justify-content:center;padding:0"><span style="width:{{st.size}};height:{{st.size}};border-radius:12px;background:{{st.dot}};box-shadow:{{st.glow}}"></span></button>
+</sc-for>
+</div>
+<span style="font-size:15px;font-weight:600;letter-spacing:1px;color:{{secLabelFg}}">{{secName}}</span>
 </div>
 <div style="display:flex;align-items:center;gap:22px;color:#8D9AAB;font-size:15px;font-weight:600;letter-spacing:1px">
+<span style="color:#FFB27F">TOWING</span>
 <span style="display:flex;align-items:center;gap:8px"><span style="width:8px;height:8px;border-radius:4px;background:#3DDC97"></span>OBD</span>
 <span style="display:flex;align-items:center;gap:8px"><span style="width:8px;height:8px;border-radius:4px;background:#3DDC97"></span>HOME ASSISTANT</span>
 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#C9D3DE" stroke-width="1.8" stroke-linecap="round" aria-label="Bluetooth connected" role="img"><path d="M7 7l10 10-5 5V2l5 5L7 17"></path></svg>
@@ -42,117 +49,108 @@ TOWING · CARAVAN LINKED
 
 <main style="flex:1;display:flex;gap:16px;padding:16px 24px;min-height:0">
 
-<section class="tile" style="width:760px;flex:none;position:relative;overflow:hidden">
-<svg width="760" height="514" viewBox="0 0 760 514" style="position:absolute;inset:0" aria-hidden="true">
-<rect width="760" height="514" fill="#09101A"></rect>
-<path d="M0 360 C120 330 180 420 300 430 C420 440 470 380 560 400 C640 418 700 470 760 460 L760 514 L0 514Z" fill="#0B1B2E"></path>
-<g stroke="#152030" stroke-width="2"><path d="M0 80 L760 140"></path><path d="M0 200 L760 230"></path><path d="M90 0 L140 514"></path><path d="M250 0 L230 514"></path><path d="M430 0 L470 514"></path><path d="M610 0 L590 514"></path><path d="M0 300 L760 290"></path></g>
-<g stroke="#1F2C3D" stroke-width="7" fill="none" stroke-linecap="round"><path d="M-10 250 C150 240 260 300 380 280 S600 180 780 170"></path><path d="M340 -10 C330 120 360 220 330 520"></path></g>
-<path d="M300 300 L326 240 C342 205 370 190 430 180 S560 150 640 110" fill="none" stroke="#2E8BFF" stroke-width="16" stroke-linecap="round" opacity="0.18"></path>
-<path d="M300 300 L326 240 C342 205 370 190 430 180 S560 150 640 110" fill="none" stroke="#2E8BFF" stroke-width="6" stroke-linecap="round"></path>
-<circle cx="640" cy="110" r="10" fill="#04060A" stroke="#E6ECF3" stroke-width="4"></circle>
-<circle cx="300" cy="300" r="28" fill="#2E8BFF" opacity="0.18"></circle>
-<path d="M300 282 L312 312 L300 305 L288 312Z" fill="#FFFFFF"></path>
+<section class="tile" style="width:{{primaryW}};flex:none;position:relative;overflow:hidden">
+<svg width="100%" height="100%" viewBox="0 0 1240 514" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0" aria-hidden="true">
+<rect width="1240" height="514" fill="#09101A"></rect>
+<path d="M0 380 C180 340 300 440 480 440 C680 440 760 380 900 400 C1040 420 1140 470 1240 455 L1240 514 L0 514Z" fill="#0B1B2E"></path>
+<g stroke="#152030" stroke-width="2"><path d="M0 80 L1240 150"></path><path d="M0 210 L1240 240"></path><path d="M120 0 L180 514"></path><path d="M380 0 L350 514"></path><path d="M640 0 L690 514"></path><path d="M900 0 L870 514"></path><path d="M1120 0 L1150 514"></path><path d="M0 310 L1240 300"></path></g>
+<g stroke="#1F2C3D" stroke-width="8" fill="none" stroke-linecap="round"><path d="M-10 260 C250 250 420 310 620 290 S980 190 1260 175"></path><path d="M560 -10 C545 140 590 240 545 524"></path></g>
+<path d="M560 330 L590 260 C610 220 650 200 720 192 S900 160 1040 110" fill="none" stroke="{{appColor}}" stroke-width="18" stroke-linecap="round" opacity="0.18"></path>
+<path d="M560 330 L590 260 C610 220 650 200 720 192 S900 160 1040 110" fill="none" stroke="{{appColor}}" stroke-width="7" stroke-linecap="round"></path>
+<circle cx="1040" cy="110" r="11" fill="#04060A" stroke="#E6ECF3" stroke-width="4"></circle>
+<circle cx="560" cy="330" r="30" fill="{{appColor}}" opacity="0.2"></circle>
+<path d="M560 311 L573 343 L560 335 L547 343Z" fill="#FFFFFF"></path>
 </svg>
-
-<div style="position:absolute;top:20px;left:20px;display:flex;align-items:center;gap:18px;padding:16px 22px;border-radius:16px;background:rgba(6,10,16,0.88);border:1px solid rgba(255,255,255,0.08)">
-<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#E6ECF3" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Turn right"><path d="M6 21V12a3 3 0 0 1 3-3h10 M15 5l4 4-4 4"></path></svg>
-<div style="display:flex;flex-direction:column">
-<span style="font-family:'Barlow Condensed',sans-serif;font-size:38px;font-weight:600;line-height:1">350 m</span>
-<span style="font-size:18px;color:#B6C1CE">Av. 24 de Julho</span>
+<sc-if value="{{priGeneric}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;background:#0B1017;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px">
+<span style="width:84px;height:84px;border-radius:20px;background:{{priColor}};display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-size:42px;font-weight:600;color:#04060A">{{priMono}}</span>
+<span style="font-size:26px;font-weight:600">{{primary}}</span>
 </div>
-</div>
+</sc-if>
+<div style="position:absolute;left:20px;right:20px;bottom:20px;width:fit-content;max-width:calc(100% - 40px);padding:10px 16px;border-radius:12px;background:rgba(6,10,16,0.85);font-size:16px;color:#B6C1CE">{{primaryNote}}</div>
+<div style="position:absolute;top:20px;left:20px;right:20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+<button onClick="{{pickPrimary}}" class="chip" aria-label="Choose primary app"><span style="font-size:13px;font-weight:600;letter-spacing:1.5px;color:#8D9AAB">PRIMARY</span><span style="width:10px;height:10px;border-radius:5px;background:{{appColor}}"></span>{{primary}}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+<div style="display:flex;gap:10px">
+<button onClick="{{swap}}" class="chip" aria-label="Swap primary and secondary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4L3 8l4 4 M3 8h14 M17 20l4-4-4-4 M21 16H7"></path></svg>Swap</button>
 
-<button onClick="{{cycleEngine}}" class="chip" style="position:absolute;top:20px;right:20px" aria-label="Change navigation app">
-<span style="width:10px;height:10px;border-radius:5px;background:#3DDC97"></span>{{engine}}
-<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
-</button>
-
-<div style="position:absolute;left:20px;right:20px;bottom:20px;display:flex;flex-direction:column;gap:14px">
-<div style="display:flex;align-items:baseline;gap:16px">
-<span style="font-family:'Barlow Condensed',sans-serif;font-size:44px;font-weight:600;line-height:1">21:47</span>
-<span style="font-size:20px;color:#B6C1CE">arrival · 34 min · 38 km</span>
-</div>
-<div style="display:flex;gap:10px;flex-wrap:wrap">
-<a href="Apps.dc.html" class="chip"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8 M5 10v10h14V10"></path></svg>Home</a>
-<a href="Apps.dc.html" class="chip"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20L12 4l9 16Z M12 20v-5"></path></svg>Campsite</a>
-<a href="Apps.dc.html" class="chip"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16 M3 21h12 M14 9h2a2 2 0 0 1 2 2v5a2 2 0 0 0 4 0V8l-3-3"></path></svg>LPG</a>
-<a href="Apps.dc.html" class="chip" style="color:#9CC8FF;border-color:rgba(46,139,255,0.45)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z M12 11.5a2.5 2.5 0 1 0 0-5a2.5 2.5 0 0 0 0 5"></path></svg>MapPal picks</a>
 </div>
 </div>
 </section>
 
-<section class="tile" style="width:520px;flex:none;box-sizing:border-box;padding:24px;display:flex;flex-direction:column;gap:22px">
-<div style="display:flex;gap:22px">
-<svg width="180" height="180" viewBox="0 0 180 180" style="flex:none;border-radius:14px" role="img" aria-label="Album artwork">
-<defs><linearGradient id="art" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1B3F7A"></stop><stop offset="1" stop-color="#0A1020"></stop></linearGradient></defs>
-<rect width="180" height="180" fill="url(#art)"></rect>
-<circle cx="120" cy="70" r="46" fill="#FF8A3D" opacity="0.85"></circle>
-<path d="M0 130 C40 110 80 150 120 128 S170 120 180 112 L180 180 L0 180Z" fill="#04060A" opacity="0.8"></path>
-</svg>
-<div style="display:flex;flex-direction:column;justify-content:space-between;min-width:0">
-<span style="align-self:flex-start;font-size:14px;font-weight:600;letter-spacing:1.5px;color:#3DDC97;padding:6px 12px;border-radius:14px;background:rgba(61,220,151,0.1)">SPOTIFY</span>
-<div style="display:flex;flex-direction:column;gap:6px">
-<span style="font-size:32px;font-weight:600;line-height:1.1">Coastal Line</span>
-<span style="font-size:20px;color:#8D9AAB">Nordwave · Night Roads</span>
+<sc-if value="{{showSecondary}}" hint-placeholder-val="{{ true }}">
+<section class="tile" style="flex:1;min-width:0;box-sizing:border-box;padding:20px 22px;display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;align-items:center;gap:10px">
+<span style="font-size:13px;font-weight:600;letter-spacing:1.5px;color:#8D9AAB">SECONDARY</span>
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+<sc-for list="{{secTabs}}" as="t" hint-placeholder-count="4">
+<button onClick="{{t.pick}}" class="chip" style="height:44px;padding:0 16px;font-size:16px;color:{{t.fg}};border-color:{{t.ring}};background:{{t.bg}}">{{t.label}}</button>
+</sc-for>
+<button onClick="{{pickSecondary}}" class="chip" style="height:44px;padding:0 16px;font-size:16px" aria-label="Choose secondary app"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z"></path></svg>All apps</button>
 </div>
 </div>
+
+<sc-if value="{{secGeneric}}" hint-placeholder-val="{{ false }}">
+<div style="flex:1;border-radius:14px;border:1px dashed rgba(255,255,255,0.16);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px">
+<span style="width:72px;height:72px;border-radius:18px;background:{{secColor}};display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-size:36px;font-weight:600;color:#04060A">{{secMono}}</span>
+<span style="font-size:24px;font-weight:600">{{secName}}</span>
+<span style="font-size:17px;color:#8D9AAB">Runs live in this area</span>
 </div>
-<div style="display:flex;flex-direction:column;gap:8px">
-<div style="height:6px;border-radius:3px;background:rgba(255,255,255,0.1);overflow:hidden"><div style="width:43%;height:6px;background:#2E8BFF;border-radius:3px"></div></div>
-<div style="display:flex;justify-content:space-between;font-size:16px;color:#8D9AAB"><span>1:42</span><span>3:58</span></div>
+</sc-if>
+
+<sc-if value="{{secMedia}}" hint-placeholder-val="{{ true }}">
+<div style="flex:1;display:flex;flex-direction:column;justify-content:space-between;min-height:0">
+<div style="display:flex;gap:22px;align-items:center">
+<svg width="150" height="150" viewBox="0 0 180 180" style="flex:none;border-radius:14px" role="img" aria-label="Album artwork"><rect width="180" height="180" fill="#1B3F7A"></rect><circle cx="120" cy="70" r="46" fill="#FF8A3D" opacity="0.85"></circle><path d="M0 130 C40 110 80 150 120 128 S170 120 180 112 L180 180 L0 180Z" fill="#04060A" opacity="0.8"></path></svg>
+<div style="display:flex;flex-direction:column;gap:6px;min-width:0"><span style="align-self:flex-start;font-size:13px;font-weight:600;letter-spacing:1.5px;color:#3DDC97">SPOTIFY</span><span style="font-size:30px;font-weight:600;line-height:1.1">Coastal Line</span><span style="font-size:19px;color:#8D9AAB">Nordwave · Night Roads</span></div>
 </div>
+<div style="display:flex;flex-direction:column;gap:8px"><div style="height:6px;border-radius:3px;background:rgba(255,255,255,0.1)"><div style="width:43%;height:6px;background:#2E8BFF;border-radius:3px"></div></div><div style="display:flex;justify-content:space-between;font-size:16px;color:#8D9AAB"><span>1:42</span><span>3:58</span></div></div>
 <div style="display:flex;justify-content:center;align-items:center;gap:36px">
 <button aria-label="Previous track" style="width:64px;height:64px;border-radius:32px;border:1px solid rgba(255,255,255,0.12);background:transparent;color:#E6ECF3;display:flex;align-items:center;justify-content:center"><svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h2v14H6z M20 5v14L9 12z"></path></svg></button>
 <button onClick="{{togglePlay}}" aria-label="{{playLabel}}" style="width:84px;height:84px;border-radius:42px;border:none;background:#2E8BFF;color:#FFFFFF;display:flex;align-items:center;justify-content:center;box-shadow:0 0 32px rgba(46,139,255,0.45)"><svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{playPath}}"></path></svg></button>
 <button aria-label="Next track" style="width:64px;height:64px;border-radius:32px;border:1px solid rgba(255,255,255,0.12);background:transparent;color:#E6ECF3;display:flex;align-items:center;justify-content:center"><svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 5h2v14h-2z M4 5v14l11-7z"></path></svg></button>
 </div>
-<div style="display:flex;gap:10px">
-<button class="chip" style="color:#9CC8FF;border-color:rgba(46,139,255,0.45)">Spotify</button>
-<button class="chip">YT Music</button>
-<button class="chip">Radio</button>
-<button class="chip">USB</button>
 </div>
+</sc-if>
+
+<sc-if value="{{secMaps}}" hint-placeholder-val="{{ false }}">
+<div style="flex:1;border-radius:14px;overflow:hidden;position:relative;background:#0D1622">
+<svg width="100%" height="100%" viewBox="0 0 600 360" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0" aria-hidden="true"><g stroke="#1B2838" stroke-width="2"><path d="M0 60 L600 100"></path><path d="M0 200 L600 180"></path><path d="M150 0 L190 360"></path><path d="M420 0 L400 360"></path></g><path d="M0 280 C150 250 300 320 600 290 L600 360 L0 360Z" fill="#0E2238"></path><circle cx="300" cy="150" r="9" fill="#3DDC97"></circle><circle cx="300" cy="150" r="22" fill="#3DDC97" opacity="0.2"></circle></svg>
+<div style="position:absolute;left:16px;right:16px;bottom:16px;padding:14px 16px;border-radius:12px;background:rgba(6,10,16,0.88);display:flex;flex-direction:column;gap:2px"><span style="font-size:20px;font-weight:600">Shipwreck viewpoint</span><span style="font-size:16px;color:#8D9AAB">Sent from phone · 6 km · reviews, photos, hours</span></div>
+</div>
+</sc-if>
+
+<sc-if value="{{secCaravan}}" hint-placeholder-val="{{ false }}">
+<div style="flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
+<div style="border-radius:14px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);padding:18px;display:flex;flex-direction:column;justify-content:space-between"><span style="font-size:15px;color:#8D9AAB">Inside</span><span style="font-family:'Barlow Condensed',sans-serif;font-size:64px;font-weight:600;line-height:1">17.4°</span><button onClick="{{toggleHeater}}" aria-label="Toggle diesel heater" style="align-self:flex-start;height:44px;padding:0 16px;border-radius:22px;border:1px solid {{heaterBorder}};background:{{heaterBg}};color:{{heaterFg}};font-size:16px;font-weight:600;white-space:nowrap">{{heaterLabel}}</button></div>
+<div style="border-radius:14px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);padding:18px;display:flex;flex-direction:column;justify-content:space-between"><span style="font-size:15px;color:#8D9AAB">Leisure battery</span><span style="font-family:'Barlow Condensed',sans-serif;font-size:64px;font-weight:600;line-height:1">12.7 V</span><a href="Camper.dc.html" style="font-size:16px;font-weight:600;color:#FFB27F">Open caravan mode</a></div>
+</div>
+</sc-if>
+
+<sc-if value="{{secVehicle}}" hint-placeholder-val="{{ false }}">
+<div style="flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
+<div style="border-radius:14px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);padding:18px;display:flex;flex-direction:column;justify-content:space-between"><span style="font-size:15px;color:#8D9AAB">GPS speed</span><span style="font-family:'Barlow Condensed',sans-serif;font-size:72px;font-weight:600;line-height:1">0<span style="font-size:22px;color:#8D9AAB"> km/h</span></span><span style="font-size:16px;color:#FFB27F">Tow limit 100</span></div>
+<div style="border-radius:14px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);padding:18px;display:flex;flex-direction:column;justify-content:space-between"><span style="font-size:15px;color:#8D9AAB">Engine · OBD2</span><span style="font-family:'Barlow Condensed',sans-serif;font-size:56px;font-weight:600;line-height:1">88° · 14.1 V</span><span style="font-size:16px;color:#8D9AAB">Coolant · battery</span></div>
+</div>
+</sc-if>
 </section>
-
-<section style="flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:16px">
-<div class="tile" style="padding:20px 22px;display:flex;flex-direction:column;justify-content:space-between">
-<span style="font-size:14px;font-weight:600;letter-spacing:1.5px;color:#8D9AAB">GPS SPEED</span>
-<div style="display:flex;align-items:baseline;gap:8px"><span style="font-family:'Barlow Condensed',sans-serif;font-size:96px;font-weight:600;line-height:0.9">0</span><span style="font-size:20px;color:#8D9AAB">km/h</span></div>
-<div style="display:flex;justify-content:space-between;font-size:17px;color:#B6C1CE"><span>NW 312°</span><span style="color:#FFB27F">Tow limit 100</span></div>
-</div>
-
-<div class="tile" style="padding:20px 22px;display:flex;flex-direction:column;justify-content:space-between;position:relative">
-<div style="display:flex;justify-content:space-between;align-items:center">
-<span style="font-size:14px;font-weight:600;letter-spacing:1.5px;color:#8D9AAB">CARAVAN</span>
-<a href="Camper.dc.html" aria-label="Open caravan mode" style="width:44px;height:44px;margin:-10px -10px 0 0;display:flex;align-items:center;justify-content:center;color:#8D9AAB"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 17L17 7 M8 7h9v9"></path></svg></a>
-</div>
-<div style="display:flex;align-items:baseline;gap:10px"><span style="font-family:'Barlow Condensed',sans-serif;font-size:60px;font-weight:600;line-height:1">17.4°</span><span style="font-size:17px;color:#8D9AAB">inside</span></div>
-<div style="display:flex;justify-content:space-between;align-items:center">
-<span style="font-size:17px;color:#B6C1CE;white-space:nowrap">12.7 V</span>
-<button onClick="{{toggleHeater}}" aria-label="Toggle diesel heater" style="height:44px;padding:0 16px;border-radius:22px;border:1px solid {{heaterBorder}};background:{{heaterBg}};color:{{heaterFg}};font-size:16px;font-weight:600;white-space:nowrap;display:flex;align-items:center;gap:8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22c4 0 7-3 7-7 0-4-3-6-4-10-2 2-3 4-3 6-1-1-2-2-2-4-2 2-5 5-5 8 0 4 3 7 7 7z"></path></svg>{{heaterLabel}}</button>
-</div>
-</div>
-
-<div class="tile" style="padding:20px 22px;display:flex;flex-direction:column;justify-content:space-between">
-<span style="font-size:14px;font-weight:600;letter-spacing:1.5px;color:#8D9AAB">ENGINE · OBD2</span>
-<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
-<div style="display:flex;flex-direction:column"><span style="font-family:'Barlow Condensed',sans-serif;font-size:44px;font-weight:600;line-height:1">88°</span><span style="font-size:16px;color:#8D9AAB">Coolant</span></div>
-<div style="display:flex;flex-direction:column"><span style="font-family:'Barlow Condensed',sans-serif;font-size:44px;font-weight:600;line-height:1">14.1</span><span style="font-size:16px;color:#8D9AAB">Battery V</span></div>
-</div>
-<div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:16px;color:#B6C1CE"><span>Engine load</span><span>34%</span></div><div style="height:6px;border-radius:3px;background:rgba(255,255,255,0.1)"><div style="width:34%;height:6px;border-radius:3px;background:#3DDC97"></div></div></div>
-</div>
-
-<div class="tile" style="padding:20px 22px;display:flex;flex-direction:column;justify-content:space-between">
-<span style="font-size:14px;font-weight:600;letter-spacing:1.5px;color:#8D9AAB">WIND · ROUTE</span>
-<div style="display:flex;align-items:center;gap:16px">
-<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="2"></circle><path d="M32 8 L40 34 L32 29 L24 34Z" fill="#FFB27F" transform="rotate(62 32 32)"></path></svg>
-<div style="display:flex;flex-direction:column"><span style="font-family:'Barlow Condensed',sans-serif;font-size:44px;font-weight:600;line-height:1">18</span><span style="font-size:16px;color:#8D9AAB">km/h crosswind</span></div>
-</div>
-<span style="font-size:17px;color:#B6C1CE">Gusts 35 on A2 bridge</span>
-</div>
-</section>
+</sc-if>
 </main>
+
+<sc-if value="{{pickerOpen}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;left:0;right:0;top:64px;bottom:112px;background:rgba(2,4,8,0.72);display:flex;align-items:center;justify-content:center">
+<div class="tile" style="width:1240px;box-sizing:border-box;padding:28px 32px;display:flex;flex-direction:column;gap:20px;background:#0E141C">
+<div style="display:flex;justify-content:space-between;align-items:center">
+<span style="font-size:26px;font-weight:600">{{pickerTitle}}</span>
+<button onClick="{{closePicker}}" class="chip" aria-label="Close app list">Cancel</button>
+</div>
+<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px">
+<sc-for list="{{pickList}}" as="ap" hint-placeholder-count="10">
+<button onClick="{{ap.pick}}" style="height:132px;border-radius:18px;border:2px solid {{ap.ring}};background:{{ap.bg}};color:#E6ECF3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font-family:inherit"><span style="width:56px;height:56px;border-radius:14px;background:{{ap.color}};display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-size:28px;font-weight:600;color:#04060A">{{ap.mono}}</span><span style="font-size:18px;font-weight:600">{{ap.name}}</span><span style="font-size:14px;color:#8D9AAB">{{ap.note}}</span></button>
+</sc-for>
+</div>
+</div>
+</div>
+</sc-if>
 
 <nav style="height:112px;flex:none;box-sizing:border-box;padding:0 24px 16px;display:flex;gap:12px">
 <sc-for list="{{dock}}" as="item" hint-placeholder-count="9">
@@ -166,7 +164,7 @@ TOWING · CARAVAN LINKED
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1920,"height":720}}'>
 class Component extends DCLogic {
-  constructor(p) { super(p); this.state = { focus: 'Home', playing: true, heater: true, eng: 0 }; }
+  constructor(p) { super(p); this.state = { focus: 'Home', playing: true, heater: true, pri: 'Waze', sec: 'Media', split: 1, recent: ['Media', 'Google Maps', 'Caravan'], picker: null }; }
   renderVals() {
     const s = this.state;
     const items = [
@@ -189,11 +187,37 @@ class Component extends DCLogic {
         glow: on ? '0 0 24px rgba(46,139,255,0.35)' : 'none',
         pick: () => this.setState({ focus: label }) };
     });
-    const engines = ['Google Maps', 'Waze', 'OsmAnd'];
+    const ALL = [
+      ['Waze', 'W', '#33CCFF', 'Navigation'], ['Google Maps', 'G', '#3DDC97', 'Navigation'], ['OsmAnd', 'O', '#F2C46B', 'Offline maps'],
+      ['MapPal', 'M', '#8BE3B5', 'Family spots'], ['Media', 'S', '#3DDC97', 'Spotify'], ['YouTube', 'Y', '#FF6B6B', 'Video, parked'],
+      ['Phone', 'P', '#9CC8FF', 'Calls'], ['Caravan', 'C', '#FFB27F', 'Heater, power'], ['Vehicle', 'V', '#C9D3DE', 'Speed, OBD2'], ['Browser', 'B', '#7FE0F0', 'Web']
+    ];
+    const find = (n) => ALL.find((x) => x[0] === n) || ALL[0];
+    const pa = find(s.pri), sa = find(s.sec);
+    const app = [pa[0], pa[2], pa[0] + ' runs live in this area'];
+    const assign = (zone, name) => {
+      if (zone === 'pri') { this.setState({ pri: name, sec: name === s.sec ? s.pri : s.sec, picker: null }); }
+      else { const recent = [name].concat(s.recent.filter((r) => r !== name)).slice(0, 3); this.setState({ sec: name, pri: name === s.pri ? s.sec : s.pri, recent, picker: null }); }
+    };
+    const splits = [['Map only', '1872px', false], ['Map first', '1240px', true], ['Even', '928px', true], ['Second first', '560px', true], ['Second biggest', '380px', true]];
+    const sp = splits[s.split];
+    const secTabs = s.recent.map((label) => {
+      const on = s.sec === label;
+      return { label, fg: on ? '#FFFFFF' : '#B6C1CE', ring: on ? '#2E8BFF' : 'rgba(255,255,255,0.12)', bg: on ? 'rgba(46,139,255,0.16)' : 'rgba(10,15,22,0.82)', pick: () => assign('sec', label) };
+    });
     return {
       dock,
-      engine: engines[s.eng],
-      cycleEngine: () => this.setState({ eng: (s.eng + 1) % 3 }),
+      primary: app[0], appColor: app[1], primaryNote: app[2],
+      pickPrimary: () => this.setState({ picker: 'pri' }), pickSecondary: () => this.setState({ picker: 'sec' }), closePicker: () => this.setState({ picker: null }),
+      pickerOpen: !!s.picker, pickerTitle: s.picker === 'pri' ? 'Choose the primary app' : 'Choose the secondary app',
+      pickList: ALL.map(([name, mono, color, note]) => { const cur = (s.picker === 'pri' ? s.pri : s.sec) === name; return { name, mono, color, note, ring: cur ? '#2E8BFF' : 'rgba(255,255,255,0.08)', bg: cur ? 'rgba(46,139,255,0.14)' : 'rgba(255,255,255,0.03)', pick: () => assign(s.picker, name) }; }),
+      priGeneric: ['Waze', 'Google Maps', 'OsmAnd', 'MapPal'].indexOf(s.pri) < 0, priColor: pa[2], priMono: pa[1],
+      secColor: sa[2], secMono: sa[1], secGeneric: ['Media', 'Google Maps', 'Caravan', 'Vehicle'].indexOf(s.sec) < 0,
+      primaryW: sp[1], showSecondary: sp[2], secName: s.sec,
+      priLabelFg: s.split <= 2 ? '#E6ECF3' : '#8D9AAB', secLabelFg: s.split >= 2 ? '#E6ECF3' : '#8D9AAB',
+      stops: splits.map((x, i) => ({ label: 'Priority: ' + x[0], size: i === s.split ? '22px' : '10px', dot: i === s.split ? '#2E8BFF' : 'rgba(255,255,255,0.35)', glow: i === s.split ? '0 0 16px rgba(46,139,255,0.6)' : 'none', pick: () => this.setState({ split: i }) })),
+      swap: () => this.setState({ pri: s.sec, sec: s.pri }),
+      secTabs, secMedia: s.sec === 'Media', secMaps: s.sec === 'Google Maps', secCaravan: s.sec === 'Caravan', secVehicle: s.sec === 'Vehicle',
       playPath: s.playing ? 'M6 5h4v14H6z M14 5h4v14h-4z' : 'M7 4v16l13-8z',
       playLabel: s.playing ? 'Pause' : 'Play',
       togglePlay: () => this.setState({ playing: !s.playing }),
