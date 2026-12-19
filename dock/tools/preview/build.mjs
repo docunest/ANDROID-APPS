@@ -37,7 +37,7 @@ const page = `<!doctype html>
 ${[...head].join("\n")}
 <style>
 html,body{margin:0;height:100%;background:#000;overflow:hidden}
-#live{position:fixed;right:10px;bottom:10px;z-index:9;padding:6px 12px;border-radius:14px;background:rgba(0,0,0,0.75);color:#3DDC97;font:600 13px system-ui,sans-serif;pointer-events:none}
+#live{position:fixed;left:10px;bottom:10px;z-index:9;padding:6px 12px;border-radius:14px;background:rgba(0,0,0,0.75);color:#3DDC97;font:600 13px system-ui,sans-serif;pointer-events:none}
 #live.up{background:#2E8BFF;color:#fff;font-size:20px;padding:12px 20px}
 #stage{position:absolute;left:0;top:0;width:1920px;height:720px;transform-origin:0 0}
 </style>
@@ -129,11 +129,14 @@ function build(node, scope, parent) {
 function render() {
   const L = logic(current);
   const scope = L.renderVals();
+  const keep = {};
+  stage.querySelectorAll("[data-keep-scroll]").forEach((el) => { keep[el.id] = [el.scrollLeft, el.scrollTop]; });
   const frag = document.createDocumentFragment();
   templates[current].childNodes.forEach((c) => build(c, scope, frag));
   // Not replaceChildren(): the head unit's WebView predates it (Chrome 86) and the page stayed black.
   stage.textContent = "";
   stage.appendChild(frag);
+  stage.querySelectorAll("[data-keep-scroll]").forEach((el) => { const k = keep[el.id]; if (k) { el.scrollLeft = k[0]; el.scrollTop = k[1]; } });
 }
 function go(name) { current = name; location.hash = name; render(); }
 

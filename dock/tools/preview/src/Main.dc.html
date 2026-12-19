@@ -15,15 +15,22 @@ body{margin:0;background:#04060A}
 a{color:inherit;text-decoration:none}
 button{font-family:inherit;cursor:pointer}
 .tile{background:linear-gradient(180deg,#111821 0%,#0B1017 100%);border:1px solid rgba(255,255,255,0.07);border-radius:20px;box-shadow:inset 0 1px 0 rgba(255,255,255,0.05),0 10px 30px rgba(0,0,0,0.45)}
-.chip{height:48px;padding:0 20px;border-radius:24px;border:1px solid rgba(255,255,255,0.12);background:rgba(10,15,22,0.82);color:#E6ECF3;font-size:18px;font-weight:500;display:flex;align-items:center;gap:10px}
-.chip:hover,.dock:hover{background:rgba(46,139,255,0.14)}
+.chip{height:56px;padding:0 22px;border-radius:28px;border:1px solid rgba(255,255,255,0.14);background:rgba(10,15,22,0.85);color:#E6ECF3;font-size:20px;font-weight:600;display:flex;align-items:center;gap:10px}
+.pages{scrollbar-width:none}.pages::-webkit-scrollbar{display:none}
+.rail{scrollbar-width:none}.rail::-webkit-scrollbar{display:none}
+.nav:hover,.chip:hover,.row:hover{background:rgba(46,139,255,0.14)}
 </style>
 </helmet>
-<div style="width:1920px;height:720px;box-sizing:border-box;background:radial-gradient(120% 90% at 50% -10%,#0E1622 0%,#04060A 60%);font-family:'Barlow',system-ui,sans-serif;color:#E6ECF3;display:flex;flex-direction:column;overflow:hidden;position:relative">
+<div style="width:1920px;height:720px;box-sizing:border-box;padding:16px;background:radial-gradient(120% 90% at 50% -10%,#0E1622 0%,#04060A 60%);font-family:'Barlow',system-ui,sans-serif;color:#E6ECF3;display:flex;gap:16px;overflow:hidden;position:relative">
 
-
-
-<main style="flex:1;display:flex;gap:16px;padding:16px 24px;min-height:0">
+<nav class="rail" aria-label="Main menu" style="width:112px;flex:none;display:flex;flex-direction:column;gap:12px;overflow-y:auto">
+<sc-for list="{{rail}}" as="item" hint-placeholder-count="5">
+<a href="{{item.href}}" onClick="{{item.pick}}" class="nav" aria-label="{{item.label}}" style="flex:none;height:112px;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:{{item.fg}};background:{{item.bg}};border:2px solid {{item.ring}};box-shadow:{{item.glow}}">
+<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{item.d}}"></path></svg>
+<span style="font-size:18px;font-weight:600">{{item.label}}</span>
+</a>
+</sc-for>
+</nav>
 
 <section class="tile" style="width:{{primaryW}};flex:none;position:relative;overflow:hidden">
 <svg width="100%" height="100%" viewBox="0 0 1240 514" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0" aria-hidden="true">
@@ -37,245 +44,218 @@ button{font-family:inherit;cursor:pointer}
 <circle cx="560" cy="330" r="30" fill="{{appColor}}" opacity="0.2"></circle>
 <path d="M560 311 L573 343 L560 335 L547 343Z" fill="#FFFFFF"></path>
 </svg>
-<sc-if value="{{mapOnly}}" hint-placeholder-val="{{ false }}">
-<div style="position:absolute;top:84px;right:20px;display:flex;align-items:center;gap:16px;padding:6px 14px;border-radius:24px;background:rgba(6,10,16,0.88);border:1px solid rgba(255,255,255,0.08)">
-<span style="font-family:'Barlow Condensed',sans-serif;font-size:28px;font-weight:600">21:04</span>
-<div style="display:flex;align-items:center;gap:12px" role="group" aria-label="Screen priority">
-<span style="font-size:15px;font-weight:600;letter-spacing:1px;color:{{priLabelFg}}">{{primary}}</span>
-<div style="position:relative;display:flex;align-items:center;gap:0;height:44px;padding:0 6px;border-radius:22px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1)">
-<div style="position:absolute;left:28px;right:28px;top:21px;height:2px;background:rgba(255,255,255,0.14)"></div>
-<sc-for list="{{stops}}" as="st" hint-placeholder-count="5">
-<button onClick="{{st.pick}}" aria-label="{{st.label}}" style="position:relative;width:44px;height:44px;border:none;background:transparent;display:flex;align-items:center;justify-content:center;padding:0"><span style="width:{{st.size}};height:{{st.size}};border-radius:12px;background:{{st.dot}};box-shadow:{{st.glow}}"></span></button>
-</sc-for>
-</div>
-<span style="font-size:15px;font-weight:600;letter-spacing:1px;color:{{secLabelFg}}">{{secName}}</span>
-</div>
-</div>
-</sc-if>
 <sc-if value="{{priGeneric}}" hint-placeholder-val="{{ false }}">
 <div style="position:absolute;inset:0;background:#0B1017;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px">
-<span style="width:84px;height:84px;border-radius:20px;background:{{priColor}};display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-size:42px;font-weight:600;color:#04060A">{{priMono}}</span>
-<span style="font-size:26px;font-weight:600">{{primary}}</span>
+<span style="width:96px;height:96px;border-radius:22px;background:{{priColor}};display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-size:48px;font-weight:600;color:#04060A">{{priMono}}</span>
+<span style="font-size:28px;font-weight:600">{{primary}}</span>
 </div>
 </sc-if>
-<div style="position:absolute;left:20px;right:20px;bottom:20px;width:fit-content;max-width:calc(100% - 40px);padding:10px 16px;border-radius:12px;background:rgba(6,10,16,0.85);font-size:16px;color:#B6C1CE">{{primaryNote}}</div>
-<div style="position:absolute;top:20px;left:20px;right:20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
-<button onClick="{{pickPrimary}}" class="chip" aria-label="Choose primary app"><span style="font-size:13px;font-weight:600;letter-spacing:1.5px;color:#8D9AAB">PRIMARY</span><span style="width:10px;height:10px;border-radius:5px;background:{{appColor}}"></span>{{primary}}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
-<div style="display:flex;gap:10px">
-<button onClick="{{swap}}" class="chip" aria-label="Swap primary and secondary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4L3 8l4 4 M3 8h14 M17 20l4-4-4-4 M21 16H7"></path></svg>Swap</button>
-
+<div style="position:absolute;top:20px;left:20px;right:20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+<button onClick="{{pickPrimary}}" class="chip" aria-label="Choose primary app"><span style="width:12px;height:12px;border-radius:6px;background:{{appColor}}"></span>{{primary}}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+<button onClick="{{swap}}" class="chip" aria-label="Swap primary and secondary"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4L3 8l4 4 M3 8h14 M17 20l4-4-4-4 M21 16H7"></path></svg>Swap</button>
+</div>
+<sc-if value="{{mapOnly}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;left:20px;bottom:20px;display:flex;align-items:center;gap:16px;padding:8px 16px;border-radius:30px;background:rgba(6,10,16,0.9);border:1px solid rgba(255,255,255,0.1)">
+<span style="font-family:'Barlow Condensed',sans-serif;font-size:36px;font-weight:600">21:04</span>
+<div style="display:flex;align-items:center;height:56px;padding:0 6px;border-radius:28px;background:rgba(255,255,255,0.05)">
+<sc-for list="{{stops}}" as="st" hint-placeholder-count="5">
+<button onClick="{{st.pick}}" aria-label="{{st.label}}" style="width:52px;height:56px;border:none;background:transparent;display:flex;align-items:center;justify-content:center;padding:0"><span style="width:{{st.size}};height:{{st.size}};border-radius:14px;background:{{st.dot}};box-shadow:{{st.glow}}"></span></button>
+</sc-for>
 </div>
 </div>
+</sc-if>
 </section>
 
 <sc-if value="{{showSecondary}}" hint-placeholder-val="{{ true }}">
-<section class="tile" style="flex:1;min-width:0;box-sizing:border-box;padding:20px 22px;display:flex;flex-direction:column;gap:16px">
-<div style="display:flex;flex-direction:column;gap:12px;padding-bottom:14px;border-bottom:1px solid rgba(255,255,255,0.06)">
-<div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap">
-<div style="display:flex;align-items:baseline;gap:14px"><span style="font-family:'Barlow Condensed',sans-serif;font-size:34px;font-weight:600">21:04</span><span style="font-size:17px;color:#8D9AAB">Wed 16 Dec · 14° Lisboa</span></div>
-<div style="display:flex;align-items:center;gap:16px;color:#8D9AAB;font-size:13px;font-weight:600;letter-spacing:1px">
-<span style="color:#FFB27F">TOWING</span>
-<span style="display:flex;align-items:center;gap:8px"><span style="width:8px;height:8px;border-radius:4px;background:#3DDC97"></span>OBD</span>
-<span style="display:flex;align-items:center;gap:8px"><span style="width:8px;height:8px;border-radius:4px;background:#3DDC97"></span>HOME ASSISTANT</span>
-<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#C9D3DE" stroke-width="1.8" stroke-linecap="round" aria-label="Bluetooth connected" role="img"><path d="M7 7l10 10-5 5V2l5 5L7 17"></path></svg>
-<svg width="24" height="22" viewBox="0 0 24 22" fill="#C9D3DE" role="img" aria-label="4G signal"><rect x="1" y="15" width="4" height="6" rx="1"></rect><rect x="7" y="11" width="4" height="10" rx="1"></rect><rect x="13" y="6" width="4" height="15" rx="1"></rect><rect x="19" y="1" width="4" height="20" rx="1" opacity="0.35"></rect></svg>
-<span style="color:#C9D3DE">4G</span>
+<section style="flex:1;min-width:0;display:flex;flex-direction:column;gap:12px">
+
+<div style="flex:none;height:84px;box-sizing:border-box;padding:0 12px 0 22px;border-radius:20px;background:#121A24;border:2px solid rgba(255,255,255,0.12);display:flex;align-items:center;justify-content:space-between;gap:12px">
+<span style="font-family:'Barlow Condensed',sans-serif;font-size:46px;font-weight:600;line-height:1">21:04</span>
+<div style="display:flex;gap:10px">
+<button onClick="{{fixWifi}}" aria-label="Wi-Fi: {{wifiText}}. Tap to open debug and fix" style="height:60px;padding:0 16px;border-radius:16px;border:2px solid {{wifiRing}};background:rgba(255,255,255,0.04);color:#E6ECF3;display:flex;align-items:center;gap:10px">
+<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2 8.5a15 15 0 0 1 20 0" stroke="{{wifi3}}"></path><path d="M5.5 12.5a10 10 0 0 1 13 0" stroke="{{wifi2}}"></path><path d="M9 16.3a5 5 0 0 1 6 0" stroke="{{wifi1}}"></path><circle cx="12" cy="19.5" r="1.4" fill="#E6ECF3" stroke="none"></circle></svg>
+<span style="font-size:20px;font-weight:600">Wi-Fi</span>
+</button>
+<button onClick="{{fixGps}}" aria-label="GPS: {{gpsText}}. Tap to open debug and fix" style="height:60px;padding:0 16px;border-radius:16px;border:2px solid {{gpsRing}};background:rgba(255,255,255,0.04);color:#E6ECF3;display:flex;align-items:center;gap:10px">
+<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="{{gpsColor}}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z M12 11.5a2.5 2.5 0 1 0 0-5a2.5 2.5 0 0 0 0 5"></path></svg>
+<span style="font-size:20px;font-weight:600">GPS</span>
+</button>
 </div>
 </div>
-<div style="display:flex;align-items:center;gap:12px" role="group" aria-label="Screen priority">
-<span style="font-size:15px;font-weight:600;letter-spacing:1px;color:{{priLabelFg}}">{{primary}}</span>
-<div style="position:relative;display:flex;align-items:center;gap:0;height:44px;padding:0 6px;border-radius:22px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1)">
-<div style="position:absolute;left:28px;right:28px;top:21px;height:2px;background:rgba(255,255,255,0.14)"></div>
+
+<div id="pages" data-keep-scroll="1" class="pages" style="flex:1;min-height:0;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:16px">
+
+<div style="flex:0 0 100%;scroll-snap-align:start;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1.35fr) minmax(0,1fr);gap:12px">
+<div class="tile" style="grid-column:span 2;box-sizing:border-box;padding:18px 20px;display:flex;flex-direction:column;justify-content:space-between;min-height:0">
+<div style="display:flex;flex-direction:column;gap:2px;min-width:0">
+<span style="font-size:18px;font-weight:600;color:#3DDC97">{{liveLabel}}</span>
+<span style="font-size:34px;font-weight:600;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{st.name}}</span>
+<span style="font-size:20px;color:#B6C1CE;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{st.song}}</span>
+</div>
+<div style="display:flex;gap:12px;align-items:stretch">
+<button onClick="{{togglePlay}}" aria-label="{{playLabel}}" style="width:96px;height:96px;flex:none;border-radius:48px;border:none;background:#2E8BFF;color:#FFFFFF;display:flex;align-items:center;justify-content:center;box-shadow:0 0 28px rgba(46,139,255,0.45)"><svg width="40" height="40" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{playPath}}"></path></svg></button>
+<button onPointerDown="{{nextDown}}" onPointerUp="{{nextUp}}" onPointerLeave="{{nextCancel}}" aria-label="Next station. Hold for previous station" style="flex:1;height:96px;border-radius:24px;border:2px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.05);color:#E6ECF3;display:flex;align-items:center;justify-content:center;gap:14px">
+<svg width="40" height="40" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 5v14l10-7z M16 5h3v14h-3z"></path></svg>
+<span style="display:flex;flex-direction:column;align-items:flex-start"><span style="font-size:26px;font-weight:600">Next</span><span style="font-size:18px;color:#8D9AAB">Hold: previous</span></span>
+</button>
+</div>
+</div>
+<div class="tile" style="box-sizing:border-box;padding:16px 18px;display:flex;flex-direction:column;justify-content:space-between;min-height:0">
+<span style="font-size:18px;font-weight:600;color:#8D9AAB">Speed</span>
+<span style="font-family:'Barlow Condensed',sans-serif;font-size:64px;font-weight:600;line-height:1">0<span style="font-size:24px;color:#8D9AAB"> km/h</span></span>
+</div>
+<div class="tile" style="box-sizing:border-box;padding:16px 18px;display:flex;flex-direction:column;justify-content:space-between;min-height:0">
+<span style="font-size:18px;font-weight:600;color:#8D9AAB">Caravan inside</span>
+<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+<span style="font-family:'Barlow Condensed',sans-serif;font-size:56px;font-weight:600;line-height:1">17.4°</span>
+<button onClick="{{toggleHeater}}" aria-label="Toggle diesel heater" style="width:64px;height:64px;flex:none;border-radius:32px;border:2px solid {{heaterBorder}};background:{{heaterBg}};color:{{heaterFg}};display:flex;align-items:center;justify-content:center"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22c4 0 7-3 7-7 0-4-3-6-4-10-2 2-3 4-3 6-1-1-2-2-2-4-2 2-5 5-5 8 0 4 3 7 7 7z"></path></svg></button>
+</div>
+</div>
+</div>
+
+<div class="tile" style="flex:0 0 100%;scroll-snap-align:start;box-sizing:border-box;padding:16px;display:flex;flex-direction:column;gap:12px;min-height:0">
+<div style="display:flex;gap:8px">
+<sc-for list="{{sections}}" as="sec" hint-placeholder-count="4">
+<button onClick="{{sec.pick}}" style="flex:1;min-width:0;height:56px;border-radius:16px;border:2px solid {{sec.ring}};background:{{sec.bg}};color:{{sec.fg}};font-size:19px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px">{{sec.label}}</button>
+</sc-for>
+</div>
+<div style="flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="5">
+<div class="row" style="flex:none;height:76px;border-radius:16px;border:2px solid {{r.ring}};background:{{r.bg}};display:flex;align-items:center;gap:8px;padding:0 8px 0 0">
+<button onClick="{{r.play}}" style="flex:1;min-width:0;height:72px;border:none;background:transparent;color:#E6ECF3;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:0 0 0 16px;text-align:left"><span style="font-size:22px;font-weight:600;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{r.name}}</span><span style="font-size:18px;color:#8D9AAB;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{r.info}}</span></button>
+<button onClick="{{r.fav}}" aria-label="{{r.favLabel}}" style="width:56px;height:56px;flex:none;border-radius:14px;border:none;background:transparent;color:{{r.favColor}};display:flex;align-items:center;justify-content:center"><svg width="28" height="28" viewBox="0 0 24 24" fill="{{r.favFill}}" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"></path></svg></button>
+<button onClick="{{r.block}}" aria-label="Block {{r.name}} for good" style="width:56px;height:56px;flex:none;border-radius:14px;border:none;background:transparent;color:#8D9AAB;display:flex;align-items:center;justify-content:center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18 M5.6 5.6l12.8 12.8"></path></svg></button>
+</div>
+</sc-for>
+<sc-if value="{{noRows}}" hint-placeholder-val="{{ false }}"><span style="font-size:20px;color:#8D9AAB;padding:16px">No stations here yet. Star a station to keep it in Favourites.</span></sc-if>
+</div>
+</div>
+
+<div class="tile" style="flex:0 0 100%;scroll-snap-align:start;box-sizing:border-box;padding:20px;display:flex;flex-direction:column;justify-content:space-between;min-height:0">
+<span style="font-size:20px;font-weight:600;color:#FFB27F">Caravan</span>
+<div style="display:flex;align-items:baseline;gap:12px"><span style="font-family:'Barlow Condensed',sans-serif;font-size:88px;font-weight:600;line-height:1">17.4°</span><span style="font-size:22px;color:#8D9AAB">inside</span></div>
+<span style="font-size:24px;color:#B6C1CE">Leisure battery 12.7 V</span>
+<button onClick="{{toggleHeater}}" style="height:72px;border-radius:20px;border:2px solid {{heaterBorder}};background:{{heaterBg}};color:{{heaterFg}};font-size:24px;font-weight:600">{{heaterLabel}}</button>
+</div>
+
+</div>
+
+<div style="flex:none;height:56px;display:flex;align-items:center;justify-content:space-between">
+<div style="display:flex;gap:10px;padding-left:8px" aria-hidden="true"><span style="width:14px;height:14px;border-radius:7px;background:#E6ECF3"></span><span style="width:14px;height:14px;border-radius:7px;background:rgba(255,255,255,0.3)"></span><span style="width:14px;height:14px;border-radius:7px;background:rgba(255,255,255,0.3)"></span></div>
+<div role="group" aria-label="Screen priority" style="display:flex;align-items:center;height:56px;padding:0 6px;border-radius:28px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12)">
 <sc-for list="{{stops}}" as="st" hint-placeholder-count="5">
-<button onClick="{{st.pick}}" aria-label="{{st.label}}" style="position:relative;width:44px;height:44px;border:none;background:transparent;display:flex;align-items:center;justify-content:center;padding:0"><span style="width:{{st.size}};height:{{st.size}};border-radius:12px;background:{{st.dot}};box-shadow:{{st.glow}}"></span></button>
-</sc-for>
-</div>
-<span style="font-size:15px;font-weight:600;letter-spacing:1px;color:{{secLabelFg}}">{{secName}}</span>
-</div>
-</div>
-
-<div style="display:flex;align-items:center;gap:10px">
-<span style="font-size:13px;font-weight:600;letter-spacing:1.5px;color:#8D9AAB">SECONDARY</span>
-<div style="display:flex;gap:8px;flex-wrap:wrap">
-<sc-for list="{{secTabs}}" as="t" hint-placeholder-count="4">
-<button onClick="{{t.pick}}" class="chip" style="height:44px;padding:0 16px;font-size:16px;color:{{t.fg}};border-color:{{t.ring}};background:{{t.bg}}">{{t.label}}</button>
-</sc-for>
-<button onClick="{{pickSecondary}}" class="chip" style="height:44px;padding:0 16px;font-size:16px" aria-label="Choose secondary app"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z"></path></svg>All apps</button>
-</div>
-</div>
-
-<sc-if value="{{secGeneric}}" hint-placeholder-val="{{ false }}">
-<div style="flex:1;border-radius:14px;border:1px dashed rgba(255,255,255,0.16);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px">
-<span style="width:72px;height:72px;border-radius:18px;background:{{secColor}};display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-size:36px;font-weight:600;color:#04060A">{{secMono}}</span>
-<span style="font-size:24px;font-weight:600">{{secName}}</span>
-<span style="font-size:17px;color:#8D9AAB">Runs live in this area</span>
-</div>
-</sc-if>
-
-<sc-if value="{{secMedia}}" hint-placeholder-val="{{ true }}">
-<div style="flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:12px;min-height:0">
-<div style="display:flex;gap:18px;align-items:center">
-<span style="width:96px;height:96px;flex:none;border-radius:20px;background:{{st.color}};display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-size:40px;font-weight:600;color:#04060A">{{st.mono}}</span>
-<div style="display:flex;flex-direction:column;gap:4px;min-width:0;flex:1">
-<span style="align-self:flex-start;font-size:13px;font-weight:600;letter-spacing:1.5px;color:#3DDC97">{{liveLabel}}</span>
-<span style="font-size:30px;font-weight:600;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{st.name}}</span>
-<span style="font-size:17px;color:#8D9AAB;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{st.info}}</span>
-</div>
-<button onClick="{{togglePlay}}" aria-label="{{playLabel}}" style="width:80px;height:80px;flex:none;border-radius:40px;border:none;background:#2E8BFF;color:#FFFFFF;display:flex;align-items:center;justify-content:center;box-shadow:0 0 28px rgba(46,139,255,0.45)"><svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{playPath}}"></path></svg></button>
-</div>
-<div style="display:flex;align-items:center;gap:10px">
-<button onClick="{{prevSt}}" aria-label="Previous station" style="width:56px;height:64px;flex:none;border-radius:16px;border:1px solid rgba(255,255,255,0.12);background:transparent;color:#E6ECF3;display:flex;align-items:center;justify-content:center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
-<div style="flex:1;display:flex;gap:8px;min-width:0;overflow:hidden">
-<sc-for list="{{dial}}" as="d" hint-placeholder-count="5">
-<button onClick="{{d.pick}}" style="flex:1;min-width:0;height:64px;border-radius:16px;border:2px solid {{d.ring}};background:{{d.bg}};color:{{d.fg}};font-family:inherit;font-size:15px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0 6px"><span style="width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{d.name}}</span><span style="font-size:12px;color:#8D9AAB">{{d.tag}}</span></button>
-</sc-for>
-</div>
-<button onClick="{{nextSt}}" aria-label="Next station" style="width:56px;height:64px;flex:none;border-radius:16px;border:1px solid rgba(255,255,255,0.12);background:transparent;color:#E6ECF3;display:flex;align-items:center;justify-content:center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
-</div>
-<div style="display:flex;gap:8px;flex-wrap:wrap">
-<sc-for list="{{genres}}" as="g" hint-placeholder-count="6">
-<button onClick="{{g.pick}}" class="chip" style="height:44px;padding:0 16px;font-size:16px;color:{{g.fg}};border-color:{{g.ring}};background:{{g.bg}}">{{g.label}}</button>
+<button onClick="{{st.pick}}" aria-label="{{st.label}}" style="width:52px;height:56px;border:none;background:transparent;display:flex;align-items:center;justify-content:center;padding:0"><span style="width:{{st.size}};height:{{st.size}};border-radius:14px;background:{{st.dot}};box-shadow:{{st.glow}}"></span></button>
 </sc-for>
 </div>
 </div>
-</sc-if>
 
-<sc-if value="{{secMaps}}" hint-placeholder-val="{{ false }}">
-<div style="flex:1;border-radius:14px;overflow:hidden;position:relative;background:#0D1622">
-<svg width="100%" height="100%" viewBox="0 0 600 360" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0" aria-hidden="true"><g stroke="#1B2838" stroke-width="2"><path d="M0 60 L600 100"></path><path d="M0 200 L600 180"></path><path d="M150 0 L190 360"></path><path d="M420 0 L400 360"></path></g><path d="M0 280 C150 250 300 320 600 290 L600 360 L0 360Z" fill="#0E2238"></path><circle cx="300" cy="150" r="9" fill="#3DDC97"></circle><circle cx="300" cy="150" r="22" fill="#3DDC97" opacity="0.2"></circle></svg>
-<div style="position:absolute;left:16px;right:16px;bottom:16px;padding:14px 16px;border-radius:12px;background:rgba(6,10,16,0.88);display:flex;flex-direction:column;gap:2px"><span style="font-size:20px;font-weight:600">Shipwreck viewpoint</span><span style="font-size:16px;color:#8D9AAB">Sent from phone · 6 km · reviews, photos, hours</span></div>
-</div>
-</sc-if>
-
-<sc-if value="{{secCaravan}}" hint-placeholder-val="{{ false }}">
-<div style="flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
-<div style="border-radius:14px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);padding:18px;display:flex;flex-direction:column;justify-content:space-between"><span style="font-size:15px;color:#8D9AAB">Inside</span><span style="font-family:'Barlow Condensed',sans-serif;font-size:64px;font-weight:600;line-height:1">17.4°</span><button onClick="{{toggleHeater}}" aria-label="Toggle diesel heater" style="align-self:flex-start;height:44px;padding:0 16px;border-radius:22px;border:1px solid {{heaterBorder}};background:{{heaterBg}};color:{{heaterFg}};font-size:16px;font-weight:600;white-space:nowrap">{{heaterLabel}}</button></div>
-<div style="border-radius:14px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);padding:18px;display:flex;flex-direction:column;justify-content:space-between"><span style="font-size:15px;color:#8D9AAB">Leisure battery</span><span style="font-family:'Barlow Condensed',sans-serif;font-size:64px;font-weight:600;line-height:1">12.7 V</span><a href="Camper.dc.html" style="font-size:16px;font-weight:600;color:#FFB27F">Open caravan mode</a></div>
-</div>
-</sc-if>
-
-<sc-if value="{{secVehicle}}" hint-placeholder-val="{{ false }}">
-<div style="flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
-<div style="border-radius:14px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);padding:18px;display:flex;flex-direction:column;justify-content:space-between"><span style="font-size:15px;color:#8D9AAB">GPS speed</span><span style="font-family:'Barlow Condensed',sans-serif;font-size:72px;font-weight:600;line-height:1">0<span style="font-size:22px;color:#8D9AAB"> km/h</span></span><span style="font-size:16px;color:#FFB27F">Tow limit 100</span></div>
-<div style="border-radius:14px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);padding:18px;display:flex;flex-direction:column;justify-content:space-between"><span style="font-size:15px;color:#8D9AAB">Engine · OBD2</span><span style="font-family:'Barlow Condensed',sans-serif;font-size:56px;font-weight:600;line-height:1">88° · 14.1 V</span><span style="font-size:16px;color:#8D9AAB">Coolant · battery</span></div>
-</div>
-</sc-if>
 </section>
 </sc-if>
-</main>
 
 <sc-if value="{{pickerOpen}}" hint-placeholder-val="{{ false }}">
-<div style="position:absolute;left:0;right:0;top:64px;bottom:112px;background:rgba(2,4,8,0.72);display:flex;align-items:center;justify-content:center">
+<div style="position:absolute;inset:0;background:rgba(2,4,8,0.75);display:flex;align-items:center;justify-content:center">
 <div class="tile" style="width:1240px;box-sizing:border-box;padding:28px 32px;display:flex;flex-direction:column;gap:20px;background:#0E141C">
 <div style="display:flex;justify-content:space-between;align-items:center">
-<span style="font-size:26px;font-weight:600">{{pickerTitle}}</span>
+<span style="font-size:28px;font-weight:600">Choose the primary app</span>
 <button onClick="{{closePicker}}" class="chip" aria-label="Close app list">Cancel</button>
 </div>
-<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px">
-<sc-for list="{{pickList}}" as="ap" hint-placeholder-count="10">
-<button onClick="{{ap.pick}}" style="height:132px;border-radius:18px;border:2px solid {{ap.ring}};background:{{ap.bg}};color:#E6ECF3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font-family:inherit"><span style="width:56px;height:56px;border-radius:14px;background:{{ap.color}};display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-size:28px;font-weight:600;color:#04060A">{{ap.mono}}</span><span style="font-size:18px;font-weight:600">{{ap.name}}</span><span style="font-size:14px;color:#8D9AAB">{{ap.note}}</span></button>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px">
+<sc-for list="{{pickList}}" as="ap" hint-placeholder-count="8">
+<button onClick="{{ap.pick}}" style="height:140px;border-radius:18px;border:2px solid {{ap.ring}};background:{{ap.bg}};color:#E6ECF3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px"><span style="width:60px;height:60px;border-radius:16px;background:{{ap.color}};display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-size:30px;font-weight:600;color:#04060A">{{ap.mono}}</span><span style="font-size:22px;font-weight:600">{{ap.name}}</span></button>
 </sc-for>
 </div>
 </div>
 </div>
 </sc-if>
 
-<nav style="height:112px;flex:none;box-sizing:border-box;padding:0 24px 16px;display:flex;gap:12px">
-<sc-for list="{{dock}}" as="item" hint-placeholder-count="9">
-<a href="{{item.href}}" onClick="{{item.pick}}" class="dock" aria-label="{{item.label}}" style="flex:1;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:{{item.fg}};background:{{item.bg}};border:2px solid {{item.ring}};box-shadow:{{item.glow}}">
-<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{item.d}}"></path></svg>
-<span style="font-size:16px;font-weight:600;letter-spacing:0.5px">{{item.label}}</span>
-</a>
-</sc-for>
-</nav>
+<sc-if value="{{debugOpen}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;background:rgba(2,4,8,0.75);display:flex;align-items:center;justify-content:center">
+<div class="tile" style="width:900px;box-sizing:border-box;padding:28px 32px;display:flex;flex-direction:column;gap:18px;background:#0E141C">
+<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:28px;font-weight:600">{{debugTitle}}</span><button onClick="{{closeDebug}}" class="chip">Close</button></div>
+<span style="font-size:22px;color:#B6C1CE">Debug opened and fixing started automatically. In the real app this runs the Dock app's reception checks and repairs.</span>
+<span style="font-size:22px;color:#3DDC97">Fixing…</span>
+</div>
+</div>
+</sc-if>
+
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1920,"height":720}}'>
 class Component extends DCLogic {
-  constructor(p) { super(p); this.state = { focus: 'Home', playing: true, heater: true, pri: 'Waze', sec: 'Radio', st: 0, genre: 'Favourites', split: 1, recent: ['Radio', 'Google Maps', 'Caravan'], picker: null }; }
+  constructor(p) {
+    super(p);
+    this.state = { focus: 'Home', playing: true, heater: true, pri: 'Waze', sec: 'Widgets', split: 1, st: 0, section: 'Favourites', favs: [0, 1, 4], blocked: [], picker: false, debug: null };
+    this.holdTimer = null; this.held = false;
+  }
   renderVals() {
     const s = this.state;
     const items = [
-      ['Home', 'M3 11l9-8 9 8 M5 10v10h14V10 M10 20v-6h4v6', '#dock'],
+      ['Home', 'M3 11l9-8 9 8 M5 10v10h14V10 M10 20v-6h4v6', '#'],
       ['Navigate', 'M12 2 L20 21 L12 17 L4 21 Z', 'Apps.dc.html'],
-      ['Media', 'M9 18V5l11-2v13 M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0 M20 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0', '#dock'],
-      ['Phone', 'M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z', '#dock'],
-      ['Caravan', 'M2 17V8a2 2 0 0 1 2-2h11a5 5 0 0 1 5 5v6H2 M6 10h4v4H6z M13 10h3 M20 17h3 M9 19a2 2 0 1 1-4 0a2 2 0 1 1 4 0', 'Camper.dc.html'],
-      ['Vehicle', 'M3 17v-4l2-5h14l2 5v4H3 M3 13h18 M6 17v2 M18 17v2 M7 15h1 M16 15h1', '#dock'],
+      ['Media', 'M9 18V5l11-2v13 M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0 M20 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0', '#'],
       ['Apps', 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z', 'Apps.dc.html'],
-      ['Settings', 'M4 6h9 M17 6h3 M4 12h3 M11 12h9 M4 18h11 M19 18h1 M15 4v4 M9 10v4 M17 16v4', '#dock'],
-      ['BMW menu', 'M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18 M12 8a4 4 0 1 1 0 8a4 4 0 1 1 0-8 M12 3v3', '#dock']
+      ['Settings', 'M4 6h9 M17 6h3 M4 12h3 M11 12h9 M4 18h11 M19 18h1 M15 4v4 M9 10v4 M17 16v4', '#']
     ];
-    const dock = items.map(([label, d, href]) => {
+    const rail = items.map(([label, d, href]) => {
       const on = s.focus === label;
-      return { label, d, href,
-        fg: on ? '#FFFFFF' : '#B6C1CE',
-        bg: on ? 'rgba(46,139,255,0.16)' : 'rgba(255,255,255,0.03)',
-        ring: on ? '#2E8BFF' : 'rgba(255,255,255,0.06)',
-        glow: on ? '0 0 24px rgba(46,139,255,0.35)' : 'none',
-        pick: () => this.setState({ focus: label }) };
+      return { label, d, href, fg: on ? '#FFFFFF' : '#B6C1CE', bg: on ? 'rgba(46,139,255,0.16)' : 'rgba(255,255,255,0.03)',
+        ring: on ? '#2E8BFF' : 'rgba(255,255,255,0.06)', glow: on ? '0 0 24px rgba(46,139,255,0.35)' : 'none', pick: () => this.setState({ focus: label }) };
     });
-    const ALL = [
-      ['Waze', 'W', '#33CCFF', 'Navigation'], ['Google Maps', 'G', '#3DDC97', 'Navigation'], ['OsmAnd', 'O', '#F2C46B', 'Offline maps'],
-      ['MapPal', 'M', '#8BE3B5', 'Family spots'], ['Radio', 'R', '#3DDC97', 'Internet radio'], ['YouTube', 'Y', '#FF6B6B', 'Video, parked'],
-      ['Phone', 'P', '#9CC8FF', 'Calls'], ['Caravan', 'C', '#FFB27F', 'Heater, power'], ['Vehicle', 'V', '#C9D3DE', 'Speed, OBD2'], ['Browser', 'B', '#7FE0F0', 'Web']
-    ];
-    const find = (n) => ALL.find((x) => x[0] === n) || ALL[0];
-    const pa = find(s.pri), sa = find(s.sec);
-    const app = [pa[0], pa[2], pa[0] + ' runs live in this area'];
-    const assign = (zone, name) => {
-      if (zone === 'pri') { this.setState({ pri: name, sec: name === s.sec ? s.pri : s.sec, picker: null }); }
-      else { const recent = [name].concat(s.recent.filter((r) => r !== name)).slice(0, 3); this.setState({ sec: name, pri: name === s.pri ? s.sec : s.pri, recent, picker: null }); }
-    };
-    const STATIONS = [
-      ['Coastal Chill', 'C', '#7FE0F0', 'Chill', 'Lo-fi and downtempo · 128 kbps'],
-      ['Road Rock', 'R', '#FF8A3D', 'Rock', 'Classic rock · 192 kbps'],
-      ['Lisboa Hits', 'L', '#F2C46B', 'Local', 'Portuguese pop · Lisbon'],
-      ['Vilnius FM', 'V', '#8BE3B5', 'Local', 'Lithuanian pop · Vilnius'],
-      ['Morning News', 'N', '#9CC8FF', 'News', 'News and traffic, EN'],
-      ['Kids Songs', 'K', '#FFB27F', 'Kids', 'Sing-along for the back seat'],
-      ['Jazz Lounge', 'J', '#C9D3DE', 'Chill', 'Smooth jazz · 128 kbps'],
-      ['Flamenco Radio', 'F', '#FF6B6B', 'Local', 'Spanish guitar · Sevilla']
-    ];
-    const FAVS = [0, 1, 2, 3, 5];
-    const pool = s.genre === 'Favourites' ? FAVS : s.genre === 'All' ? STATIONS.map((_, i) => i) : STATIONS.map((x, i) => (x[3] === s.genre ? i : -1)).filter((i) => i >= 0);
-    const pos = Math.max(0, pool.indexOf(s.st));
-    const cur = STATIONS[s.st];
-    const step = (d) => { const n = pool[(pos + d + pool.length) % pool.length]; this.setState({ st: n, playing: true }); };
-    const dial = [-2, -1, 0, 1, 2].map((o) => {
-      const i = pool[(pos + o + pool.length * 3) % pool.length];
-      const x = STATIONS[i]; const on = o === 0;
-      return { name: x[0], tag: x[3], ring: on ? '#2E8BFF' : 'rgba(255,255,255,0.08)', bg: on ? 'rgba(46,139,255,0.16)' : 'rgba(255,255,255,0.03)', fg: on ? '#FFFFFF' : '#B6C1CE', pick: () => this.setState({ st: i, playing: true }) };
-    });
-    const genres = ['Favourites', 'All', 'Chill', 'Rock', 'Local', 'News', 'Kids'].map((label) => {
-      const on = s.genre === label;
-      return { label, fg: on ? '#FFFFFF' : '#B6C1CE', ring: on ? '#2E8BFF' : 'rgba(255,255,255,0.12)', bg: on ? 'rgba(46,139,255,0.16)' : 'rgba(10,15,22,0.82)',
-        pick: () => { const p = label === 'Favourites' ? FAVS : label === 'All' ? STATIONS.map((_, i) => i) : STATIONS.map((x, i) => (x[3] === label ? i : -1)).filter((i) => i >= 0); this.setState({ genre: label, st: p.indexOf(s.st) >= 0 ? s.st : p[0] }); } };
-    });
-    const splits = [['Map only', '1872px', false], ['Map first', '1240px', true], ['Even', '928px', true], ['Second first', '560px', true], ['Second biggest', '380px', true]];
+    const ALL = [['Waze', 'W', '#33CCFF'], ['Google Maps', 'G', '#3DDC97'], ['OsmAnd', 'O', '#F2C46B'], ['MapPal', 'M', '#8BE3B5'], ['Radio', 'R', '#3DDC97'], ['YouTube', 'Y', '#FF6B6B'], ['Caravan', 'C', '#FFB27F'], ['Browser', 'B', '#7FE0F0']];
+    const pa = ALL.find((x) => x[0] === s.pri) || ALL[0];
+    const splits = [['Map only', '1760px', false], ['Map first', '1160px', true], ['Even', '872px', true], ['Second first', '560px', true], ['Second biggest', '380px', true]];
     const sp = splits[s.split];
-    const secTabs = s.recent.map((label) => {
-      const on = s.sec === label;
-      return { label, fg: on ? '#FFFFFF' : '#B6C1CE', ring: on ? '#2E8BFF' : 'rgba(255,255,255,0.12)', bg: on ? 'rgba(46,139,255,0.16)' : 'rgba(10,15,22,0.82)', pick: () => assign('sec', label) };
+    const STATIONS = [
+      ['Coastal Chill', 'Global', 'Chill · lo-fi', 'Downtempo mix'],
+      ['Road Rock', 'Global', 'Rock', 'Classic rock hour'],
+      ['Lisboa Hits', 'Local', 'Pop · Lisbon', 'Portuguese pop'],
+      ['Algarve Dance', 'Local', 'Dance · Faro', 'Club mix'],
+      ['Vilnius Pop', 'Lithuanian', 'Pop · Vilnius', 'Lithuanian charts'],
+      ['Kaunas Rock', 'Lithuanian', 'Rock · Kaunas', 'Baltic rock'],
+      ['Dance Global', 'Global', 'Dance', 'Non-stop dance'],
+      ['Baltic Hits', 'Lithuanian', 'Pop', 'Hits from LT, LV, EE']
+    ];
+    const visible = STATIONS.map((x, i) => i).filter((i) => s.blocked.indexOf(i) < 0);
+    const inSection = s.section === 'Favourites' ? visible.filter((i) => s.favs.indexOf(i) >= 0) : visible.filter((i) => STATIONS[i][1] === s.section);
+    const playable = s.favs.filter((i) => visible.indexOf(i) >= 0).length ? s.favs.filter((i) => visible.indexOf(i) >= 0) : visible;
+    const pos = Math.max(0, playable.indexOf(s.st));
+    const step = (d) => this.setState({ st: playable[(pos + d + playable.length) % playable.length], playing: true });
+    const cur = STATIONS[s.st] || STATIONS[visible[0]];
+    const sections = ['Favourites', 'Lithuanian', 'Local', 'Global'].map((label) => {
+      const on = s.section === label;
+      return { label, ring: on ? '#2E8BFF' : 'rgba(255,255,255,0.1)', bg: on ? 'rgba(46,139,255,0.16)' : 'rgba(255,255,255,0.03)', fg: on ? '#FFFFFF' : '#B6C1CE', pick: () => this.setState({ section: label }) };
     });
+    const rows = inSection.map((i) => {
+      const x = STATIONS[i]; const fav = s.favs.indexOf(i) >= 0; const on = i === s.st;
+      return { name: x[0], info: x[2], ring: on ? '#2E8BFF' : 'rgba(255,255,255,0.08)', bg: on ? 'rgba(46,139,255,0.12)' : 'rgba(255,255,255,0.03)',
+        favColor: fav ? '#F2C46B' : '#8D9AAB', favFill: fav ? '#F2C46B' : 'none', favLabel: fav ? 'Remove from favourites' : 'Add to favourites',
+        play: () => this.setState({ st: i, playing: true }),
+        fav: () => this.setState({ favs: fav ? s.favs.filter((f) => f !== i) : s.favs.concat([i]) }),
+        block: () => this.setState({ blocked: s.blocked.concat([i]), favs: s.favs.filter((f) => f !== i), st: s.st === i ? visible.filter((v) => v !== i)[0] : s.st }) };
+    });
+    const wifiQ = 2, gpsQ = 3;
+    const on = '#3DDC97', off = 'rgba(255,255,255,0.22)';
     return {
-      dock,
-      primary: app[0], appColor: app[1], primaryNote: app[2],
-      pickPrimary: () => this.setState({ picker: 'pri' }), pickSecondary: () => this.setState({ picker: 'sec' }), closePicker: () => this.setState({ picker: null }),
-      pickerOpen: !!s.picker, pickerTitle: s.picker === 'pri' ? 'Choose the primary app' : 'Choose the secondary app',
-      pickList: ALL.map(([name, mono, color, note]) => { const cur = (s.picker === 'pri' ? s.pri : s.sec) === name; return { name, mono, color, note, ring: cur ? '#2E8BFF' : 'rgba(255,255,255,0.08)', bg: cur ? 'rgba(46,139,255,0.14)' : 'rgba(255,255,255,0.03)', pick: () => assign(s.picker, name) }; }),
-      priGeneric: ['Waze', 'Google Maps', 'OsmAnd', 'MapPal'].indexOf(s.pri) < 0, priColor: pa[2], priMono: pa[1],
-      secColor: sa[2], secMono: sa[1], secGeneric: ['Radio', 'Google Maps', 'Caravan', 'Vehicle'].indexOf(s.sec) < 0,
-      primaryW: sp[1], showSecondary: sp[2], mapOnly: !sp[2], secName: s.sec,
-      priLabelFg: s.split <= 2 ? '#E6ECF3' : '#8D9AAB', secLabelFg: s.split >= 2 ? '#E6ECF3' : '#8D9AAB',
-      stops: splits.map((x, i) => ({ label: 'Priority: ' + x[0], size: i === s.split ? '22px' : '10px', dot: i === s.split ? '#2E8BFF' : 'rgba(255,255,255,0.35)', glow: i === s.split ? '0 0 16px rgba(46,139,255,0.6)' : 'none', pick: () => this.setState({ split: i }) })),
-      swap: () => this.setState({ pri: s.sec, sec: s.pri }),
-      secTabs, secMedia: s.sec === 'Radio', secMaps: s.sec === 'Google Maps', secCaravan: s.sec === 'Caravan', secVehicle: s.sec === 'Vehicle',
-      st: { name: cur[0], mono: cur[1], color: cur[2], info: cur[4] }, dial, genres, prevSt: () => step(-1), nextSt: () => step(1),
-      liveLabel: s.playing ? 'LIVE · INTERNET RADIO' : 'PAUSED · INTERNET RADIO',
+      rail,
+      primary: pa[0], appColor: pa[2], priColor: pa[2], priMono: pa[1], priGeneric: ['Waze', 'Google Maps', 'OsmAnd', 'MapPal'].indexOf(s.pri) < 0,
+      primaryW: sp[1], showSecondary: sp[2], mapOnly: !sp[2],
+      stops: splits.map((x, i) => ({ label: 'Priority: ' + x[0], size: i === s.split ? '24px' : '12px', dot: i === s.split ? '#2E8BFF' : 'rgba(255,255,255,0.4)', glow: i === s.split ? '0 0 16px rgba(46,139,255,0.6)' : 'none', pick: () => this.setState({ split: i }) })),
+      pickPrimary: () => this.setState({ picker: true }), closePicker: () => this.setState({ picker: false }), pickerOpen: s.picker,
+      pickList: ALL.map(([name, mono, color]) => ({ name, mono, color, ring: name === s.pri ? '#2E8BFF' : 'rgba(255,255,255,0.08)', bg: name === s.pri ? 'rgba(46,139,255,0.14)' : 'rgba(255,255,255,0.03)', pick: () => this.setState({ pri: name, picker: false }) })),
+      swap: () => this.setState({ pri: s.pri === 'Waze' ? 'Google Maps' : 'Waze' }),
+      wifi1: wifiQ >= 1 ? on : off, wifi2: wifiQ >= 2 ? on : off, wifi3: wifiQ >= 3 ? on : off, wifiRing: 'rgba(61,220,151,0.5)', wifiText: 'fair',
+      gpsColor: gpsQ >= 3 ? on : '#FFB27F', gpsRing: 'rgba(61,220,151,0.5)', gpsText: 'good fix',
+      fixWifi: () => this.setState({ debug: 'Wi-Fi' }), fixGps: () => this.setState({ debug: 'GPS' }), closeDebug: () => this.setState({ debug: null }),
+      debugOpen: !!s.debug, debugTitle: (s.debug || '') + ' · debug',
+      st: { name: cur[0], song: cur[3] },
+      liveLabel: s.playing ? 'Live radio' : 'Paused',
       playPath: s.playing ? 'M6 5h4v14H6z M14 5h4v14h-4z' : 'M7 4v16l13-8z',
       playLabel: s.playing ? 'Pause' : 'Play',
       togglePlay: () => this.setState({ playing: !s.playing }),
+      nextDown: () => { this.held = false; clearTimeout(this.holdTimer); this.holdTimer = setTimeout(() => { this.held = true; this.holdTimer = null; step(-1); }, 600); },
+      nextUp: () => { if (this.holdTimer) { clearTimeout(this.holdTimer); this.holdTimer = null; if (!this.held) step(1); } },
+      nextCancel: () => { if (this.holdTimer) { clearTimeout(this.holdTimer); this.holdTimer = null; } },
+      sections, rows, noRows: rows.length === 0,
       toggleHeater: () => this.setState({ heater: !s.heater }),
       heaterLabel: s.heater ? 'Heater on' : 'Heater off',
       heaterBg: s.heater ? 'rgba(255,138,61,0.16)' : 'transparent',
