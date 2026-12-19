@@ -52,8 +52,9 @@ Living list of design decisions for the coding agent. Mirrors the "Build spec" b
 ## 10. Radio (replaces Spotify)
 - **Internet radio** only: there is no FM tuner on the unit. Stations come from a free directory, no account needed.
 - Easy tuning: big ◀ ▶ buttons and a strip of 5 stations with the current one in the middle. The iDrive knob turns the strip.
-- Genre filters: Favourites (default), All, Chill, Rock, Local, News, Kids.
-- Player **simple mode**: only ◀ back, play/pause, ▶ forward. Back/forward jump between radio stations, so tapping keeps flicking through streams. (Second mode: to be specified.)
+- Genre filters (in the prototype): Favourites (default), All, Chill, Rock, Local, News, Kids.
+- Player **simple mode**: only ◀ back, play/pause, ▶ forward. Back/forward jump between radio stations, so tapping keeps flicking through streams.
+- Player **directory mode**: browse stations and own recordings in three sections: **Favourites** (any station marked as favourite stays there), **Lithuanian** stations, **Global** stations. Own recordings browsable too. A **block** button removes a station for good: it never reappears in any list, shuffle or suggestion. Must also allow blocking a whole kind, e.g. all Russian stations (by language/country).
 - **Steering wheel buttons** must work: next/previous = next/previous station (or recording in Offline mode), plus play/pause. The wheel's station button already works with Spotify, so it reaches apps (media key / media session, or the MCU: see Dock's McuKeys.kt). If the signal isn't known yet, the app asks the owner to press the buttons and records what arrives (like Dock's iDrive test).
 - Now playing: station tile, name, stream info, big play/pause.
 
