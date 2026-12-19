@@ -54,7 +54,7 @@ Living list of design decisions for the coding agent. Mirrors the "Build spec" b
 - Easy tuning: big ◀ ▶ buttons and a strip of 5 stations with the current one in the middle. The iDrive knob turns the strip.
 - Genre filters: Favourites (default), All, Chill, Rock, Local, News, Kids.
 - Player **simple mode**: only ◀ back, play/pause, ▶ forward. Back/forward jump between radio stations, so tapping keeps flicking through streams. (Second mode: to be specified.)
-- **Steering wheel buttons** must work: next/previous = next/previous station (or recording in Offline mode), plus play/pause. On the KSW unit these arrive through the MCU (see Dock's McuKeys.kt) and/or as media key events.
+- **Steering wheel buttons** must work: next/previous = next/previous station (or recording in Offline mode), plus play/pause. The wheel's station button already works with Spotify, so it reaches apps (media key / media session, or the MCU: see Dock's McuKeys.kt). If the signal isn't known yet, the app asks the owner to press the buttons and records what arrives (like Dock's iDrive test).
 - Now playing: station tile, name, stream info, big play/pause.
 
 ## 11. Offline radio library (dead zones)
