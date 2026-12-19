@@ -264,6 +264,23 @@
     add: function (n, why) { var w = wallet(); w.suns = Math.max(0, w.suns + n); sset('wallet', w); logEv('wallet', { n: n, why: why || '', suns: w.suns }); return w.suns; }
   };
 
+  // ---------- time per day (home screen: "played today" and the stats page) ----------
+  // days: { 'Y-M-D': { learn, play, other (seconds), earned, spent, games: { id: seconds } } }, 14 days kept.
+  function dayRec(fn) {
+    var d = sget('days', {}) || {}, k = today();
+    var r = d[k] || (d[k] = { learn: 0, play: 0, other: 0, earned: 0, spent: 0, games: {} });
+    fn(r);
+    var keys = Object.keys(d).sort();
+    while (keys.length > 14) delete d[keys.shift()];
+    sset('days', d);
+  }
+  var pendSec = 0;
+  function flushTime() {
+    if (!pendSec || !meta) return;
+    var n = pendSec, g = meta.group === 'learning' ? 'learn' : meta.group === 'fun' ? 'play' : 'other'; pendSec = 0;
+    dayRec(function (r) { r[g] = (r[g] || 0) + n; r.games[id] = (r.games[id] || 0) + n; });
+  }
+
   // ---------- event log → MapPal (/api/ponas/events), queued while offline ----------
   var sid = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   var device = sget('device', null);
@@ -478,7 +495,9 @@
     if (!P.started || P.paused || document.hidden) return;
     if (meta && meta.group === 'learning' && Date.now() - S.lastIn < 30000) { S.active += 1; if (S.used && S.points >= perSun / boost()) drawSun(); }
     if (playing) playTick();
+    pendSec++;
     flushN++;
+    if (flushN % 5 === 0) flushTime();
     if (flushN % 30 === 0) flush(); else if (flushN % 5 === 0) persistLog();
   }, 1000);
   var flushN = 0;
@@ -486,7 +505,7 @@
   function bank(reason) {
     if (!S.used && !S.won) return 0;
     var n = S.won, w = wallet();
-    if (n > 0) { w.suns += n; w.earned += n; sset('wallet', w); }
+    if (n > 0) { w.suns += n; w.earned += n; sset('wallet', w); dayRec(function (r) { r.earned += n; }); }
     logEv('end', { reason: reason, won: n, plus: S.plus, bad: S.bad, points: +S.points.toFixed(2), active: Math.round(S.active), capped: S.capped, mode: curMode, boost: boost(), suns: w.suns });
     S.won = 0; S.used = false; sset('open', null); persistLog();
     return n;
@@ -518,7 +537,7 @@
     if (playLeft() <= 0) {
       var w = wallet();
       if (w.suns <= 0) return noSuns();
-      w.suns--; sset('wallet', w); setLeft(cfg.playSec); logEv('spend', { suns: w.suns, why: 'start' });
+      w.suns--; sset('wallet', w); setLeft(cfg.playSec); logEv('spend', { suns: w.suns, why: 'start' }); dayRec(function (r) { r.spent++; });
     }
     playing = true; timerEl.classList.remove('ponas-hidden'); drawTimer();
   }
@@ -535,7 +554,7 @@
     var more = upOv.querySelector('.more'), home = upOv.querySelector('.home');
     if (more) tap(more, function () {
       var w = wallet(); if (w.suns <= 0) return;
-      w.suns--; sset('wallet', w); setLeft(playLeft() + cfg.playSec); logEv('spend', { suns: w.suns, why: 'more' });
+      w.suns--; sset('wallet', w); setLeft(playLeft() + cfg.playSec); logEv('spend', { suns: w.suns, why: 'more' }); dayRec(function (r) { r.spent++; });
       document.body.removeChild(upOv); upOv = null; playing = true; drawTimer(); P.resume();
     });
     tap(home, P.close);
@@ -558,14 +577,14 @@
       var h = ''; for (var i = 0; i < Math.min(n, 8); i++) h += SUN('#FFB300').replace('<svg ', '<svg style="animation-delay:' + (i * 0.18) + 's" ');
       var o = overlay('<div class="ponas-earn">' + (h || '<span style="font-size:46px">🙂</span>') + '</div>' + walletHtml(w.suns));
       if (n) [0, 1, 2].forEach(function (k) { P.tone(660 + k * 220, { delay: k * 0.15, dur: 0.18, vol: 0.18 }); });
-      tap(o, realClose);
+      flushTime(); tap(o, realClose);
       setTimeout(realClose, 1600 + Math.min(n, 8) * 180);
       return;
     } catch (e) { console.error(e); }
     if (playing) logEv('playend', { left: playLeft() });
-    persistLog(); realClose();
+    flushTime(); persistLog(); realClose();
   };
-  window.addEventListener('pagehide', function () { if (S.used) bank('hide'); persistLog(); });
+  window.addEventListener('pagehide', function () { if (S.used) bank('hide'); flushTime(); persistLog(); });
 
   function sunsStart() {
     recover();
