@@ -56,6 +56,20 @@ object Suns {
         return if (w.optString("day") == today) w.optInt("earned", 0) else 0
     }
 
+    /** Per-day record written by ponas.js: { 'Y-M-D': { learn, play, other, earned, spent, games } }. */
+    fun days(ctx: Context): JSONObject = try { JSONObject(get(ctx, "days") ?: "{}") } catch (e: Exception) { JSONObject() }
+
+    fun todayKey(): String {
+        val d = java.util.Calendar.getInstance()
+        return "${d.get(java.util.Calendar.YEAR)}-${d.get(java.util.Calendar.MONTH) + 1}-${d.get(java.util.Calendar.DAY_OF_MONTH)}"
+    }
+
+    /** Seconds in games today (learning + play + other). */
+    fun secondsToday(ctx: Context): Int {
+        val r = days(ctx).optJSONObject(todayKey()) ?: return 0
+        return r.optInt("learn") + r.optInt("play") + r.optInt("other")
+    }
+
     /** Focus games from the parent's learning plan: game id → sun bonus. */
     fun focusGames(ctx: Context): Map<String, Int> {
         val out = HashMap<String, Int>()
