@@ -52,6 +52,7 @@ Living list of design decisions for the coding agent. Mirrors the "Build spec" b
 ## 10. Radio (replaces Spotify)
 - **Internet radio** only: there is no FM tuner on the unit. Stations come from a free directory, no account needed.
 - Easy tuning: big ◀ ▶ buttons and a strip of 5 stations with the current one in the middle. The iDrive knob turns the strip.
+- **Taste**: the owner likes **pop, dance and rock**. The app should work out the best way to find and rank stations for these genres (directory tags, the 3-minute keep/skip signal, favourites), learn from what is kept or skipped, and suggest similar stations.
 - Genre filters (in the prototype): Favourites (default), All, Chill, Rock, Local, News, Kids.
 - Player **simple mode**: only ◀ back, play/pause, ▶ forward. Back/forward jump between radio stations, so tapping keeps flicking through streams.
 - Player **directory mode**: browse stations and own recordings in three sections: **Favourites** (any station marked as favourite stays there), **Lithuanian** stations, **Global** stations. Own recordings browsable too. A **block** button removes a station for good: it never reappears in any list, shuffle or suggestion. Must also allow blocking a whole kind, e.g. all Russian stations (by language/country).
