@@ -1,0 +1,50 @@
+# Car home: build spec
+
+Living list of design decisions for the coding agent. Mirrors the "Build spec" board in the design (claude.ai). Updated 19 Dec 2026.
+
+## 1. Device and rules
+- KSW head unit in the BMW F11, **1920×720**, Android userdebug, root through the Dock app's own adb.
+- Built into the **Dock app** (one app per device), not a new app.
+- Controlled by **touch and the iDrive knob** (D-pad keys): every control focusable, blue focus ring.
+- Glanceable while driving: targets ≥ 44 px, no typing.
+
+## 2. Home: two zones
+- **Primary zone** on the left, **full height**. Default app Waze, but any app can go there.
+- **Secondary zone** on the right: shortcuts, widgets or a second app.
+- No full-width top bar. **Clock, date, weather and status** (towing, OBD, Home Assistant, Bluetooth, 4G) sit at the top of the secondary zone.
+- Default split: primary about **two thirds** of the width.
+
+## 3. Priority slider
+- Five stops: **Map only · Map first (default) · Even · Second first · Second biggest**.
+- Use case: a passenger needs to find a restaurant, so slide right and Waze shrinks to a strip while the secondary app takes most of the screen.
+- Map only: a small clock and the slider float over the primary app, top right.
+- Later: smarter automatic switching (to be designed).
+
+## 4. Choosing apps
+- Tap **Primary** (top left) to choose the primary app from a grid of all apps.
+- The secondary zone shows the **3 most recent apps** as quick buttons, plus **All apps**.
+- Choosing an app that is already in the other zone swaps the two. A **Swap** button swaps them directly.
+
+## 5. Running real apps in zones
+- First choice: **embedded** via the hidden ActivityView (ACTIVITY_EMBEDDING, hidden_api_policy=1, both set through root).
+- Fallback: a **freeform window** launched with the zone's bounds.
+- Last resort: full screen.
+- Show which method worked in the Debug log.
+
+## 6. Look
+- Near-black ground #04060A, panels #111821→#0B1017, 20 px corners.
+- Text #E6ECF3, secondary text #8D9AAB. Blue #2E8BFF for focus and active states, orange #FF8A3D for caravan, green #3DDC97 for OK.
+- Fonts: Barlow, with Barlow Condensed for big numbers.
+
+## 7. Other screens (from the prototype)
+- **Caravan**: diesel heater target temperature with Off/Manual/Thermostat/Vent, leisure battery, floor heating (shore power only), level.
+- **Launch & navigate**: choose the navigation app, one-tap destinations, places sent from the phone, app grid.
+
+## 8. Open questions
+- **Bottom bar**: keep it or drop it? The iDrive has its own Nav, Media and Phone buttons.
+- **Media player**: being refined next.
+- Screens for Media, Phone, Vehicle and Settings are not designed yet.
+
+## 9. Preview on the car
+- No-login page: docunest.github.io/ANDROID-APPS/dock-preview/ (refreshes itself within seconds of a new build).
+- Source: dock/tools/preview/ on main. This spec: dock/tools/preview/SPEC.md.
