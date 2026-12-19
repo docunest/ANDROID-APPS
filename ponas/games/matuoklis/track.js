@@ -22,7 +22,7 @@
   var A_STILL = 0.30;      // m/s², max |mean a| in the window to count as still
   var S_STILL = 0.18;      // m/s², max spread (rms) of a in the window
   var R_STILL = 20;        // deg/s, max rotation rate to count as still
-  var A_MOVE = 0.55;       // m/s², |a| that starts a movement
+  var A_MOVE = 0.32;       // m/s², |a| that starts a movement
   var HOLD = 0.30;         // s of stillness that ends a movement
   var SETTLE = 0.6;        // s of stillness needed before the first movement
   var LONG = 4;            // s, movements longer than this get a warning
@@ -72,9 +72,18 @@
     this.segs = 0; this.longSegs = 0; this.maxSeg = 0;
     this.t0 = null; this.lastT = null;
     this.gyro = null;        // true / false once known
+    this.touching = false;   // finger on the screen = "I am moving" (no stop is detected)
+    this.touchGo = false;    // the finger just went down: start a movement now
+    this.vNow = 0; this.vPeak = 0;
     this.version = 0;        // bumps when path/live change (for redraws)
   };
   T.start = function () { this.reset(); this.state = 'settle'; };
+  // the user holds a finger on the screen while moving and lets go at each corner
+  T.touch = function (down) {
+    if (down && !this.touching) this.touchGo = true;
+    if (!down && this.touching) this.released = true;   // the user says: stopping now
+    this.touching = !!down;
+  };
 
   // s = { t: seconds, acc: [x,y,z] | null (linear, device), aig: [x,y,z] (incl. gravity, device),
   //       rr: deg/s magnitude | null, ori: {a,b,g} | null }
@@ -115,6 +124,7 @@
       sd = Math.sqrt(sd / nw);
       still = sd < S_STILL && rmax < R_STILL && (this.state === 'settle' || Math.hypot(mx, my, mz) < A_STILL);
     }
+    if (this.touching) still = false;
     this.hot = m > A_MOVE ? (this.hot || 0) + 1 : 0;
     var smp = { t: s.t, a: a };
 
@@ -128,22 +138,28 @@
     }
     if (this.state === 'still') {
       if (still) this.restBias();
-      if (this.hot >= 2) {
+      if (this.hot >= 2 || this.touchGo) {
+        this.touchGo = false;
         // start a movement; take the last few still-ish samples as pre-roll
         this.state = 'move';
         // pre-roll: the whole window, so the gentle start of the movement isn't lost
         this.seg = this.win.map(function (q) { return { t: q.t, a: q.a }; });
         this.seg[0].a = [0, 0, 0];
-        this.live = []; this.stillSince = null;
+        this.live = []; this.stillSince = null; this.vPeak = 0; this.vNow = 0;
         this.integrateLive();
       }
       return;
     }
     if (this.state === 'move') {
       this.seg.push(smp);
-      if (still) {
+      // A hand moving at a steady speed has ~zero acceleration too, which looks exactly like
+      // standing still. So a "stop" only counts if the speed we integrated has also dropped
+      // well below the movement's top speed (or the movement is long, where drift rules).
+      var dur = s.t - this.seg[0].t;
+      var vMax = this.released ? Math.max(0.15, 0.6 * this.vPeak) : Math.max(0.06, 0.35 * this.vPeak);
+      if (still && (this.vNow < vMax || dur > 6)) {
         if (this.stillSince == null) this.stillSince = this.win[0].t;
-        if (s.t - this.stillSince >= HOLD) this.closeSeg(this.stillSince);
+        if (s.t - this.stillSince >= (this.released ? 0.08 : HOLD)) this.closeSeg(this.stillSince);
       } else this.stillSince = null;
       if (this.state === 'move') this.integrateLive();
     }
@@ -166,12 +182,13 @@
       }
       if (i % 2 === 0 || i === seg.length - 1) out.push(p.slice());
     }
+    this.vNow = len(v); this.vPeak = Math.max(this.vPeak, this.vNow);
     this.live = out; this.version++;
   };
   // end a movement at time tEnd: zero-velocity correction, then add its positions to the path
   T.closeSeg = function (tEnd, forced) {
     var seg = this.seg.filter(function (q) { return q.t <= tEnd + 1e-9; });
-    this.seg = null; this.live = []; this.state = 'still'; this.stillSince = null;
+    this.seg = null; this.live = []; this.state = 'still'; this.stillSince = null; this.released = false;
     if (seg.length < 3) { this.version++; return; }
     var n = seg.length, vs = [[0, 0, 0]], v = [0, 0, 0], i, k;
     for (i = 1; i < n; i++) {
@@ -227,14 +244,40 @@
     }
     return 0.5 * Math.atan2(2 * sxy, sxx - syy);
   }
-  function analyze(pts, plane, stops) {
+  // the horizontal turn that gives the smallest bounding box: a rectangle (couch, table) comes
+  // out square to the axes, whatever way it was drawn
+  function boxAngle(pts) {
+    var best = 0, bestA = Infinity, step = pts.length > 400 ? Math.ceil(pts.length / 400) : 1;
+    for (var d = 0; d < 90; d++) {
+      var a = d * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+      var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (var i = 0; i < pts.length; i += step) {
+        var x = pts[i][0] * c + pts[i][1] * s, y = -pts[i][0] * s + pts[i][1] * c;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+      var A = (x1 - x0) * (y1 - y0) + 1e-6 * (x1 - x0);   // tie-break: prefer the longer side on x
+      if (A < bestA) { bestA = A; best = a; }
+    }
+    // put the longer side along x
+    var c2 = Math.cos(best), s2 = Math.sin(best), X0 = Infinity, X1 = -Infinity, Y0 = Infinity, Y1 = -Infinity;
+    pts.forEach(function (p) {
+      var x = p[0] * c2 + p[1] * s2, y = -p[0] * s2 + p[1] * c2;
+      X0 = Math.min(X0, x); X1 = Math.max(X1, x); Y0 = Math.min(Y0, y); Y1 = Math.max(Y1, y);
+    });
+    if (Y1 - Y0 > X1 - X0) best += Math.PI / 2;
+    // a line or a wall outline: the main direction matters, not the box
+    var pa = principalAngle(pts);
+    return bestA < 1e-4 ? pa : best;
+  }
+  function analyze(pts, plane, stops, angle) {
     var res = { plane: plane, n: pts.length };
     if (pts.length < 2) { res.empty = true; return res; }
     var i, L = 0;
     for (i = 1; i < pts.length; i++) {
       L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2]);
     }
-    var ang = principalAngle(pts), c = Math.cos(-ang), s = Math.sin(-ang);
+    var ang = angle != null ? angle : boxAngle(pts), c = Math.cos(-ang), s = Math.sin(-ang);
+    res.angle = ang;
     var rot = pts.map(function (p) { return [p[0] * c - p[1] * s, p[0] * s + p[1] * c, p[2]]; });
     var first = pts[0], last = pts[pts.length - 1];
     res.straight = Math.hypot(last[0] - first[0], last[1] - first[1], last[2] - first[2]);
@@ -285,7 +328,78 @@
     function p3(bb) { return isFinite(bb.z0); }
   }
 
-  var api = { Tracker: Tracker, analyze: analyze, rotMatrix: rotMatrix, mul: mul, upFromOri: upFromOri,
+  // ---------- smoothing that keeps corners sharp ----------
+  // Corners = the stops, plus sharp turns found inside a movement (turn > 50° over ~3 cm).
+  // Between corners: a moving average over ~3 cm with the ends pinned, and a piece that is almost
+  // straight (bulge < 8 % of its length) becomes a straight line — the bows left by sensor drift.
+  function dist(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
+  function smoothPath(pts, stops) {
+    var n = pts.length;
+    if (n < 3) return { pts: pts.slice(), corners: [0, Math.max(0, n - 1)] };
+    var S = [0], i, j, k;
+    for (i = 1; i < n; i++) S.push(S[i - 1] + dist(pts[i], pts[i - 1]));
+    var cut = {};
+    cut[0] = 1; cut[n - 1] = 1;
+    (stops || []).forEach(function (q) { if (q < n) cut[q] = 1; });
+    var hard = Object.keys(cut).map(Number).sort(function (a, b) { return a - b; });
+    // sharp turns inside each movement
+    for (var h = 1; h < hard.length; h++) {
+      var a = hard[h - 1], b = hard[h], segL = S[b] - S[a];
+      var R = Math.max(0.015, Math.min(0.04, segL * 0.12)), turns = [];
+      for (i = a + 1; i < b; i++) {
+        j = i; while (j > a && S[i] - S[j] < R) j--;
+        k = i; while (k < b && S[k] - S[i] < R) k++;
+        if (S[i] - S[j] < R * 0.8 || S[k] - S[i] < R * 0.8) { turns.push(0); continue; }
+        var u = [pts[i][0] - pts[j][0], pts[i][1] - pts[j][1], pts[i][2] - pts[j][2]];
+        var v = [pts[k][0] - pts[i][0], pts[k][1] - pts[i][1], pts[k][2] - pts[i][2]];
+        var cs = (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / ((len(u) * len(v)) || 1);
+        turns.push(Math.acos(Math.max(-1, Math.min(1, cs))) * 180 / Math.PI);
+      }
+      var last = -Infinity;
+      for (i = a + 1; i < b; i++) {
+        var t = turns[i - a - 1];
+        if (t < 50) continue;
+        var isMax = true;
+        for (k = Math.max(a + 1, i - 6); k <= Math.min(b - 1, i + 6); k++) if (turns[k - a - 1] > t) isMax = false;
+        if (isMax && S[i] - last > 2 * R && S[i] - S[a] > R && S[b] - S[i] > R) { cut[i] = 1; last = S[i]; }
+      }
+    }
+    var corners = Object.keys(cut).map(Number).sort(function (a, b) { return a - b; });
+    var out = pts.map(function (p) { return p.slice(); });
+    for (h = 1; h < corners.length; h++) {
+      var a2 = corners[h - 1], b2 = corners[h], W = Math.min(0.03, (S[b2] - S[a2]) / 6);
+      var lo = a2, hi = a2;
+      for (i = a2 + 1; i < b2; i++) {
+        var w = Math.min(W, S[i] - S[a2], S[b2] - S[i]);   // shrinks to 0 at the ends: ends stay put
+        while (lo < i && S[i] - S[lo] > w) lo++;
+        while (lo > a2 && S[i] - S[lo - 1] <= w) lo--;
+        while (hi < b2 && S[hi + 1] - S[i] <= w) hi++;
+        while (hi > i && S[hi] - S[i] > w) hi--;
+        var sx = 0, sy = 0, sz = 0, c = 0;
+        for (k = lo; k <= hi; k++) { sx += pts[k][0]; sy += pts[k][1]; sz += pts[k][2]; c++; }
+        out[i] = [sx / c, sy / c, sz / c];
+      }
+      // nearly straight → straight
+      var A = out[a2], B = out[b2], ch = dist(A, B), bulge = 0;
+      if (ch > 0.02) {
+        var d = [(B[0] - A[0]) / ch, (B[1] - A[1]) / ch, (B[2] - A[2]) / ch];
+        for (i = a2 + 1; i < b2; i++) {
+          var r = [out[i][0] - A[0], out[i][1] - A[1], out[i][2] - A[2]];
+          var along = r[0] * d[0] + r[1] * d[1] + r[2] * d[2];
+          bulge = Math.max(bulge, len([r[0] - along * d[0], r[1] - along * d[1], r[2] - along * d[2]]));
+        }
+        if (bulge < 0.08 * ch) {
+          for (i = a2 + 1; i < b2; i++) {
+            var f = (S[i] - S[a2]) / ((S[b2] - S[a2]) || 1);
+            out[i] = [A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f, A[2] + (B[2] - A[2]) * f];
+          }
+        }
+      }
+    }
+    return { pts: out, corners: corners };
+  }
+
+  var api = { Tracker: Tracker, analyze: analyze, smoothPath: smoothPath, rotMatrix: rotMatrix, mul: mul, upFromOri: upFromOri,
     alignToZ: alignToZ, G: G };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MTrack = api;

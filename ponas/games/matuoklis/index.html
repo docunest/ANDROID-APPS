@@ -61,6 +61,12 @@
     font-size: 14px; line-height: 1.45; pointer-events: none; max-width: 70%; }
   #aRes b { font-size: 20px; }
   #aRes:empty { display: none; }
+  #aHold { position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%); display: none; pointer-events: none;
+    background: #1565C0; color: #fff; border-radius: 30px; padding: 10px 18px; font-weight: bold; font-size: 15px;
+    white-space: nowrap; opacity: .85; }
+  #aView.rec #aHold { display: block; }
+  #aView.hold { background: #E3F2FD; }
+  #aView.hold #aHold { background: #43A047; }
   #aViews { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 6px; }
   #aViews .btn { min-height: 44px; font-size: 13px; }
   #aNote { position: absolute; left: 8px; bottom: 8px; font-size: 11px; color: #78909C; max-width: 55%; }
@@ -137,6 +143,7 @@
       <canvas id="ac"></canvas>
       <div id="aRes"></div>
       <div id="aNote"></div>
+      <div id="aHold">✋ Laikykite pirštą čia, kol judate</div>
       <div id="aViews" class="hide">
         <button class="btn" data-v="top">Viršus</button><button class="btn" data-v="front">Priekis</button>
         <button class="btn" data-v="side">Šonas</button><button class="btn" data-v="free">⟳</button>

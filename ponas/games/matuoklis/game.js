@@ -167,7 +167,7 @@
   var ori = null, oriT = 0;            // {a, b, g}
   var up = null;                       // smoothed up vector, device frame
   var sgn = 1, sgnVotes = 0;           // iOS used to report accelerationIncludingGravity inverted
-  var gotMotion = false, hasGyro = false, lastAig = null, lastT = 0;
+  var gotMotion = false, hasGyro = false, lastAig = null, lastT = 0, sensT = 0;
 
   function onOrient(e) {
     if (e.beta == null) return;
@@ -179,7 +179,12 @@
     var aig = vec(e.accelerationIncludingGravity);
     if (!aig) return;
     gotMotion = true; hidePerm();
-    var now = e._t != null ? e._t : performance.now();   // _t: synthetic samples in tests
+    // Time step from the sensor's own interval: Safari delivers events in bursts, so arrival times
+    // jitter. Re-sync with the clock if events were dropped. (_t: synthetic samples in tests)
+    var wall = e._t != null ? e._t : performance.now(), now = wall;
+    var iv = typeof e.interval === 'number' && e.interval > 0 ? (e.interval < 1 ? e.interval * 1000 : e.interval) : 0;
+    if (iv && iv < 200 && sensT && Math.abs(sensT + iv - wall) < 250) now = sensT + iv;
+    sensT = now;
     var dt = lastT ? Math.min(0.1, (now - lastT) / 1000) : 0.016; lastT = now;
     var rr = e.rotationRate && e.rotationRate.alpha != null
       ? Math.hypot(e.rotationRate.alpha, e.rotationRate.beta, e.rotationRate.gamma) : null;
@@ -367,10 +372,10 @@
   var view = P.load('view3', 'free'), yaw = -35, pitch = 30, vDrag = null;
   var planeBtns = document.querySelectorAll('#aPlanes .btn'), viewBtns = document.querySelectorAll('#aViews .btn');
   var TIP = {
-    line: 'Pridėkite prie pradžios, palaukite, perkelkite prie galo ir sustokite.',
-    flat: 'Laikykite telefoną gulsčią ir veskite kontūrą. Kampuose sustokite ~½ s.',
-    wall: 'Veskite kontūrą sienos plokštumoje. Kampuose sustokite ~½ s.',
-    '3d': 'Veskite bet kuria kryptimi. Kampuose sustokite ~½ s.'
+    line: 'Prie pradžios: ▶, palaukite. <b>Laikykite pirštą ant ekrano</b>, nešdami prie galo; ten atleiskite.',
+    flat: 'Telefonas gulsčias. <b>Laikykite pirštą ant ekrano, kol judate</b>; kiekviename kampe atleiskite ir stabtelėkite.',
+    wall: 'Sienos plokštumoje. <b>Laikykite pirštą ant ekrano, kol judate</b>; kampe atleiskite ir stabtelėkite.',
+    '3d': 'Bet kuria kryptimi. <b>Laikykite pirštą ant ekrano, kol judate</b>; kampe atleiskite ir stabtelėkite.'
   };
   function setPlane(p) {
     plane = p; P.save('plane', p);
@@ -394,17 +399,27 @@
     if (txt == null) {
       if (rec) {
         var s = tracker.state;
-        txt = s === 'settle' ? '<b>Laikykite ramiai…</b>' : s === 'move' ? '<b>Juda…</b> sustokite kampe' :
-          '<b>Galima judinti.</b> Sustojimų: ' + tracker.segs;
+        txt = s === 'settle' ? '<b>Laikykite ramiai…</b>' :
+          s === 'move' ? (tracker.touching ? '<b>Juda…</b> kampe atleiskite pirštą' : '<b>Juda…</b> sustokite kampe') :
+          '<b>Galima judinti:</b> pirštas ant ekrano ir pirmyn. Kampų: ' + tracker.segs;
         if (tracker.longSegs) txt += '<br>⚠ Ilgas judesys be sustojimo – tikslumas mažesnis';
       } else txt = TIP[plane];
     }
     $('aStatus').innerHTML = txt;
   }
   function cm(m) { return Math.round(m * 100) + ' cm'; }
+  // two versions of the drawing: raw (as integrated) and smoothed (corners kept sharp).
+  // Numbers come from the smoothed one; both share one turn so they overlay exactly.
+  var rawRes = null, smCorners = [0];
   function analyzeNow() {
     var pts = tracker.points();
-    result = pts.length > 1 ? M.analyze(pts, plane, tracker.stops) : null;
+    var pl = rec && plane === 'line' ? '3d' : plane;
+    if (pts.length > 1) {
+      var sm = M.smoothPath(pts, tracker.stops);
+      smCorners = sm.corners;
+      result = M.analyze(sm.pts, pl, sm.corners);
+      rawRes = M.analyze(pts, pl, tracker.stops, result.angle);
+    } else { result = null; rawRes = null; smCorners = [0]; }
     var h = '';
     if (result && !result.empty) {
       if (plane === 'line') {
@@ -428,10 +443,12 @@
     if (!rec) {
       if (!gotMotion) { checkSensor(); return; }
       tracker.start(); rec = true; result = null;
+      $('aView').classList.add('rec');
       this.textContent = '■ Baigti'; this.classList.remove('go'); this.classList.add('stop');
       $('aNote').textContent = hasGyro ? '' : 'Be giroskopo: nesukinėkite telefono judant.';
       P.tone(523, { dur: 0.08 });
     } else {
+      holdN = 0; $('aView').classList.remove('hold', 'rec');
       tracker.finish(); rec = false;
       this.textContent = '▶ Pradėti'; this.classList.remove('stop'); this.classList.add('go');
       $('aNote').textContent = 'Apytikslis matavimas (±10–20 %), tiksliau su trumpais judesiais.';
@@ -441,8 +458,18 @@
   });
 
   // drag rotates the 3D view
+  var holdN = 0;
+  function holdChange(d) {
+    holdN = Math.max(0, holdN + d);
+    if (rec) {
+      tracker.touch(holdN > 0); $('aView').classList.toggle('hold', holdN > 0);
+      $('aHold').textContent = holdN > 0 ? 'Judinkite… kampe atleiskite' : '✋ Laikykite pirštą čia, kol judate';
+    }
+  }
   $('ac').addEventListener('pointerdown', function (e) {
-    e.preventDefault(); if (P.paused || plane !== '3d') return;
+    e.preventDefault();
+    if (rec) { holdChange(1); return; }
+    if (P.paused || plane !== '3d') return;
     vDrag = { x: e.clientX, y: e.clientY, yaw: yaw, pitch: pitch };
     try { this.setPointerCapture(e.pointerId); } catch (x) { /* old WebView */ }
   });
@@ -454,7 +481,9 @@
     for (var i = 0; i < viewBtns.length; i++) viewBtns[i].classList.toggle('on', viewBtns[i].dataset.v === 'free');
     dirtyAir = true;
   });
-  ['pointerup', 'pointercancel'].forEach(function (ev) { $('ac').addEventListener(ev, function () { vDrag = null; }); });
+  ['pointerup', 'pointercancel'].forEach(function (ev) {
+    $('ac').addEventListener(ev, function () { vDrag = null; if (holdN) holdChange(-1); });
+  });
 
   function niceStep(span) {    // grid step in metres for ~6 lines
     var steps = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5];
@@ -466,20 +495,20 @@
     airVer = tracker.version;
     var f = fit($('ac')), c = f.c, w = f.w, h = f.h;
     c.clearRect(0, 0, w, h);
-    var pts = tracker.points();
     if (rec) analyzeNow();
-    var live = rec ? M.analyze(pts.length > 1 ? pts : [[0, 0, 0], [0, 0, 0]], plane === 'line' ? '3d' : plane, tracker.stops) : result;
-    var P2, stops = tracker.stops;
-    if (plane === 'flat' || plane === 'wall') P2 = live && live.pts2;
+    var live = result, R2 = null;
+    var P2, stops = smCorners;
+    if (plane === 'flat' || plane === 'wall') { P2 = live && live.pts2; R2 = rawRes && rawRes.pts2; }
     else {
       // 3D (and line): orthographic projection, yaw around z, then pitch
-      var src = live && live.pts3 ? live.pts3 : pts;
+      var src = live && live.pts3 ? live.pts3 : [];
       var cy = Math.cos(yaw / R2D), sy = Math.sin(yaw / R2D), cp = Math.cos(pitch / R2D), sp = Math.sin(pitch / R2D);
       var proj = function (p) {
         var x = p[0] * cy - p[1] * sy, y = p[0] * sy + p[1] * cy;
         return [x, p[2] * cp + y * sp];      // screen x, screen up
       };
       P2 = src.map(proj);
+      R2 = rawRes && rawRes.pts3 ? rawRes.pts3.map(proj) : null;
       if (src.length > 1 && plane === '3d') {   // bounding box edges for depth cues
         var b = live.box, corners = [];
         for (var i = 0; i < 8; i++) corners.push(proj([i & 1 ? b.x1 : b.x0, i & 2 ? b.y1 : b.y0, i & 4 ? b.z1 : b.z0]));
@@ -492,7 +521,7 @@
       return;
     }
     var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-    var all = corners ? P2.concat(corners) : P2;
+    var all = P2.concat(corners || [], R2 || []);
     all.forEach(function (p) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
     var span = Math.max(x1 - x0, y1 - y0, 0.2), pad = 34;
     var top = Math.max(pad, ($('aRes').offsetHeight || 0) + 22), bot = plane === '3d' ? 64 : 48;
@@ -521,11 +550,22 @@
       edges.forEach(function (e) { c.moveTo(X(corners[e[0]]), Y(corners[e[0]])); c.lineTo(X(corners[e[1]]), Y(corners[e[1]])); });
       c.stroke(); c.setLineDash([]);
     }
-    // path
-    c.strokeStyle = '#1565C0'; c.lineWidth = 3; c.lineJoin = 'round'; c.lineCap = 'round';
-    c.beginPath(); c.moveTo(X(P2[0]), Y(P2[0]));
-    for (var k = 1; k < P2.length; k++) c.lineTo(X(P2[k]), Y(P2[k]));
-    c.stroke();
+    // raw line (thin, light) under the smoothed one (thick)
+    c.lineJoin = 'round'; c.lineCap = 'round';
+    var line = function (Q, col, wd) {
+      c.strokeStyle = col; c.lineWidth = wd; c.beginPath(); c.moveTo(X(Q[0]), Y(Q[0]));
+      for (var k = 1; k < Q.length; k++) c.lineTo(X(Q[k]), Y(Q[k]));
+      c.stroke();
+    };
+    if (R2 && R2.length > 1) line(R2, '#EF9A9A', 2);
+    c.lineJoin = 'miter';
+    line(P2, '#1565C0', 3.5);
+    c.lineJoin = 'round';
+    // legend
+    c.font = '11px sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle';
+    var lx0 = w - 92;
+    c.fillStyle = '#EF9A9A'; c.fillRect(lx0, 14, 18, 3); c.fillStyle = '#78909C'; c.fillText('neapdorota', lx0 + 22, 15);
+    c.fillStyle = '#1565C0'; c.fillRect(lx0, 28, 18, 4); c.fillStyle = '#78909C'; c.fillText('išlyginta', lx0 + 22, 30);
     // side labels and corners
     c.font = 'bold 12px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
     if (live && live.sides && !rec && live.sides.length <= 12) {
@@ -559,7 +599,7 @@
   P.onStart(function () { later(checkSensor, 2000); loop(); });
   P.onPause(function () {
     stopAll();
-    if (rec) { tracker.finish(); rec = false; $('aGo').textContent = '▶ Pradėti'; $('aGo').className = 'btn go'; analyzeNow(); status(); }
+    if (rec) { tracker.finish(); rec = false; holdN = 0; $('aView').classList.remove('hold', 'rec'); $('aGo').textContent = '▶ Pradėti'; $('aGo').className = 'btn go'; analyzeNow(); status(); }
   });
   P.onResume(function () { loop(); resizeAll(); });
 
