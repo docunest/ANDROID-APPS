@@ -53,7 +53,7 @@
   function setMusic(on, m) {
     m = m || cur;
     if (on) {
-      M.xmas(!!(m && m.xmas)); M.layers.melody = !(m && m.xmas);
+      M.reset(); M.xmas(!!(m && m.xmas)); M.layers.melody = !(m && m.xmas);
       M.layers.kick = M.layers.clap = M.layers.hat = M.layers.bass = M.layers.chords = true;
       M.start(); S.source = 'music';
     } else { M.stop(); S.source = 'mic'; }

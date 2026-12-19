@@ -10,7 +10,7 @@ the tablet microphone (`meta.json` `"permissions": ["mic"]`) or plays its own ho
 | 🌸 | Gėlė | a flower of 32 petals, one per pitch, spins faster when loud |
 | 🪩 | Disko | disco ball, light beams, dance floor that changes on each kick |
 | 🤖 | Šokėjas | robot dances: new move on each kick, bigger when loud |
-| 🎧 | DJ | 7 pads switch instruments of the built-in house track (kick, clap, hats, bass, chords, melody, 🔔 Jingle Bells) |
+| 🎧 | DJ | 8 round slots = his track (tap = on/off). The strip at the bottom holds 24 more sound blocks (32 in all: drums, animals, lasers, organ, wobble…): tap one to hear it, pull it up (or hold it) onto a slot to swap it in; drag slots onto each other to swap, or back to the strip to empty one. Every sound sends a ring out of its slot when it plays. A robot (arms = bass/mids, eyes = highs, jumps when busy) and a caterpillar (each segment = one frequency band) dance more the more sounds play. `dj.js`, saved as `disko:dj` |
 | 🐍 ★ | Gyvatė | snake: each clap turns it clockwise; apples = stars; bumping itself only shortens it |
 | 🐰 ★ | Zuikis | clap/shout → bunny jumps the bushes; each bush = star |
 | 🚀 ★ | Raketa | hum or sing to fly up, quiet to sink; catch stars |

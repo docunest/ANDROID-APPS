@@ -84,6 +84,76 @@
     s.connect(fl); fl.connect(g); g.connect(bus); s.start(t); s.stop(t + len + 0.1);
   }
 
+  function tone(t, freq, type, peak, dec, cutoff, a) {
+    var o = ac.createOscillator(), fl = ac.createBiquadFilter(), g = ac.createGain();
+    o.type = type; o.frequency.value = freq;
+    fl.type = 'lowpass'; fl.frequency.value = cutoff || 8000; fl.Q.value = 1;
+    env(g, t, a || 0.004, peak, dec);
+    o.connect(fl); fl.connect(g); g.connect(bus); o.start(t); o.stop(t + (a || 0.004) + dec + 0.05);
+    return o;
+  }
+  function glide(t, f0, f1, dur, type, peak, cutoff) {
+    var o = tone(t, f0, type, peak, dur, cutoff);
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    return o;
+  }
+  function wobbly(o, t, rate, depth, dur, param) {   // vibrato / filter wobble
+    var l = ac.createOscillator(), lg = ac.createGain();
+    l.frequency.value = rate; lg.gain.value = depth;
+    l.connect(lg); lg.connect(param || o.frequency); l.start(t); l.stop(t + dur + 0.1);
+  }
+
+  // ---------- the 32 sound blocks of the DJ (7 classic layers + 25 more) ----------
+  // pat: 16ths in the bar it plays on; every/off: only on bars where bar % every === off.
+  var PENTA = [72, 74, 76, 79, 81, 84];
+  var XYLO = { 0: 4, 3: 2, 6: 3, 8: 1, 11: 2, 14: 0 };
+  var INST = M.INST = [
+    { id: 'kick', icon: '🥁', color: '#FF4081', pat: [0, 4, 8, 12] },
+    { id: 'clap', icon: '👏', color: '#FFC400', pat: [4, 12] },
+    { id: 'hat', icon: '✨', color: '#00E5FF', pat: [1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15] },
+    { id: 'bass', icon: '🎸', color: '#76FF03', pat: [2, 6, 7, 10, 14, 15] },
+    { id: 'chords', icon: '🎹', color: '#E040FB', pat: [3, 6, 10, 14] },
+    { id: 'melody', icon: '🎵', color: '#FF6E40', pat: [0, 2, 4, 6, 8, 10, 12, 14] },
+    { id: 'jingle', icon: '🔔', color: '#FF1744', pat: [0, 4, 8, 12] },
+    { id: 'snare', icon: '💥', color: '#FF5252', pat: [4, 12], play: function (t) { noiseHit(t, 'bandpass', 2500, 0.8, 0.35, 0.12); tone(t, 190, 'sine', 0.3, 0.08); } },
+    { id: 'shaker', icon: '🌾', color: '#C0CA33', pat: [1, 3, 5, 7, 9, 11, 13, 15], play: function (t) { noiseHit(t, 'highpass', 6000, 0.5, 0.1, 0.05); } },
+    { id: 'cowbell', icon: '🐄', color: '#8D6E63', pat: [0, 3, 6, 10], play: function (t) { tone(t, 587, 'square', 0.06, 0.14, 1800); tone(t, 845, 'square', 0.05, 0.12, 1800); } },
+    { id: 'tom', icon: '🛢️', color: '#795548', pat: [12, 13, 14, 15], every: 2, off: 1, play: function (t, c) { var f = [220, 180, 150, 120][c.inBar - 12] || 180; glide(t, f, f * 0.6, 0.22, 'sine', 0.5); } },
+    { id: 'boom', icon: '💣', color: '#455A64', pat: [0], every: 2, play: function (t) { glide(t, 90, 28, 0.9, 'sine', 0.8); } },
+    { id: 'crash', icon: '🌊', color: '#29B6F6', pat: [0], every: 4, play: function (t) { noiseHit(t, 'highpass', 4000, 0.3, 0.25, 1.4); } },
+    { id: 'laser', icon: '⚡', color: '#FFEB3B', pat: [7, 15], play: function (t) { glide(t, 2400, 180, 0.18, 'square', 0.06, 3000); } },
+    { id: 'rocket', icon: '🚀', color: '#3D5AFE', pat: [8], every: 2, off: 1, play: function (t) { glide(t, 180, 1800, 0.5, 'sawtooth', 0.07, 2500); } },
+    { id: 'frog', icon: '🐸', color: '#66BB6A', pat: [6, 14], play: function (t) { glide(t, 260, 180, 0.07, 'square', 0.12, 900); glide(t + 0.09, 240, 170, 0.08, 'square', 0.12, 900); } },
+    { id: 'duck', icon: '🦆', color: '#FFCA28', pat: [3, 11], play: function (t) { glide(t, 620, 420, 0.14, 'sawtooth', 0.1, 1300); } },
+    { id: 'cat', icon: '🐱', color: '#FF8A65', pat: [8], every: 2, play: function (t) {
+      var o = tone(t, 500, 'triangle', 0.16, 0.45, 3000, 0.03);
+      o.frequency.setValueAtTime(500, t); o.frequency.exponentialRampToValueAtTime(860, t + 0.15); o.frequency.exponentialRampToValueAtTime(450, t + 0.45);
+    } },
+    { id: 'dog', icon: '🐶', color: '#A1887F', pat: [10, 11], play: function (t) { glide(t, 340, 170, 0.12, 'square', 0.14, 700); } },
+    { id: 'bird', icon: '🐦', color: '#4FC3F7', pat: [1, 5, 9, 13], play: function (t, c) { glide(t, 2600, 3600, 0.07, 'sine', 0.07); if (c.inBar === 13) glide(t + 0.08, 3000, 4000, 0.06, 'sine', 0.06); } },
+    { id: 'owl', icon: '🦉', color: '#8E24AA', pat: [0, 4], every: 2, play: function (t) { glide(t, 420, 380, 0.35, 'sine', 0.18); } },
+    { id: 'bee', icon: '🐝', color: '#FFD600', pat: [0], play: function (t) { var o = tone(t, 200, 'sawtooth', 0.045, 0.9, 1200, 0.05); wobbly(o, t, 28, 14, 1); } },
+    { id: 'train', icon: '🚂', color: '#E53935', pat: [0], every: 4, off: 2, play: function (t) { [554, 659, 880].forEach(function (f) { tone(t, f, 'sawtooth', 0.035, 0.6, 1500, 0.06); }); } },
+    { id: 'heart', icon: '❤️', color: '#E91E63', pat: [0, 8], play: function (t) { tone(t, 65, 'sine', 0.6, 0.15); tone(t + 0.14, 55, 'sine', 0.45, 0.15); } },
+    { id: 'arp', icon: '🌈', color: '#AB47BC', pat: [0, 2, 4, 6, 8, 10, 12, 14], play: function (t, c) { var i = c.inBar / 2; synth(t, c.chord[i % 3] + 12 * (((i / 3) | 0) % 2) + 12, 'triangle', 0.08, 0.15, 5000); } },
+    { id: 'chimes', icon: '⭐', color: '#FFF176', pat: [0, 8], play: function (t, c) { bell(t, c.chord[(c.bar + c.inBar / 8) % 3] + 24, 4); } },
+    { id: 'organ', icon: '⛪', color: '#5C6BC0', pat: [0], play: function (t, c) { c.chord.forEach(function (m) { synth(t, m, 'sine', 0.06, 1.7, 3000); synth(t, m + 12, 'sine', 0.025, 1.5, 3000); }); } },
+    { id: 'wobble', icon: '🌀', color: '#00BFA5', pat: [0, 8], play: function (t, c) {
+      var o = ac.createOscillator(), fl = ac.createBiquadFilter(), g = ac.createGain();
+      o.type = 'sawtooth'; o.frequency.value = f(c.root + 12); fl.type = 'lowpass'; fl.frequency.value = 800; fl.Q.value = 8;
+      env(g, t, 0.01, 0.12, 0.8); o.connect(fl); fl.connect(g); g.connect(bus); o.start(t); o.stop(t + 0.9);
+      wobbly(o, t, 8, 650, 0.9, fl.frequency);
+    } },
+    { id: 'robot', icon: '🤖', color: '#90A4AE', pat: [2, 10], play: function (t, c) { synth(t, c.chord[(Math.random() * 3) | 0] + 24, 'square', 0.05, 0.06, 3000); synth(t + 0.07, c.chord[(Math.random() * 3) | 0] + 24, 'square', 0.05, 0.06, 3000); } },
+    { id: 'trumpet', icon: '🎺', color: '#FFA000', pat: [0, 3, 6], every: 4, off: 3, play: function (t, c) { synth(t, c.chord[c.inBar / 3] + 12, 'sawtooth', 0.1, 0.25, 1800); } },
+    { id: 'boing', icon: '⚽', color: '#FF7043', pat: [12], play: function (t) {
+      var o = tone(t, 120, 'sine', 0.25, 0.35);
+      o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(700, t + 0.1); o.frequency.exponentialRampToValueAtTime(300, t + 0.35);
+    } },
+    { id: 'xylo', icon: '🎶', color: '#26A69A', pat: [0, 3, 6, 8, 11, 14], play: function (t, c) { var n = PENTA[(XYLO[c.inBar] + c.bar) % PENTA.length]; synth(t, n, 'sine', 0.15, 0.25, 6000); synth(t, n + 12, 'sine', 0.04, 0.1, 6000); } }
+  ];
+  var BYID = {}; INST.forEach(function (x) { BYID[x.id] = x; if (!(x.id in M.layers)) M.layers[x.id] = false; });
+
   // Happy progression C – G – Am – F (house stab chords).
   var CHORDS = [[60, 64, 67], [59, 62, 67], [57, 60, 64], [57, 60, 65]];
   var ROOTS = [36, 43, 45, 41];
@@ -123,6 +193,12 @@
       var n = HOOK[(bar % 2) * 16 + inBar];
       if (n) synth(t, n, 'triangle', 0.2, 0.22, 4000);
     }
+    var ctx = { inBar: inBar, bar: bar, chord: chord, root: root };
+    for (var xi = 7; xi < INST.length; xi++) {
+      var x = INST[xi];
+      if (!L[x.id] || x.pat.indexOf(inBar) < 0 || (x.every && bar % x.every !== (x.off || 0))) continue;
+      x.play(t, ctx);
+    }
     if (build && inBar === 0) riser(t);
     if (phrase === 0 && inBar === 0 && bar > 0) noiseHit(t, 'highpass', 3000, 0.3, 0.3, 1.0); // crash on the drop
 
@@ -155,6 +231,30 @@
   M.step = function () {
     if (!M.playing || !ac) return -1;
     return Math.floor((ac.currentTime - startT) / STEP) % 16;
+  };
+  /** All layers off (the DJ and the 🎵 button each set their own). */
+  M.reset = function () { for (var k in M.layers) M.layers[k] = false; };
+  /** Does block `id` play on this 16th? (for pad lights and pad rings) */
+  M.hits = function (id, st) {
+    var x = BYID[id]; if (!x || st < 0 || x.pat.indexOf(st) < 0) return false;
+    if (!x.every) return true;
+    var b = Math.floor((ac.currentTime - startT) / (STEP * 16));
+    return b % x.every === (x.off || 0);
+  };
+  /** Play one hit of a block right now (a tap on a block in the strip lets him hear it). */
+  M.preview = function (id) {
+    if (!init()) return;
+    if (ac.state === 'suspended') ac.resume();
+    var t = ac.currentTime + 0.02, x = BYID[id]; if (!x) return;
+    var c = { inBar: x.pat[0], bar: 0, chord: CHORDS[0], root: ROOTS[0] };
+    if (x.play) x.play(t, c);
+    else if (id === 'kick') kick(t);
+    else if (id === 'clap') clap(t);
+    else if (id === 'hat') { hat(t, false); hat(t + STEP * 2, true); }
+    else if (id === 'bass') { synth(t, 36, 'sawtooth', 0.32, 0.18, 500); synth(t + STEP * 2, 36, 'sawtooth', 0.32, 0.18, 500); }
+    else if (id === 'chords') CHORDS[0].forEach(function (m) { synth(t, m, 'square', 0.07, 0.16, 2200); });
+    else if (id === 'melody') [76, 79, 81].forEach(function (m, i) { synth(t + i * STEP * 2, m, 'triangle', 0.2, 0.22, 4000); });
+    else if (id === 'jingle') [76, 76, 76].forEach(function (m, i) { bell(t + i * STEP * 4, m, i === 2 ? 8 : 4); });
   };
   M.beatFrac = function () {
     if (!M.playing || !ac) return 0;
