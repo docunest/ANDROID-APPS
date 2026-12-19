@@ -1,0 +1,10 @@
+{
+  "title": "Matuoklis",
+  "icon": "icon.png",
+  "color": "#1E88E5",
+  "order": 200,
+  "group": "other",
+  "version": "1",
+  "network": ["map-pal-mike-base.vercel.app"],
+  "enabled": true
+}

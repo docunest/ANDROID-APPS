@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="lt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Matuoklis</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body { background: #F3F6FA; font-family: sans-serif; color: #263238; -webkit-user-select: none; user-select: none;
+    touch-action: none; }
+  /* Keep the top 72px free: ponas.js puts the pause (left) and close (right) buttons there. */
+  #app { position: fixed; left: 0; right: 0; top: 72px; bottom: 0; display: grid;
+    grid-template-columns: 1fr 84px; grid-template-rows: 100%; }
+  #tabs { grid-column: 2; display: flex; flex-direction: column; background: #fff; box-shadow: -2px 0 6px #0001; }
+  #tabs button { flex: 1; border: 0; background: none; font: inherit; font-size: 12px; color: #546E7A;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; }
+  #tabs button b { font-size: 28px; line-height: 1; }
+  #tabs button.on { background: #E3F2FD; color: #1565C0; font-weight: bold; }
+  .pane { grid-column: 1; grid-row: 1; position: relative; display: none; overflow: hidden; }
+  .pane.on { display: block; }
+  canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+  .btn { border: 0; border-radius: 14px; background: #fff; color: #263238; font: inherit; font-size: 15px;
+    font-weight: bold; box-shadow: 0 3px 0 #0002; min-height: 52px; padding: 0 12px; }
+  .btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #0002; }
+  .btn.on { background: #1565C0; color: #fff; }
+  .btn.go { background: #43A047; color: #fff; font-size: 20px; }
+  .btn.stop { background: #E53935; color: #fff; font-size: 20px; }
+  .row { display: flex; gap: 8px; }
+  .hide { display: none !important; }
+
+  /* ruler */
+  #rRead { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); text-align: center;
+    pointer-events: none; }
+  #rRead b { font-size: 44px; display: block; }
+  #rRead span { font-size: 16px; color: #607D8B; }
+  #rTools { position: absolute; right: 10px; top: 10px; }
+  #rCal { position: absolute; inset: 0; background: #F3F6FAee; }
+  #rCalTxt { position: absolute; right: 10px; top: 10px; width: 46%; font-size: 14px; text-align: right; }
+  #rCalBtns { position: absolute; right: 10px; bottom: 50px; }
+  #rCalBtns .btn { min-width: 60px; font-size: 22px; }
+  #rBadge { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); font-size: 12px; color: #E65100; }
+
+  /* level */
+  #lRead { position: absolute; left: 12px; top: 10px; font-size: 15px; line-height: 1.5; pointer-events: none; }
+  #lRead b { font-size: 34px; display: block; line-height: 1.1; }
+  #lTools { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 8px; }
+  #lTools .btn { min-width: 110px; }
+  #lMsg { position: absolute; left: 12px; right: 140px; bottom: 10px; font-size: 14px; color: #37474F; }
+
+  /* air */
+  #air.on { display: grid; grid-template-columns: 190px 1fr; grid-template-rows: 100%; }
+  #aCtl { display: flex; flex-direction: column; gap: 8px; padding: 8px; background: #fff; overflow: hidden; }
+  #aPlanes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  #aPlanes .btn { padding: 0 4px; font-size: 13px; }
+  #aPlanes .btn i { font-style: normal; font-size: 18px; display: block; }
+  #aGo { min-height: 64px; }
+  #aStatus { font-size: 13px; line-height: 1.35; color: #37474F; }
+  #aView { position: relative; }
+  #aRes { position: absolute; left: 8px; top: 8px; background: #ffffffd9; border-radius: 10px; padding: 6px 10px;
+    font-size: 14px; line-height: 1.45; pointer-events: none; max-width: 70%; }
+  #aRes b { font-size: 20px; }
+  #aRes:empty { display: none; }
+  #aViews { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 6px; }
+  #aViews .btn { min-height: 44px; font-size: 13px; }
+  #aNote { position: absolute; left: 8px; bottom: 8px; font-size: 11px; color: #78909C; max-width: 55%; }
+
+  #perm { grid-column: 1; grid-row: 1; position: absolute; inset: 0; background: #F3F6FAf2; display: none; align-items: center;
+    justify-content: center; flex-direction: column; gap: 14px; padding: 20px; text-align: center; z-index: 5; }
+  #perm.show { display: flex; }
+
+  @media (orientation: portrait) {
+    #app { grid-template-columns: 100%; grid-template-rows: 1fr 76px; }
+    #tabs { grid-column: 1; grid-row: 2; flex-direction: row; box-shadow: 0 -2px 6px #0001; }
+    .pane { grid-row: 1; }
+    #air.on { grid-template-columns: 100%; grid-template-rows: auto 1fr; }
+    #aCtl { padding: 8px; }
+    #aPlanes { grid-template-columns: repeat(4, 1fr); }
+    #aGoRow { display: flex; gap: 8px; align-items: center; }
+    #aGo { flex: 0 0 150px; }
+    #rTools { top: auto; bottom: 10px; }
+    #rCalTxt { width: 60%; }
+    #lMsg { right: 12px; bottom: 76px; }
+    #lTools { flex-direction: row; top: auto; bottom: 10px; right: 10px; left: 10px; justify-content: flex-end; }
+    #lTools .btn { min-width: 0; flex: 1; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <nav id="tabs">
+    <button data-m="ruler"><b>📏</b>Liniuotė</button>
+    <button data-m="level"><b>◎</b>Gulsčiukas</button>
+    <button data-m="air"><b>✋</b>Ore</button>
+  </nav>
+
+  <section class="pane" id="ruler">
+    <canvas id="rc"></canvas>
+    <div id="rBadge"></div>
+    <div id="rRead"><b id="rMm">0 mm</b><span id="rCm"></span></div>
+    <div id="rTools"><button class="btn" id="rCalBtn">Kalibruoti</button></div>
+    <div id="rCal" class="hide">
+      <canvas id="rcc"></canvas>
+      <div id="rCalTxt">Uždėkite banko kortelę į kampą prie 0 ir mygtukais (arba vilkdami) sulyginkite mėlyną kraštą su kortelės kraštu.</div>
+      <div id="rCalBtns" class="row">
+        <button class="btn" id="rMinus">−</button><button class="btn" id="rPlus">+</button>
+        <button class="btn go" id="rOk">Gerai</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="pane" id="level">
+    <canvas id="lc"></canvas>
+    <div id="lRead"></div>
+    <div id="lTools">
+      <button class="btn" id="lZero">Nulis</button>
+      <button class="btn" id="lCal">Kalibruoti</button>
+      <button class="btn" id="lSnd">🔊</button>
+    </div>
+    <div id="lMsg"></div>
+  </section>
+
+  <section class="pane" id="air">
+    <div id="aCtl">
+      <div id="aPlanes">
+        <button class="btn" data-p="line"><i>↔</i>Tiesė</button>
+        <button class="btn" data-p="flat"><i>▱</i>Plokščia</button>
+        <button class="btn" data-p="wall"><i>▯</i>Vertikali</button>
+        <button class="btn" data-p="3d"><i>⬚</i>3D</button>
+      </div>
+      <div id="aGoRow">
+        <button class="btn go" id="aGo">▶ Pradėti</button>
+        <div id="aStatus"></div>
+      </div>
+    </div>
+    <div id="aView">
+      <canvas id="ac"></canvas>
+      <div id="aRes"></div>
+      <div id="aNote"></div>
+      <div id="aViews" class="hide">
+        <button class="btn" data-v="top">Viršus</button><button class="btn" data-v="front">Priekis</button>
+        <button class="btn" data-v="side">Šonas</button><button class="btn" data-v="free">⟳</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="perm"><div id="permTxt">Reikia leidimo naudoti judesio jutiklius</div>
+    <button class="btn go" id="permBtn">Leisti jutiklius</button></div>
+</div>
+<!-- ponas.js is added by tools/build-site.mjs: pause/close buttons, ▶ start overlay, sound, storage. -->
+<script src="ponas.js"></script>
+<script src="track.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
