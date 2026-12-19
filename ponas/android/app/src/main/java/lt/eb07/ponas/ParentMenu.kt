@@ -42,7 +42,7 @@ object ParentMenu {
 
     fun showMenu(home: HomeActivity) {
         val items = arrayOf(
-            "Install / remove games",
+            "Games: hide / show",
             "Refresh games now",
             "Sync status and last error",
             "Open Android Settings",

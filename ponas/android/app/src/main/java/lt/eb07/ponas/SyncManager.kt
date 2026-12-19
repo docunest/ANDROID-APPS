@@ -22,9 +22,10 @@ import java.util.concurrent.Executors
 /**
  * Talks to GitHub Pages. All work runs on one low-priority background thread, one job at a time.
  *
- *  - [maybeSync]: download the catalog (manifest.json) and auto-update installed games whose
- *    hash changed. At most every 15 min unless forced. Never installs or removes games by itself.
- *  - [install] / [uninstall]: what the parent picks on the install screen.
+ *  - [maybeSync]: download the catalog (manifest.json), install every enabled game the parent hasn't
+ *    hidden, and update installed games whose hash changed (owner 2026-12-19: new games appear by
+ *    themselves). At most every 15 min unless forced.
+ *  - [install] / [uninstall]: the parent's Show / Hide on the games screen.
  *
  * A game version is switched only after every file downloaded and matched size + sha256.
  * On any failure the last good version stays.
@@ -168,15 +169,23 @@ object SyncManager {
         }
         Store.saveCatalog(ctx, text)
 
-        // Auto-update installed games whose hash changed; refresh their titles/colours/etc.
-        val catalog = Store.loadCatalog(ctx).associateBy { it.first.id }
+        // Install every enabled game that isn't hidden, update installed ones whose hash changed,
+        // refresh their titles/colours/etc. A game removed from the catalog stays installed.
+        val catalog = Store.loadCatalog(ctx)
+        val installedHash = Store.loadInstalled(ctx).associate { it.id to it.hash }
+        val hidden = Store.hidden(ctx)
         val errors = ArrayList<String>()
-        for (g in Store.loadInstalled(ctx)) {
-            val entry = catalog[g.id] ?: continue // removed from the catalog: keep it installed
+        for ((g, raw) in catalog) {
+            val wanted = g.id in installedHash || (g.enabled && g.id !in hidden)
+            if (!wanted) continue
+            val downloads = installedHash[g.id] != g.hash
             try {
-                installEntry(ctx, entry.first, entry.second)
+                if (downloads) { busy.add(g.id); notifyListeners() }
+                installEntry(ctx, g, raw)
             } catch (e: Exception) {
                 errors.add("${g.id}: $e")
+            } finally {
+                if (downloads) { busy.remove(g.id); notifyListeners() }
             }
         }
         cleanup(ctx)

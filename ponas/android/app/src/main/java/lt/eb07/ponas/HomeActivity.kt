@@ -31,9 +31,10 @@ import android.widget.Toast
 import java.io.File
 
 /**
- * The child's home screen (and the device launcher). Big picture tiles for the installed games,
- * plus Camera. Works in both orientations.
- *  - small ⬇ button (bottom-right): PIN, then the install screen;
+ * The child's home screen (and the device launcher). A fixed top bar with tabs: ☀ balance, 📚 learning,
+ * 🎈 play, 🧩 other (apps, camera). Every enabled game installs itself (SyncManager); the parent
+ * only hides games. Works in both orientations.
+ *  - small ⬇ button (bottom-right): PIN, then the games screen (hide / show);
  *  - hold the top-right corner for 3 s: PIN, then the parent menu.
  */
 class HomeActivity : Activity() {
@@ -86,9 +87,12 @@ class HomeActivity : Activity() {
         super.onResume()
         Immersive.hide(window)
         SyncManager.addListener(syncListener)
-        render()
         renderSuns()
-        SyncManager.maybeSync(this)
+        render()
+        // First start with auto-install: fetch the catalog now so every enabled game arrives at once.
+        val p = Store.prefs(this)
+        if (!p.getBoolean("auto_install_v1", false)) { p.edit().putBoolean("auto_install_v1", true).apply(); SyncManager.maybeSync(this, force = true) }
+        else SyncManager.maybeSync(this)
         Updater.addListener(updaterListener)
         renderVersion()
         handler.removeCallbacks(updateLoop)
@@ -165,21 +169,75 @@ class HomeActivity : Activity() {
         addView(versionText)
     }
 
-    private lateinit var sunChip: TextView
-
-    fun renderSuns() {
-        if (!::sunChip.isInitialized) return
-        sunChip.text = "☀️ ${Suns.balance(this)}"
-    }
-
     private fun renderVersion() {
         if (!::versionText.isInitialized) return
         versionText.text = "v${BuildConfig.VERSION_CODE} · ${Updater.status}"
         versionSpinner.visibility = if (Updater.busy) View.VISIBLE else View.GONE
     }
 
+    // ---- Tabs (owner 2026-12-19): balance first and always visible, then learning, play, other ----
+    private val tabs = listOf("suns", "learning", "fun", "other")
+    private var tab = "learning"
+    private val tabViews = HashMap<String, TextView>()
+    private lateinit var walletPanel: LinearLayout
+
+    private fun tabLabel(key: String): String = when (key) {
+        "suns" -> "☀️ ${Suns.balance(this)}"
+        "learning" -> if (narrow()) "📚" else "📚 Mokomės"
+        "fun" -> if (narrow()) "🎈" else "🎈 Žaidžiam"
+        else -> if (narrow()) "🧩" else "🧩 Kita"
+    }
+    private fun narrow(): Boolean = resources.displayMetrics.widthPixels / resources.displayMetrics.density < 520
+
+    private fun selectTab(key: String) {
+        tab = key
+        Store.prefs(this).edit().putString("home_tab", key).apply()
+        renderTabs()
+        renderedSignature = null
+        render()
+        scroll.scrollTo(0, 0)
+    }
+
+    private fun renderTabs() {
+        for ((key, v) in tabViews) {
+            val on = key == tab
+            v.text = tabLabel(key)
+            v.setTextColor(if (on) Color.WHITE else Color.parseColor(if (key == "suns") "#F57F17" else "#5D4037"))
+            (v.background as GradientDrawable).setColor(
+                if (on) Color.parseColor(if (key == "suns") "#FFA000" else "#8D6E63")
+                else if (key == "suns") Color.parseColor("#FFF8E1") else 0x55FFFFFF)
+        }
+    }
+
+    private fun buildTopBar(): View {
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(6), dp(80), dp(6))   // right: room for the parent's hot corner
+            setBackgroundColor(0x22FFFFFF)
+        }
+        for (key in tabs) {
+            val t = TextView(this).apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (key == "suns") 24f else 19f)
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                maxLines = 1
+                setPadding(dp(14), 0, dp(14), 0)
+                background = GradientDrawable().apply { cornerRadius = dp(26).toFloat() }
+                isHapticFeedbackEnabled = false
+                setOnClickListener { selectTab(key) }
+            }
+            tabViews[key] = t
+            bar.addView(t, LinearLayout.LayoutParams(0, dp(54), if (key == "suns") 1.1f else 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
+        }
+        return bar
+    }
+
     private fun buildUi(): View {
+        tab = Store.prefs(this).getString("home_tab", "learning")?.takeIf { it in tabs } ?: "learning"
         val root = FrameLayout(this)
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        column.addView(buildTopBar(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         scroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
@@ -188,12 +246,21 @@ class HomeActivity : Activity() {
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_HORIZONTAL
         }
         // Bottom padding: the last row scrolls clear of the version badge and the install button.
-        grid = GridLayout(this).apply { setPadding(dp(8), dp(8), dp(8), dp(64)) }
+        grid = GridLayout(this).apply { setPadding(dp(8), dp(4), dp(8), dp(64)) }
         content.addView(grid, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        walletPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(16), dp(12), dp(16), dp(72))
+            visibility = View.GONE
+        }
+        content.addView(walletPanel, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         emptyPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -214,11 +281,12 @@ class HomeActivity : Activity() {
         emptyPanel.addView(emptyText, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         content.addView(emptyPanel, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         scroll.addView(content, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        root.addView(scroll, FrameLayout.LayoutParams(
+        column.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.addView(column, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         root.addView(versionBadge(), FrameLayout.LayoutParams(
@@ -226,7 +294,7 @@ class HomeActivity : Activity() {
             setMargins(dp(10), 0, 0, dp(14))
         })
 
-        // Small, quiet install button for the parent (PIN protected).
+        // Small, quiet button for the parent (PIN protected): fine-tune which games show.
         val install = ImageView(this).apply {
             setImageResource(R.drawable.ic_install)
             setPadding(dp(10), dp(10), dp(10), dp(10))
@@ -236,7 +304,7 @@ class HomeActivity : Activity() {
                 setStroke(dp(2), 0x338D6E63)
             }
             alpha = 0.55f
-            contentDescription = "Install games"
+            contentDescription = "Games (parent)"
             setOnClickListener {
                 ParentMenu.askPin(this@HomeActivity) {
                     startActivity(Intent(this@HomeActivity, InstallActivity::class.java))
@@ -247,22 +315,6 @@ class HomeActivity : Activity() {
             setMargins(0, 0, dp(10), dp(10))
         })
 
-        // The sun wallet (earned in learning games, spent in fun games), top centre, quiet.
-        sunChip = TextView(this).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
-            setTextColor(Color.parseColor("#F57F17"))
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setPadding(dp(14), dp(4), dp(16), dp(4))
-            background = GradientDrawable().apply { cornerRadius = dp(22).toFloat(); setColor(0xEEFFF8E1.toInt()) }
-            contentDescription = "Suns"
-        }
-        root.addView(sunChip, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-            setMargins(0, dp(8), 0, 0)
-        })
-        renderSuns()
-
         // Invisible hot corner for the parent menu: hold 3 seconds.
         val corner = View(this)
         corner.setOnTouchListener { _, e ->
@@ -272,8 +324,16 @@ class HomeActivity : Activity() {
             }
             true
         }
-        root.addView(corner, FrameLayout.LayoutParams(dp(72), dp(72), Gravity.TOP or Gravity.END))
+        root.addView(corner, FrameLayout.LayoutParams(dp(72), dp(66), Gravity.TOP or Gravity.END))
+        renderTabs()
         return root
+    }
+
+    /** Called on resume and after the parent changes suns: the balance tab label and panel. */
+    fun renderSuns() {
+        if (tabViews.isEmpty()) return
+        renderTabs()
+        if (tab == "suns") { renderedSignature = null; render() }
     }
 
     /** Columns and tile size for the current orientation: ≥ 140 dp tiles, 2+ columns. */
@@ -287,12 +347,6 @@ class HomeActivity : Activity() {
         return cols to size.coerceAtLeast(dp(140))
     }
 
-    /** Sections top to bottom: learning first (owner 2026-11-25), then fun, then the rest. */
-    private val sections = listOf(
-        "learning" to "📚 Mokomės",
-        "fun" to "🎈 Žaidžiam",
-        "other" to "🧩 Kita",
-    )
 
     /** Re-render even if nothing in the games changed (the parent edited the app tiles). */
     fun rerender() {
@@ -304,40 +358,48 @@ class HomeActivity : Activity() {
         // The group comes from the newest catalog, so moving a game to another section needs only
         // a site update (installed.json keeps what the game had when it was installed).
         val catalogGroups = Store.loadCatalog(this).associate { (g, _) -> g.id to g.group }
-        val games = Store.loadInstalled(this).map { g -> catalogGroups[g.id]?.let { g.copy(group = it) } ?: g }
+        val hidden = Store.hidden(this)
+        val games = Store.loadInstalled(this).filter { it.id !in hidden }
+            .map { g -> catalogGroups[g.id]?.let { g.copy(group = it) } ?: g }
+            .sortedWith(compareBy({ it.order }, { it.title }))
         val catalogEmpty = Store.loadCatalog(this).isEmpty()
         val running = SyncManager.catalogRunning
         val (cols, size) = layoutFor()
         val apps = AppShortcuts.onHome(this)
-        val sig = games.joinToString("|") { "${it.id}:${it.hash}:${it.title}:${it.color}:${it.order}:${it.group}" } +
+        val balance = Suns.balance(this)
+        val canPlay = !Suns.enforced(this) || balance > 0 || Suns.playLeft(this) > 0
+        val sig = tab + "#" + games.joinToString("|") { "${it.id}:${it.hash}:${it.title}:${it.color}:${it.order}:${it.group}" } +
             "#" + apps.joinToString(",") { it.pkg } +
-            "#$cols#$size#${games.isEmpty()}#$catalogEmpty#$running"
+            "#$cols#$size#${games.isEmpty()}#$catalogEmpty#$running#$balance#$canPlay" +
+            (if (tab == "suns") "#" + Suns.get(this, "wallet") + Suns.get(this, "plan") else "")
         if (sig == renderedSignature) return
         renderedSignature = sig
 
         grid.removeAllViews()
         grid.columnCount = cols
-        val known = sections.map { it.first }.toSet()
-        for ((key, label) in sections) {
-            val inSection = games.filter { (if (it.group in known) it.group else "other") == key }
-            // The camera tile lives in "other", so that section always shows.
-            if (inSection.isEmpty() && key != "other") continue
-            if (games.isNotEmpty()) grid.addView(sectionHeader(label, cols))
-            for (g in inSection) {
-                val bmp = loadIcon(File(Store.gameDir(this, g.id, g.hash), g.icon), size)
-                grid.addView(makeTile(g.title, parseColor(g.color), bmp, null, size) { openGame(g) })
-            }
-            if (key == "other") {
-                grid.addView(makeTile("Kamera", Color.parseColor("#7E57C2"), null, R.drawable.ic_camera, size) {
-                    openCamera()
+        walletPanel.visibility = if (tab == "suns") View.VISIBLE else View.GONE
+        grid.visibility = if (tab == "suns") View.GONE else View.VISIBLE
+        if (tab == "suns") { renderWallet(games, size); emptyPanel.visibility = View.GONE; return }
+
+        val known = setOf("learning", "fun", "other")
+        val inTab = games.filter { (if (it.group in known) it.group else "other") == tab }
+        for (g in inTab) {
+            val bmp = loadIcon(File(Store.gameDir(this, g.id, g.hash), g.icon), size)
+            val t = makeTile(g.title, parseColor(g.color), bmp, null, size) { openGame(g) }
+            // no suns: play tiles look asleep (the game itself then shows "learn → ☀")
+            if (g.group == "fun" && !canPlay) t.alpha = 0.45f
+            grid.addView(t)
+        }
+        if (tab == "other") {
+            grid.addView(makeTile("Kamera", Color.parseColor("#7E57C2"), null, R.drawable.ic_camera, size) {
+                openCamera()
+            })
+            // Android apps the parent put on the home screen (parent menu → Apps on home screen).
+            for (a in apps) {
+                val icon = AppShortcuts.icon(this, a.pkg, (size * 0.6f).toInt())
+                grid.addView(makeTile(a.label, Color.parseColor("#ECEFF1"), icon, null, size) {
+                    if (!AppShortcuts.launch(this, a.pkg)) Toast.makeText(this, a.label, Toast.LENGTH_SHORT).show()
                 })
-                // Android apps the parent put on the home screen (parent menu → Apps on home screen).
-                for (a in apps) {
-                    val icon = AppShortcuts.icon(this, a.pkg, (size * 0.6f).toInt())
-                    grid.addView(makeTile(a.label, Color.parseColor("#ECEFF1"), icon, null, size) {
-                        if (!AppShortcuts.launch(this, a.pkg)) Toast.makeText(this, a.label, Toast.LENGTH_SHORT).show()
-                    })
-                }
             }
         }
 
@@ -356,14 +418,67 @@ class HomeActivity : Activity() {
                     emptyText.text = "Prijunkite Wi‑Fi\nConnect Wi‑Fi"
                 }
                 else -> {
-                    emptyImage.visibility = View.VISIBLE
-                    emptyImage.setImageResource(R.drawable.ic_install)
-                    emptyProgress.visibility = View.GONE
-                    emptyText.text = "Tėvams: ⬇ apačioje dešinėje\nParent: tap ⬇ bottom-right to install games"
+                    emptyImage.visibility = View.GONE
+                    emptyProgress.visibility = View.VISIBLE
+                    emptyText.text = "Žaidimai kraunami…"
                 }
             }
         } else {
             emptyPanel.visibility = View.GONE
+        }
+    }
+
+    /** The ☀ tab: how many suns, what today brought, play time left, and where suns come from. */
+    private fun renderWallet(games: List<Game>, size: Int) {
+        walletPanel.removeAllViews()
+        val n = Suns.balance(this)
+        walletPanel.addView(TextView(this).apply {
+            text = "☀️ $n"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 64f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#F57F17"))
+            gravity = Gravity.CENTER
+        })
+        // the suns themselves, so a child who can't read numbers sees how many
+        if (n > 0) walletPanel.addView(TextView(this).apply {
+            text = "☀️".repeat(minOf(n, 20)) + if (n > 20) " +" else ""
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, dp(10))
+        })
+        val today = Suns.earnedToday(this)
+        val left = Suns.playLeft(this)
+        val info = buildString {
+            append("Šiandien uždirbta: ").append(today).append(" ☀️")
+            if (left > 0) append("   ·   Žaidimo liko: ").append((left + 59) / 60).append(" min")
+            append("\n1 ☀️ = ").append(Suns.playSec(this@HomeActivity) / 60).append(" min žaidimo")
+        }
+        walletPanel.addView(TextView(this).apply {
+            text = info
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            setTextColor(Color.parseColor("#5D4037"))
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, dp(14))
+        })
+        // focus lessons from the learning plan: the quickest way to new suns
+        val focus = Suns.focusGames(this)
+        val picks = games.filter { it.id in focus.keys }
+        if (picks.isNotEmpty()) {
+            walletPanel.addView(TextView(this).apply {
+                text = "⭐ Daugiau ☀️ čia"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.parseColor("#5D4037"))
+                gravity = Gravity.CENTER
+                setPadding(0, dp(8), 0, dp(4))
+            })
+            val row = GridLayout(this).apply { columnCount = maxOf(2, layoutFor().first) }
+            for (g in picks) {
+                val bmp = loadIcon(File(Store.gameDir(this, g.id, g.hash), g.icon), size)
+                val mult = focus[g.id] ?: 2
+                row.addView(makeTile("${g.title} ×$mult", parseColor(g.color), bmp, null, size) { openGame(g) })
+            }
+            walletPanel.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL })
         }
     }
 
@@ -380,18 +495,6 @@ class HomeActivity : Activity() {
             BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = sample })
         } catch (_: Throwable) {
             null
-        }
-    }
-
-    /** A section title across the whole grid row. */
-    private fun sectionHeader(label: String, cols: Int): View = TextView(this).apply {
-        text = label
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-        setTextColor(Color.parseColor("#5D4037"))
-        typeface = Typeface.DEFAULT_BOLD
-        setPadding(dp(12), dp(14), dp(12), dp(2))
-        layoutParams = GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(0, cols)).apply {
-            width = ViewGroup.LayoutParams.WRAP_CONTENT
         }
     }
 

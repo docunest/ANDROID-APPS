@@ -127,7 +127,7 @@ class InstallActivity : Activity() {
         status.text = when {
             SyncManager.catalogRunning -> "Checking for games…"
             err != null -> "⚠ $err"
-            lastOk > 0 -> "Catalog checked ${fmt(lastOk)} · installed games update automatically"
+            lastOk > 0 -> "Checked ${fmt(lastOk)} · every game installs and updates by itself; Hide keeps one off the tablet"
             else -> "Not synced yet. Connect Wi‑Fi."
         }
 
@@ -196,9 +196,11 @@ class InstallActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTextColor(Color.parseColor("#8D6E63"))
         })
+        val hidden = g.id in Store.hidden(this)
         val (state, stateColor) = when {
             busy -> "Installing…" to "#1E88E5"
-            inst == null -> "Not installed" to "#9E9E9E"
+            hidden -> "Hidden (not on the tablet)" to "#9E9E9E"
+            inst == null -> "Installs by itself at the next refresh" to "#1E88E5"
             cat == null -> "Installed · no longer in catalog" to "#8D6E63"
             cat.hash != inst.hash -> "Update available (installed v${inst.version})" to "#FB8C00"
             !cat.enabled -> "Installed · disabled in catalog" to "#8D6E63"
@@ -214,14 +216,15 @@ class InstallActivity : Activity() {
 
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         if (!busy) {
-            if (inst == null && cat != null) {
-                actions.addView(button("Install", "#43A047") { SyncManager.install(this, g.id) })
-            }
-            if (inst != null && cat != null && cat.hash != inst.hash) {
-                actions.addView(button("Update", "#FB8C00") { SyncManager.install(this, g.id) })
-            }
-            if (inst != null) {
-                actions.addView(button("Remove", "#E53935") { confirmRemove(g) })
+            if (hidden || inst == null) {
+                if (cat != null) actions.addView(button(if (hidden) "Show" else "Install now", "#43A047") {
+                    Store.setHidden(this, g.id, false); SyncManager.install(this, g.id); render()
+                })
+            } else {
+                if (cat != null && cat.hash != inst.hash) {
+                    actions.addView(button("Update", "#FB8C00") { SyncManager.install(this, g.id) })
+                }
+                actions.addView(button("Hide", "#E53935") { confirmRemove(g) })
             }
         }
         r.addView(actions)
@@ -243,9 +246,9 @@ class InstallActivity : Activity() {
 
     private fun confirmRemove(g: Game) {
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
-            .setTitle("Remove ${g.title}?")
-            .setMessage("The tile disappears from the home screen. Saved progress stays, and you can install it again later.")
-            .setPositiveButton("Remove") { _, _ -> SyncManager.uninstall(this, g.id) }
+            .setTitle("Hide ${g.title}?")
+            .setMessage("The tile disappears from the home screen and the game won't install itself again until you tap Show. Saved progress stays.")
+            .setPositiveButton("Hide") { _, _ -> Store.setHidden(this, g.id, true); SyncManager.uninstall(this, g.id) }
             .setNegativeButton("Cancel", null)
             .show()
     }
