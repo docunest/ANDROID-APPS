@@ -111,8 +111,8 @@ Reply to the parent in a few lines:
 - what the game is and how the child plays it (one or two sentences);
 - try it: https://docunest.github.io/ANDROID-APPS/ponas/games/<id>/ (live ~1 min after the **Ponas games** action is green). On the
   iPhone the game is also in the Ponas web app (pull down to refresh if it was open);
-- new game → on the tablet ⬇ → PIN → **Install**; changed game → updates itself within ~15 min
-  or Parent menu → **Refresh games now**.
+- new or changed game → appears on the tablet by itself within ~15 min (or Parent menu →
+  **Refresh games now**), in the tab of its `group`.
 
 Don't touch `ponas/android/`, `ponas/sdk/ponas.js`, `ponas/tools/`, `ponas/web/`, the workflows or `dock/` unless explicitly asked — a
 change to the SDK affects every game, and the app itself needs a new APK.

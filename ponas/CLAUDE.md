@@ -6,8 +6,10 @@ home screen. Games are small HTML/JS folders in `games/<id>/`. Pushing to `main`
 `.github/workflows/ponas-pages.yml` (repo root), which validates every game and publishes them to
 https://docunest.github.io/ANDROID-APPS/ponas/ (the browser/iPhone web app plus `manifest.json`).
 
-On the tablet, the parent (Egle) picks which games to install. The picker is behind a PIN.
-Installed games update themselves: within ~15 min, or right away with the parent menu → Refresh.
+On the tablet every enabled game installs and updates itself (owner 2026-12-19): within ~15 min,
+or right away with the parent menu → Refresh. The parent only hides or shows games (⬇ button,
+PIN). The home screen has tabs in a fixed top bar: ☀ balance, 📚 learning, 🎈 play, 🧩 other
+(apps, camera), by `meta.json` `group`.
 **Game changes never need a new APK.**
 
 Egle often works from her phone. The usual request is "add/change a game in games/<id> where …".
@@ -97,8 +99,8 @@ API:
     `"other"`. Moving a game between sections needs no new APK.
   - `version`: **bump it when you change a game** ("1" → "2"). The parent sees it on the install
     screen. Updates are detected by content hash anyway.
-  - `enabled: false` hides the game from the install list. It stays on tablets that already
-    have it.
+  - `enabled: false` keeps a new game off tablets (it doesn't install itself). It stays on tablets
+    that already have it.
   - `"network": ["ntfy.sh"]` is needed only if the game uses `Ponas.net`.
   - `"permissions": ["mic"]`: the game may use the microphone (`getUserMedia({audio})`). Only
     `"mic"` exists (owner 2026-12-15, for `disko`); the app grants it to these games only, and
@@ -181,9 +183,8 @@ chan.send({ pic: 'heart' });               // any JSON, under ~3.8 KB
 6. Tell Egle:
    - it's live at https://docunest.github.io/ANDROID-APPS/ponas/games/<id>/ once the "Ponas games"
      action is green (about 1 min), and in the iPhone web app;
-   - on the tablet, install it from the ⬇ button (bottom-right of the home screen, PIN) → Install;
-   - updates to games that are already installed arrive within ~15 min, or right away with
-     parent menu → Refresh.
+   - on the tablet it appears by itself within ~15 min (or parent menu → Refresh), in the tab of its
+     `group`; the parent can hide it from the ⬇ button (PIN).
 
 ## Repo map
 
