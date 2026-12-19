@@ -59,8 +59,8 @@ Living list of design decisions for the coding agent. Mirrors the "Build spec" b
 - Everything played from internet radio is **recorded while it plays**. That costs no extra data.
 - Rule: a song listened to for **3 minutes or more is kept**. Changed or skipped before 3 minutes → **dropped**, and counted as a "don't like this kind of song" signal.
 - Extra background recording of favourite music stations **only on unmetered Wi-Fi** (Starlink, campsite), never on the phone hotspot.
-- Storage budget: up to **30 GB** on the unit (about 500+ hours). Oldest and least-liked recordings are removed first when full.
-- Signal lost → keep playing from the library (shuffled, liked first). Signal back → return to live.
+- Setting: **maximum storage** for recordings, default **4 GB**. When full, the **most recent recordings win**: the oldest are removed first.
+- Two radio modes: **Online** (live stations) and **Offline** (keeps cycling through different saved recordings). Signal lost → switches to Offline; signal back → returns to Online.
 - Live radio plays a few minutes behind real time, so short tunnels and gaps don't interrupt.
 - Music stations preferred; news, traffic and talk aren't kept (they go stale).
 - Private use in the car only: recordings never leave the unit.
