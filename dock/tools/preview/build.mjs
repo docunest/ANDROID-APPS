@@ -26,7 +26,8 @@ for (const name of files) {
   screens[name] = { html: xdc, code };
 }
 
-const HASH = createHash("sha256").update(JSON.stringify(screens)).digest("hex").slice(0, 12);
+// The builder's own code counts too: a fix in the page runtime must reload the head unit as well.
+const HASH = createHash("sha256").update(JSON.stringify(screens)).update(readFileSync(fileURLToPath(import.meta.url))).digest("hex").slice(0, 12);
 const page = `<!doctype html>
 <html lang="en">
 <head>
@@ -54,6 +55,7 @@ function fit() {
   stage.style.transform = "translate(" + (innerWidth - 1920 * s) / 2 + "px," + (innerHeight - 720 * s) / 2 + "px) scale(" + s + ")";
 }
 addEventListener("resize", fit);
+addEventListener("load", fit); // a WebView can report 0×0 until its first layout
 
 class DCLogic {
   constructor(props) { this.props = props || {}; this.state = {}; }
@@ -129,7 +131,9 @@ function render() {
   const scope = L.renderVals();
   const frag = document.createDocumentFragment();
   templates[current].childNodes.forEach((c) => build(c, scope, frag));
-  stage.replaceChildren(frag);
+  // Not replaceChildren(): the head unit's WebView predates it (Chrome 86) and the page stayed black.
+  stage.textContent = "";
+  stage.appendChild(frag);
 }
 function go(name) { current = name; location.hash = name; render(); }
 
