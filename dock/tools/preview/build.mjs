@@ -26,6 +26,7 @@ for (const name of files) {
   screens[name] = { html: xdc, code };
 }
 
+const HASH = createHash("sha256").update(JSON.stringify(screens)).digest("hex").slice(0, 12);
 const page = `<!doctype html>
 <html lang="en">
 <head>
@@ -35,11 +36,14 @@ const page = `<!doctype html>
 ${[...head].join("\n")}
 <style>
 html,body{margin:0;height:100%;background:#000;overflow:hidden}
+#live{position:fixed;right:10px;bottom:10px;z-index:9;padding:6px 12px;border-radius:14px;background:rgba(0,0,0,0.75);color:#3DDC97;font:600 13px system-ui,sans-serif;pointer-events:none}
+#live.up{background:#2E8BFF;color:#fff;font-size:20px;padding:12px 20px}
 #stage{position:absolute;left:0;top:0;width:1920px;height:720px;transform-origin:0 0}
 </style>
 </head>
 <body>
 <div id="stage"></div>
+<div id="live">LIVE · ${HASH}</div>
 <script>
 const SCREENS = ${JSON.stringify(screens)};
 const stage = document.getElementById("stage");
@@ -129,6 +133,23 @@ function render() {
 }
 function go(name) { current = name; location.hash = name; render(); }
 
+// Auto-refresh: check version.json every 3 s; reload when the build hash changes.
+const MY_HASH = "${HASH}";
+const live = document.getElementById("live");
+let lastOk = Date.now();
+setInterval(async () => {
+  try {
+    const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+    const v = await r.json();
+    lastOk = Date.now();
+    if (v.hash && v.hash !== MY_HASH) {
+      live.className = "up"; live.textContent = "New version — updating…";
+      setTimeout(() => location.replace(location.pathname + "?v=" + v.hash + location.hash), 600);
+    }
+  } catch (e) {}
+  if (live.className !== "up") live.textContent = (Date.now() - lastOk < 10000 ? "LIVE · " : "OFFLINE · ") + MY_HASH;
+}, 3000);
+
 fit();
 go(SCREENS[location.hash.slice(1)] ? location.hash.slice(1) : Object.keys(SCREENS)[0]);
 </script>
@@ -138,6 +159,5 @@ go(SCREENS[location.hash.slice(1)] ? location.hash.slice(1) : Object.keys(SCREEN
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, "index.html"), page);
 // Tiny file the head unit polls every few seconds; reload the page only when "hash" changes.
-const hash = createHash("sha256").update(page).digest("hex").slice(0, 12);
-writeFileSync(join(out, "version.json"), JSON.stringify({ hash, built: new Date().toISOString() }) + "\n");
+writeFileSync(join(out, "version.json"), JSON.stringify({ hash: HASH, built: new Date().toISOString() }) + "\n");
 console.log("preview: " + files.join(", ") + " → " + join(out, "index.html"));
