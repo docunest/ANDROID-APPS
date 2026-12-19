@@ -12,9 +12,9 @@ Living list of design decisions for the coding agent. Mirrors the "Build spec" b
 - **Primary zone** on the left, **full height**. Default app Waze, but any app can go there.
 - **Menu strip** on the driver side (left): a narrow vertical strip, scrollable, with big buttons. No Phone, no Caravan. Replaces the bottom bar. Buttons:
   - **Home**: the two-zone home screen described here.
-  - **Bookmarks**: every destination sent to the car, the same view as in the Dock app.
-  - **Explore**: nearby POIs, from the Dock app.
-  - **Video**: shrinks the map (Second biggest) and lets the owner start YouTube or one of the installed video apps. **Must show the real YouTube website**, not a stripped-down player.
+  - **Bookmarks**: the **send-to-car destination explorer**. It lists every destination sent to the car to browse and pick from, the same view as in the Dock app.
+  - **Explore**: shows the **POIs already indexed** by the Dock app, nearest first.
+  - **Video**: shrinks the map (Second biggest) and **loads YouTube over the secondary zone**, covering the widget pages (status bar and slider stay). Other installed video apps can be started from there. Close returns to Home. **Must show the real YouTube website**, not a stripped-down player.
   - **What's here**: what is around the car right now, such as factories, museums, military sites and landmarks, each with a short, plain explanation. Made for a curious kid who just saw something cool out of the window and wants to know more. Big cards, nearest first, no typing.
   - **Apps**: every app installed on the unit, with a **list edit mode** to hide and reorder apps (there are too many). **Settings** is one of these apps, not a strip button: all of the app's settings live there and nowhere else.
 - **Secondary zone** on the right: **swipeable pages of widgets** (like an iPhone home screen): one overview page plus separate pages (e.g. Radio, Caravan). The overview has the radio widget on top and, filling the rest, a **travel overview**: the whole journey on an **OpenStreetMap** map, the part already driven, the car's position, km driven, km left, speed and a **moving average speed over the last 15 minutes** (so a short stop doesn't drop it to zero). **POIs are hidden by default** (a toggle shows them). No app tabs or small buttons there.
@@ -61,7 +61,8 @@ Living list of design decisions for the coding agent. Mirrors the "Build spec" b
 - Source: dock/tools/preview/ on main. This spec: dock/tools/preview/SPEC.md.
 
 ## 10. Radio (replaces Spotify)
-- **Internet radio** only: there is no FM tuner on the unit. Stations come from a free directory, no account needed.
+- **Real internet radio** only: live streams of real stations, no mock or demo data. There is no FM tuner on the unit. Stations come from a free directory, no account needed.
+- **Default start**: on first run, before anything is learned, start with **stations from Vilnius, Lithuania** (directory filtered by country LT and town Vilnius).
 - Radio widget, kept compact: **one top line** with station name and what's playing; tapping it opens **browsing mode** in the full secondary area. Below, four big buttons: **play/pause · previous · next · recording**. No small station previews.
 - **Taste**: the owner likes **pop, dance and rock**. The app should work out the best way to find and rank stations for these genres (directory tags, the 3-minute keep/skip signal, favourites), learn from what is kept or skipped, and suggest similar stations.
 - **Track what plays (important)**: log every station played and, where the stream sends it, the **now-playing metadata** (ICY StreamTitle: artist and title), with time listened. Use it to show the song on screen, split recordings into songs, and **guess what the owner likes** (kept 3+ min, favourited, repeated) and dislikes (skipped early, blocked), by song, artist, genre and station.

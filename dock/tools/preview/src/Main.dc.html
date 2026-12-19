@@ -249,6 +249,12 @@ button{font-family:inherit;cursor:pointer}
 
 </div>
 
+<sc-if value="{{videoOn}}" hint-placeholder-val="{{ false }}">
+<div class="tile" style="position:absolute;left:0;right:0;top:96px;bottom:68px;box-sizing:border-box;padding:12px;display:flex;flex-direction:column;gap:12px;background:#0B1017">
+<div style="display:flex;align-items:center;gap:12px"><span style="font-size:24px;font-weight:600">YouTube</span><span style="flex:1;min-width:0;font-size:18px;color:#8D9AAB;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">youtube.com · real website</span><button onClick="{{closeVideo}}" class="chip" style="flex:none">Close</button></div>
+<div style="flex:1;min-height:0;border-radius:16px;background:#000000;display:flex;align-items:center;justify-content:center"><svg width="96" height="96" viewBox="0 0 24 24" fill="#E6ECF3" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg></div>
+</div>
+</sc-if>
 <div style="flex:none;height:56px;display:flex;align-items:center;justify-content:space-between">
 <div style="display:flex;align-items:center;gap:8px;padding-left:8px" aria-hidden="true"><sc-for list="{{dots}}" as="d" hint-placeholder-count="8"><span style="width:14px;height:14px;border-radius:7px;background:{{d.bg}}"></span></sc-for></div>
 <div role="group" aria-label="Screen priority" style="display:flex;align-items:center;height:56px;padding:0 6px;border-radius:28px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12)">
@@ -285,7 +291,7 @@ button{font-family:inherit;cursor:pointer}
 class Component extends DCLogic {
   constructor(p) {
     super(p);
-    this.state = { focus: 'Home', playing: true, heater: true, pri: 'Waze', sec: 'Widgets', split: 1, st: 0, section: 'Favourites', favs: [0, 1, 4], blocked: [], picker: false, page: 0, back: 0, vm: 12, vn: 8, duck: true, rec: true };
+    this.state = { focus: 'Home', playing: true, heater: true, pri: 'Waze', sec: 'Widgets', split: 1, st: 4, section: 'Favourites', favs: [0, 1, 4], blocked: [], picker: false, page: 0, back: 0, vm: 12, vn: 8, duck: true, rec: true };
     this.holdTimer = null; this.held = false;
   }
   renderVals() {
@@ -344,6 +350,7 @@ class Component extends DCLogic {
     const on = '#3DDC97', off = 'rgba(255,255,255,0.22)';
     return {
       rail,
+      videoOn: s.focus === 'Video', closeVideo: () => this.setState({ focus: 'Home', split: 1, priW: null }),
       primary: pa[0], appColor: pa[2], priColor: pa[2], priMono: pa[1], priGeneric: ['Waze', 'Google Maps', 'OsmAnd', 'MapPal'].indexOf(s.pri) < 0,
       primaryW: curW + 'px', showSecondary: curW < 1760, mapOnly: curW >= 1760,
       stops: splits.map((x, i) => ({ label: 'Priority: ' + x[0], size: i === act ? '24px' : '12px', dot: i === act ? '#2E8BFF' : 'rgba(255,255,255,0.4)', glow: i === act ? '0 0 16px rgba(46,139,255,0.6)' : 'none', pick: () => this.setState({ split: i, priW: null }) })),
