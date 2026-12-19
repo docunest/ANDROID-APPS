@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Launch and navigate</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#04060A}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit;cursor:pointer}
+.tile{background:linear-gradient(180deg,#111821 0%,#0B1017 100%);border:1px solid rgba(255,255,255,0.07);border-radius:20px;box-shadow:inset 0 1px 0 rgba(255,255,255,0.05),0 10px 30px rgba(0,0,0,0.45)}
+.row{display:flex;align-items:center;gap:16px;border-radius:16px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);color:#E6ECF3;text-align:left}
+.row:hover,.dock:hover,.app:hover{background:rgba(46,139,255,0.14)}
+</style>
+</helmet>
+<div style="width:1920px;height:720px;box-sizing:border-box;background:radial-gradient(120% 90% at 50% -10%,#0E1622 0%,#04060A 60%);font-family:'Barlow',system-ui,sans-serif;color:#E6ECF3;display:flex;flex-direction:column;overflow:hidden">
+
+<header style="height:64px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 32px;border-bottom:1px solid rgba(255,255,255,0.05)">
+<div style="display:flex;align-items:baseline;gap:18px">
+<span style="font-family:'Barlow Condensed',sans-serif;font-size:34px;font-weight:600">21:04</span>
+<span style="font-size:22px;font-weight:600;letter-spacing:2px;color:#9CC8FF">LAUNCH</span>
+</div>
+<span style="font-size:15px;font-weight:600;letter-spacing:1px;color:#8D9AAB">ROTATE TO MOVE · PRESS TO OPEN · PUSH LEFT FOR BACK</span>
+</header>
+
+<main style="flex:1;display:flex;gap:16px;padding:16px 24px;min-height:0">
+
+<section class="tile" style="width:540px;flex:none;box-sizing:border-box;padding:22px;display:flex;flex-direction:column;gap:12px">
+<span style="font-size:15px;font-weight:600;letter-spacing:1.5px;color:#8D9AAB">NAVIGATE WITH</span>
+<sc-for list="{{engines}}" as="e" hint-placeholder-count="4">
+<button onClick="{{e.pick}}" class="row" style="height:96px;padding:0 20px;border:2px solid {{e.ring}};background:{{e.bg}}">
+<span style="width:56px;height:56px;flex:none;border-radius:14px;background:{{e.tint}};display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-size:28px;font-weight:600;color:#04060A">{{e.mono}}</span>
+<span style="display:flex;flex-direction:column;flex:1"><span style="font-size:22px;font-weight:600">{{e.name}}</span><span style="font-size:16px;color:#8D9AAB">{{e.note}}</span></span>
+<span style="width:26px;height:26px;border-radius:13px;border:2px solid {{e.ring}};display:flex;align-items:center;justify-content:center"><span style="width:12px;height:12px;border-radius:6px;background:{{e.dot}}"></span></span>
+</button>
+</sc-for>
+</section>
+
+<section class="tile" style="width:640px;flex:none;box-sizing:border-box;padding:22px;display:flex;flex-direction:column;gap:12px">
+<span style="font-size:15px;font-weight:600;letter-spacing:1.5px;color:#8D9AAB">GO TO · OPENS IN {{engineUpper}}</span>
+<a href="Main.dc.html" class="row" style="height:96px;padding:0 20px"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#9CC8FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20L12 4l9 16Z M12 20v-5"></path></svg><span style="display:flex;flex-direction:column;flex:1"><span style="font-size:22px;font-weight:600">Tonight's campsite</span><span style="font-size:16px;color:#8D9AAB">From MapPal · 38 km</span></span><span style="font-size:18px;color:#B6C1CE">34 min</span></a>
+<a href="Main.dc.html" class="row" style="height:96px;padding:0 20px"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#9CC8FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16 M3 21h12 M14 9h2a2 2 0 0 1 2 2v5a2 2 0 0 0 4 0V8l-3-3"></path></svg><span style="display:flex;flex-direction:column;flex:1"><span style="font-size:22px;font-weight:600">Nearest LPG on route</span><span style="font-size:16px;color:#8D9AAB">Caravan-friendly forecourt</span></span><span style="font-size:18px;color:#B6C1CE">9 min</span></a>
+<a href="Main.dc.html" class="row" style="height:96px;padding:0 20px"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#9CC8FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h2l2 11h11l2-8H7 M9 20a1 1 0 1 0 0-2a1 1 0 0 0 0 2 M17 20a1 1 0 1 0 0-2a1 1 0 0 0 0 2"></path></svg><span style="display:flex;flex-direction:column;flex:1"><span style="font-size:22px;font-weight:600">Supermarket with big parking</span><span style="font-size:16px;color:#8D9AAB">Fits car + caravan</span></span><span style="font-size:18px;color:#B6C1CE">12 min</span></a>
+<a href="Main.dc.html" class="row" style="height:96px;padding:0 20px"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#9CC8FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8 M5 10v10h14V10"></path></svg><span style="display:flex;flex-direction:column;flex:1"><span style="font-size:22px;font-weight:600">Home</span><span style="font-size:16px;color:#8D9AAB">Saved place</span></span><span style="font-size:18px;color:#B6C1CE">—</span></a>
+</section>
+
+<section style="flex:1;display:flex;flex-direction:column;gap:16px;min-width:0">
+<div class="tile" style="box-sizing:border-box;padding:20px 22px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:15px;font-weight:600;letter-spacing:1.5px;color:#8D9AAB">SENT FROM PHONE</span><span style="font-size:14px;font-weight:600;color:#04060A;background:#2E8BFF;padding:3px 10px;border-radius:10px">2 NEW</span></div>
+<a href="Main.dc.html" class="row" style="height:72px;padding:0 16px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#3DDC97" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"></path></svg><span style="display:flex;flex-direction:column;flex:1;min-width:0"><span style="font-size:19px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Shipwreck viewpoint, coast road</span><span style="font-size:15px;color:#8D9AAB">Maps link · 2 min ago</span></span></a>
+<a href="Main.dc.html" class="row" style="height:72px;padding:0 16px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#9CC8FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1 M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"></path></svg><span style="display:flex;flex-direction:column;flex:1;min-width:0"><span style="font-size:19px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">mappal · campsite details page</span><span style="font-size:15px;color:#8D9AAB">Web link · 14 min ago</span></span></a>
+</div>
+<div class="tile" style="flex:1;box-sizing:border-box;padding:16px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
+<sc-for list="{{apps}}" as="a" hint-placeholder-count="8">
+<button class="app" style="border:none;border-radius:14px;background:transparent;color:#E6ECF3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px"><span style="width:44px;height:44px;border-radius:12px;background:{{a.tint}}"></span><span style="font-size:15px;font-weight:500">{{a.name}}</span></button>
+</sc-for>
+</div>
+</section>
+</main>
+
+<nav style="height:112px;flex:none;box-sizing:border-box;padding:0 24px 16px;display:flex;gap:12px">
+<sc-for list="{{dock}}" as="item" hint-placeholder-count="9">
+<a href="{{item.href}}" class="dock" aria-label="{{item.label}}" style="flex:1;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:{{item.fg}};background:{{item.bg}};border:2px solid {{item.ring}};box-shadow:{{item.glow}}">
+<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{item.d}}"></path></svg>
+<span style="font-size:16px;font-weight:600;letter-spacing:0.5px">{{item.label}}</span>
+</a>
+</sc-for>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1920,"height":720}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { eng: 'Google Maps' }; }
+  renderVals() {
+    const s = this.state;
+    const list = [
+      ['Google Maps', 'G', '#7FB2FF', 'Traffic, lanes · turn info on Home'],
+      ['Waze', 'W', '#7FE0F0', 'Live hazards and speed traps'],
+      ['OsmAnd', 'O', '#F2C46B', 'Offline · truck/caravan profile'],
+      ['MapPal', 'M', '#8BE3B5', 'Family spots, campsites, curiosities']
+    ];
+    const engines = list.map(([name, mono, tint, note]) => {
+      const on = s.eng === name;
+      return { name, mono, tint, note,
+        ring: on ? '#2E8BFF' : 'rgba(255,255,255,0.08)',
+        bg: on ? 'rgba(46,139,255,0.12)' : 'rgba(255,255,255,0.03)',
+        dot: on ? '#2E8BFF' : 'transparent',
+        pick: () => this.setState({ eng: name }) };
+    });
+    const apps = [['Spotify', '#3DDC97'], ['YT Music', '#FF6B6B'], ['Phone', '#9CC8FF'], ['Camera', '#C9D3DE'], ['Browser', '#7FE0F0'], ['Files', '#F2C46B'], ['Car setup', '#8D9AAB'], ['Home Asst.', '#FFB27F']].map(([name, tint]) => ({ name, tint }));
+    const items = [
+      ['Home', 'M3 11l9-8 9 8 M5 10v10h14V10 M10 20v-6h4v6', 'Main.dc.html'],
+      ['Navigate', 'M12 2 L20 21 L12 17 L4 21 Z', '#'],
+      ['Media', 'M9 18V5l11-2v13 M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0 M20 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0', 'Main.dc.html'],
+      ['Phone', 'M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z', '#'],
+      ['Caravan', 'M2 17V8a2 2 0 0 1 2-2h11a5 5 0 0 1 5 5v6H2 M6 10h4v4H6z M13 10h3 M20 17h3 M9 19a2 2 0 1 1-4 0a2 2 0 1 1 4 0', 'Camper.dc.html'],
+      ['Vehicle', 'M3 17v-4l2-5h14l2 5v4H3 M3 13h18 M6 17v2 M18 17v2 M7 15h1 M16 15h1', '#'],
+      ['Apps', 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z', '#'],
+      ['Settings', 'M4 6h9 M17 6h3 M4 12h3 M11 12h9 M4 18h11 M19 18h1 M15 4v4 M9 10v4 M17 16v4', '#'],
+      ['BMW menu', 'M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18 M12 8a4 4 0 1 1 0 8a4 4 0 1 1 0-8 M12 3v3', '#']
+    ];
+    const dock = items.map(([label, d, href]) => {
+      const on = label === 'Navigate';
+      return { label, d, href,
+        fg: on ? '#FFFFFF' : '#B6C1CE',
+        bg: on ? 'rgba(46,139,255,0.16)' : 'rgba(255,255,255,0.03)',
+        ring: on ? '#2E8BFF' : 'rgba(255,255,255,0.06)',
+        glow: on ? '0 0 24px rgba(46,139,255,0.35)' : 'none' };
+    });
+    return { engines, apps, dock, engineUpper: s.eng.toUpperCase() };
+  }
+}
+</script>
+</body>
+</html>

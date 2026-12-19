@@ -2,6 +2,7 @@ name: Ponas games
 
 # Validates every game and publishes https://docunest.github.io/ANDROID-APPS/ponas/ :
 # the iPhone/browser web app and manifest.json, which the tablet syncs from.
+# Also publishes the Dock car-home preview at /dock-preview/.
 # Also publishes the Reelbox web app at /reelbox/ and its native app for Expo Go at
 # /reelbox/app/ (GitHub Pages is one site per repo,
 # so every app's pages are built here together).
@@ -19,6 +20,7 @@ on:
       - "reelbox/package*.json"
       - "reelbox/vite.config.ts"
       - "reelbox/native/**"
+      - "dock/tools/preview/**"
       - ".github/workflows/ponas-pages.yml"
   workflow_dispatch:
 
@@ -50,6 +52,9 @@ jobs:
           printf '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=ponas/"><a href="ponas/">Ponas</a>\n' > _site/index.html
           touch _site/.nojekyll
           find _site -type f | sort
+
+      - name: Build Dock car-home preview (no login, for the head unit browser)
+        run: node dock/tools/preview/build.mjs _site/dock-preview
 
       - name: Build Reelbox web app (iPhone / Mac / browser)
         working-directory: reelbox
