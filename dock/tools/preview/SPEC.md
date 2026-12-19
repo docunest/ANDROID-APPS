@@ -53,6 +53,8 @@ Living list of design decisions for the coding agent. Mirrors the "Build spec" b
 - **Internet radio** only: there is no FM tuner on the unit. Stations come from a free directory, no account needed.
 - Easy tuning: big ◀ ▶ buttons and a strip of 5 stations with the current one in the middle. The iDrive knob turns the strip.
 - Genre filters: Favourites (default), All, Chill, Rock, Local, News, Kids.
+- Player **simple mode**: only ◀ back, play/pause, ▶ forward. Back/forward jump between radio stations, so tapping keeps flicking through streams. (Second mode: to be specified.)
+- **Steering wheel buttons** must work: next/previous = next/previous station (or recording in Offline mode), plus play/pause. On the KSW unit these arrive through the MCU (see Dock's McuKeys.kt) and/or as media key events.
 - Now playing: station tile, name, stream info, big play/pause.
 
 ## 11. Offline radio library (dead zones)
