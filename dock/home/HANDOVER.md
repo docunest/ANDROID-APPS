@@ -56,6 +56,10 @@ into Car home, trip averages, wheel test page, offline OSM tile cache, radio tas
 
 ## Update 2026-12-20 afternoon (next session: read this first)
 
+**Open incident: read [`INCIDENT-2026-12-20.md`](INCIDENT-2026-12-20.md) first.** It has the timeline,
+what is and isn't understood, what was shipped, and step by step how to finish the fix once the car
+talks again.
+
 - **Waze in the map area works** (owner confirmed). The KSW unit embeds via `am display move-stack`.
 - **Remote debugging** (Dock ≥ 118): queue a root shell command or `#screenshot` on MapPal
   `POST /api/dock/debug {cmd, wait}` with an agent token (issue one with the MapPal connector's
