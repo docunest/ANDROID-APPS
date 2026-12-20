@@ -54,6 +54,34 @@ into Car home, trip averages, wheel test page, offline OSM tile cache, radio tas
    a first sync with existing taste uploads), wheel test page, Car home as HOME, route restored after
    a cold start (`restoreRoute`, Dock's trip ≤ 6 h old).
 
+## Update 2026-12-20 evening: v2 by default, v1 only on request (owner's decision)
+
+Car home (v2) is the only UI. Dock (v1) runs as its **backend only** whenever Car home is installed
+(`DockMode` in Dock: root, inbox sync, debug log, remote debugging, updates, GPS/Wi-Fi doctors, trip
+from Waze, police and average-speed alerts). v1's own screens (floating button, place cards, new-place
+notifications, mini-map) come up only when the owner opens v1: Car home rail **Dock v1** (Waze full
+screen with v1's tools), Dock's icon, "Show button" or the mini-map shortcut. They go away when Car
+home comes back to the front (`HomeLink v1 off` in Car home's `onStart`).
+
+Why: v1 and v2 fought over Waze. v1's card sent a name-only Waze link, and v1's link check
+force-restarted Waze. Car home's health check then fell back to a freeform window (the owner's photo:
+Waze with a title bar), and before that it restarted Waze by itself.
+
+Now:
+- New places sent to the car show as a **card in Car home**: Drive with Waze = Car home's link with
+  coordinates (also the trip's destination via `HomeLink opened`), or Later (`seen`).
+- Car home's health check **never starts or moves Waze**. A map-area failure that can pass (Dock or
+  root not ready) is retried in place. Only Android refusing displays uses the window.
+
+v1 features with no v2 equivalent yet (decide with the owner):
+- **mini-map**: v2 has the travel map;
+- **detours / nearby list from the button**: v2 has Explore and What's here;
+- **hold 3 s on a Waze button = restart Waze, then send**: v2 has long-press Home;
+- **police and average-speed zone flashes**: still Dock overlays, kept on as alerts.
+
+Drives backup got HTTP 400 for 2026-12-20. Car home 2.34 logs MapPal's reason
+(`DRIVES to MapPal … HTTP 400 …`): check it.
+
 ## Update 2026-12-20 afternoon (next session: read this first)
 
 **Open incident: read [`INCIDENT-2026-12-20.md`](INCIDENT-2026-12-20.md) first.** It has the timeline,
