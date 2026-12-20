@@ -54,6 +54,21 @@ into Car home, trip averages, wheel test page, offline OSM tile cache, radio tas
    a first sync with existing taste uploads), wheel test page, Car home as HOME, route restored after
    a cold start (`restoreRoute`, Dock's trip ≤ 6 h old).
 
+## Update 2026-12-20 night (read first)
+
+- **Waze code rolled back to Car home 2.23** (owner: "the original release was working"). Embed.kt is
+  the 2.23 file. The health check only wakes Dock and logs memory: no map-area retries, no page
+  reloads, never starts or moves Waze.
+- **Freeform windows OFF for good.** `enable_freeform_support` is set to 0 by Car home's
+  checkWindowing and Dock's installer, and never set to 1. A maximised freeform Waze stayed above
+  the home screen: Home "did nothing" until Waze was killed. It takes effect after the unit's next
+  start. Side effect: apps "beside" the map (Video's Chrome and apps, Explore's Google Maps) open
+  full screen.
+- **Floating button in v2** (`FloatButton.kt`). Shown only when Car home isn't in front and Waze is
+  (usage events; GET_USAGE_STATS granted through Dock's root allowlist). Tap: the last 6 sent places
+  (Waze link with coordinates, `opened`) and Car home.
+- **Dock updater:** no root yet → retry at the next check, not 30 min later.
+
 ## Update 2026-12-20 evening: v2 by default, v1 only on request (owner's decision)
 
 Car home (v2) is the only UI. Dock (v1) runs as its **backend only** whenever Car home is installed
