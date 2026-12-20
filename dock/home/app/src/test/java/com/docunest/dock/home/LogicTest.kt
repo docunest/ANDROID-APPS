@@ -170,43 +170,50 @@ class StreamQualityTest {
         com.docunest.dock.home.radio.Station(id, name, url, cc, "", "", emptyList(), codec, br, 0, 0, null, null)
     private val Q = com.docunest.dock.home.radio.Quality
 
-    @Test fun sameStationPlaysItsBestStreamAndKeepsItsId() {
+    @Test fun sameStationPlaysItsBestStreamUpToTheCapAndKeepsItsId() {
         val list = listOf(
             st("a", "ZIP FM", "http://z/128.mp3", "mp3", 128),
             st("b", "Zip FM [AAC 64]", "http://z/64.aac", "aac", 64),
             st("c", "ZIP FM 320", "http://z/320.mp3", "mp3", 320),
+            st("f", "ZIP FM 192", "http://z/192.mp3", "mp3", 192),
             st("d", "Zip FM is Kasetes", "http://k/192", "mp3", 192),
             st("e", "ZIP FM", "http://other/128", "mp3", 128, cc = "JM"),
         )
         val out = Q.upgradeStreams(list)
-        assertEquals(listOf("a", "b", "c", "d", "e"), out.map { it.id })
-        assertEquals("http://z/320.mp3", out[0].url); assertEquals("http://z/128.mp3", out[0].alt); assertEquals(320, out[0].bitrate)
-        assertEquals("http://z/320.mp3", out[1].url)
-        assertEquals("", out[2].alt) // already the best
-        assertEquals("http://k/192", out[3].url) // another channel
-        assertEquals("http://other/128", out[4].url) // another country
+        assertEquals(listOf("a", "b", "c", "f", "d", "e"), out.map { it.id })
+        assertEquals("http://z/192.mp3", out[0].url); assertEquals("http://z/128.mp3", out[0].alt); assertEquals(192, out[0].bitrate)
+        assertEquals("http://z/192.mp3", out[1].url)
+        assertEquals("http://z/192.mp3", out[2].url) // 320 listed: the 192 one plays (cap)
+        assertEquals("", out[3].alt) // already the best
+        assertEquals("http://k/192", out[4].url) // another channel
+        assertEquals("http://other/128", out[5].url) // another country
     }
 
-    @Test fun qualityNotRawBitRate() {
-        // AAC 128 sounds better than MP3 160; past "enough" the smaller stream wins; FLAC only as a last resort.
+    @Test fun qualityNotRawBitRateAndTheCap() {
+        // AAC 128 sounds better than MP3 160; AAC 192 beats MP3 192; over 192 only without a smaller one; never FLAC.
         assertTrue(Q.better(st("a", "x", "u1", "mp3", 160), st("b", "x", "u2", "aac", 128)))
-        assertTrue(Q.better(st("a", "x", "u1", "mp3", 320), st("b", "x", "u2", "aac", 256)))
+        assertTrue(Q.better(st("a", "x", "u1", "mp3", 192), st("b", "x", "u2", "aac", 192)))
+        assertFalse(Q.better(st("a", "x", "u1", "mp3", 128), st("b", "x", "u2", "mp3", 320)))
+        assertTrue(Q.better(st("a", "x", "u1", "mp3", 320), st("b", "x", "u2", "mp3", 128)))
+        assertTrue(Q.better(st("a", "x", "u1", "mp3", 320), st("b", "x", "u2", "mp3", 256)))
         assertFalse(Q.better(st("a", "x", "u1", "mp3", 128), st("b", "x", "u2", "flac", 1411)))
         assertTrue(Q.better(st("a", "x", "u1", "mp3", 96), st("b", "x", "u2", "opus", 128)))
     }
 
     @Test fun badUrlsAreNeverPicked() {
-        val list = listOf(st("a", "R", "http://r/128", "mp3", 128), st("b", "R", "http://r/320", "mp3", 320))
-        assertEquals("http://r/128", Q.upgradeStreams(list, setOf("http://r/320"))[0].url)
+        val list = listOf(st("a", "R", "http://r/128", "mp3", 128), st("b", "R", "http://r/192", "mp3", 192))
+        assertEquals("http://r/128", Q.upgradeStreams(list, setOf("http://r/192"))[0].url)
     }
 
-    @Test fun higherVariantsOnlyWhenTheUrlCarriesTheRate() {
-        assertEquals(listOf("https://stream1.zipfm.lt/zipfm320.mp3" to 320, "https://stream1.zipfm.lt/zipfm256.mp3" to 256, "https://stream1.zipfm.lt/zipfm192.mp3" to 192),
-            Q.higherVariants("https://stream1.zipfm.lt/zipfm128.mp3", 128))
-        assertEquals(listOf("http://s.lt:8000/live/320" to 320, "http://s.lt:8000/live/256" to 256), Q.higherVariants("http://s.lt:8000/live/192", 192))
-        assertTrue(Q.higherVariants("http://s.lt:8000/stream", 128).isEmpty()) // no rate in the URL (the port doesn't count)
-        assertTrue(Q.higherVariants("http://s.lt/radio1/128", 64).isEmpty()) // the number isn't the bit rate
-        assertTrue(Q.higherVariants("http://s.lt/a128/b64", 128).isEmpty()) // ambiguous
-        assertTrue(Q.higherVariants("http://s.lt/x320.mp3", 320).isEmpty())
+    @Test fun variantsOnlyWhenTheUrlCarriesTheRateAndUpToTheCap() {
+        assertEquals(listOf("https://stream1.zipfm.lt/zipfm192.mp3" to 192, "https://stream1.zipfm.lt/zipfm160.mp3" to 160),
+            Q.betterVariants("https://stream1.zipfm.lt/zipfm128.mp3", 128))
+        assertEquals(listOf("http://s.lt:8000/live/192" to 192), Q.betterVariants("http://s.lt:8000/live/320", 320)) // over the cap: down to it
+        assertTrue(Q.betterVariants("http://s.lt:8000/live/192", 192).isEmpty())
+        assertTrue(Q.betterVariants("http://s.lt:8000/stream", 128).isEmpty()) // no rate in the URL (the port doesn't count)
+        assertTrue(Q.betterVariants("http://s.lt/radio1/128", 64).isEmpty()) // the number isn't the bit rate
+        assertTrue(Q.betterVariants("http://s.lt/a128/b64", 128).isEmpty()) // ambiguous
+        assertTrue(Q.wantsProbe(st("a", "x", "u", "mp3", 128))); assertTrue(Q.wantsProbe(st("a", "x", "u", "mp3", 320)))
+        assertFalse(Q.wantsProbe(st("a", "x", "u", "mp3", 192))); assertFalse(Q.wantsProbe(st("a", "x", "u", "aac", 128)))
     }
 }

@@ -105,19 +105,19 @@
       </div>
     </div>
 
-    <!-- 4 Weather: rain / sun map by hour, 7 days, here or at the destination -->
-    <div class="page tile vg10" id="wxPage" style="padding:14px 16px">
-      <div class="headrow"><div class="hg8" id="wxWhere"></div><div class="hg8" id="wxLayers"></div><button class="chip close">Close</button></div>
-      <div id="wxBody">
-      <div id="wxMain">
-      <div style="flex:1;min-height:0;position:relative">
-        <div id="wxMap" class="osm" style="position:absolute;left:0;top:0;width:100%;height:100%;border-radius:16px"></div>
-        <div class="vg8" style="position:absolute;right:12px;top:12px"><button class="round64" id="wxIn" aria-label="Zoom in" style="background:rgba(6,10,16,0.88)"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14 M12 5v14"></path></svg></button><button class="round64" id="wxOut" aria-label="Zoom out" style="background:rgba(6,10,16,0.88)"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"></path></svg></button></div>
-        <div id="wxLegend" style="position:absolute;left:12px;bottom:12px;padding:6px 12px;border-radius:12px;background:rgba(6,10,16,0.88);display:flex;align-items:center;gap:10px;font-size:18px;color:#B6C1CE"></div>
-      </div>
-      <div class="hg10" style="align-items:center;flex:none"><button class="round64" id="wxPrev" aria-label="One hour earlier"><svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 5v14L9 12z"></path></svg></button><div class="vg8" style="flex:1;min-width:0"><span id="wxWhen" class="ell" style="font-size:22px;font-weight:600">–</span><div class="bar" id="wxBar"><div></div></div></div><button class="round64" id="wxNext" aria-label="One hour later"><svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 5v14l10-7z"></path></svg></button></div>
-      </div>
-      <div class="hg8" id="wxDays" style="flex:none"></div>
+    <!-- 4 Weather: rain / sun map by hour, 7 days, here or at the destination. Like the travel tile
+         (owner, 2026-12-20): the map fills the page, the buttons float over it. -->
+    <div class="page tile wxpage" id="wxPage">
+      <div id="wxMap" class="osm"></div>
+      <div class="wxtop"><div class="hg8" id="wxWhere"></div><div class="hg8" id="wxLayers"></div></div>
+      <button class="chip close wxclose">Close</button>
+      <div class="vg8 wxzoom"><button class="round64 fl" id="wxIn" aria-label="Zoom in"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14 M12 5v14"></path></svg></button><button class="round64 fl" id="wxOut" aria-label="Zoom out"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"></path></svg></button></div>
+      <div class="wxbottom">
+        <div id="wxLegend" class="wxlegend"></div>
+        <div class="wxcard vg8">
+          <div class="hg10" style="align-items:center"><button class="round64 fl" id="wxPrev" aria-label="One hour earlier"><svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 5v14L9 12z"></path></svg></button><div class="vg8" style="flex:1;min-width:0"><span id="wxWhen" class="ell" style="font-size:22px;font-weight:600">–</span><div class="bar" id="wxBar"><div></div></div></div><button class="round64 fl" id="wxNext" aria-label="One hour later"><svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 5v14l10-7z"></path></svg></button></div>
+          <div class="hg8" id="wxDays"></div>
+        </div>
       </div>
     </div>
 
@@ -166,10 +166,6 @@
     <div id="panelBody" style="flex:1;min-height:0" class="scrolly"></div>
   </div>
 
-  <div class="bottombar">
-    <div class="hg8" id="dots" style="padding-left:8px;align-items:center" aria-hidden="true"></div>
-    <div class="stops" id="stops" role="group" aria-label="Screen priority"></div>
-  </div>
 </section>
 </div>
 </div>

@@ -104,10 +104,7 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .bar{height:10px;border-radius:5px;background:rgba(255,255,255,0.1)}
 .bar div{height:10px;border-radius:5px;background:#2E8BFF;width:0}
 
-.panel{position:absolute;left:0;right:0;top:96px;bottom:68px;box-sizing:border-box;padding:14px;background:#0B1017;display:none;z-index:2}
-.bottombar{flex:none;height:56px;display:flex;align-items:center;justify-content:space-between}
-.bottombar .hg8 span{width:14px;height:14px;border-radius:7px;background:rgba(255,255,255,0.3)}
-.bottombar .hg8 span.on{background:#E6ECF3}
+.panel{position:absolute;left:0;right:0;top:96px;bottom:0;box-sizing:border-box;padding:14px;background:#0B1017;display:none;z-index:2}
 .stops{display:flex;align-items:center;height:56px;padding:0 6px;border-radius:28px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12)}
 .stop{width:52px;height:56px;border:none;background:transparent;display:flex;align-items:center;justify-content:center;padding:0}
 .stop span{width:12px;height:12px;border-radius:14px;background:rgba(255,255,255,0.4)}
@@ -146,12 +143,19 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 #panelTools{min-width:0;overflow-x:auto;scrollbar-width:none;flex:0 1 auto}#panelTools::-webkit-scrollbar{display:none}
 .wxcanvas{position:absolute;left:0;top:0;width:100%;height:100%;image-rendering:auto;pointer-events:none}
 .sw{display:inline-block;width:22px;height:14px;border-radius:4px;vertical-align:middle;margin-right:4px}
-/* Weather: narrow = day cards under the map; wide = day cards in a column on the passenger side, map taller. */
-#wxBody{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}
-#wxMain{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;gap:10px}
-#wxPage.wide #wxBody{flex-direction:row}
-#wxPage.wide #wxDays{flex-direction:column;width:250px;overflow-y:auto;scrollbar-width:none}
-#wxPage.wide .day{flex:1 0 auto;flex-direction:row;justify-content:space-between;align-items:center;padding:4px 12px;min-height:56px}
+/* Weather (like the travel tile): the map fills the page, buttons float over it. */
+.wxpage{position:relative;overflow:hidden;padding:0}
+.wxpage .osm#wxMap{position:absolute;left:0;top:0;right:0;bottom:0}
+.wxtop{position:absolute;left:12px;top:12px;right:150px;display:flex;flex-wrap:wrap;gap:8px}
+.wxclose{position:absolute;top:12px;right:12px}
+.wxzoom{position:absolute;right:12px;top:80px}
+.round64.fl{background:rgba(6,10,16,0.88)}
+.wxbottom{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.wxlegend{padding:6px 12px;border-radius:12px;background:rgba(6,10,16,0.88);display:flex;align-items:center;gap:10px;font-size:18px;color:#B6C1CE}
+.wxcard{align-self:stretch;box-sizing:border-box;padding:10px 12px;border-radius:16px;background:rgba(6,10,16,0.88);border:1px solid rgba(255,255,255,0.1)}
+#wxDays:empty{display:none}
+#wxDays .day{padding:4px 2px}
+#wxPage:not(.wide) #wxDays .day span+span{display:none}
 /* What's here cards with a photo */
 .card.ph{flex-direction:row;gap:14px;align-items:flex-start}
 .card.ph img,.card.ph .noimg{width:132px;height:100px;flex:none;border-radius:12px;object-fit:cover;background:#09101A}

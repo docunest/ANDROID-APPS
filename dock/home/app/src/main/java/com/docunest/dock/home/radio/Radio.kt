@@ -371,21 +371,22 @@ object Radio {
     private fun upgradeOf(url: String): Pair<String, Int>? = runCatching {
         val o = JSONObject(prefs.getString("upgrades", "{}")!!).optJSONObject(url) ?: return null
         val u = o.getString("url")
-        if (u in prefs.getStringSet("badUrls", emptySet()).orEmpty()) null else u to o.getInt("br")
+        val br = o.getInt("br")
+        if (br > Quality.CAP || u in prefs.getStringSet("badUrls", emptySet()).orEmpty()) null else u to br
     }.getOrNull()
 
-    /** The URL carries its bit rate (zipfm128.mp3): try 320/256/192 once a week; switch at once if one answers. */
+    /** The URL carries its bit rate (zipfm128.mp3): try up to the 192 cap once a week; switch at once if one answers. */
     private fun probeHigher(s: Station) {
-        if (Quality.effective(s.codec, s.bitrate) >= Quality.PROBE_BELOW) return
-        val tries = Quality.higherVariants(s.url, s.bitrate).filter { it.first !in prefs.getStringSet("badUrls", emptySet()).orEmpty() }
+        if (!Quality.wantsProbe(s)) return
+        val tries = Quality.betterVariants(s.url, s.bitrate).filter { it.first !in prefs.getStringSet("badUrls", emptySet()).orEmpty() }
         if (tries.isEmpty()) return
-        val probed = runCatching { JSONObject(prefs.getString("probed", "{}")!!) }.getOrDefault(JSONObject())
+        val probed = runCatching { JSONObject(prefs.getString("probed192", "{}")!!) }.getOrDefault(JSONObject())
         if (System.currentTimeMillis() - probed.optLong(s.url) < 7 * Directory.DAY) return
         Thread {
             val hit = tries.firstOrNull { (u, br) -> answers(u, br) }
             io.post {
-                val p = runCatching { JSONObject(prefs.getString("probed", "{}")!!) }.getOrDefault(JSONObject())
-                prefs.edit().putString("probed", p.put(s.url, System.currentTimeMillis()).toString()).apply()
+                val p = runCatching { JSONObject(prefs.getString("probed192", "{}")!!) }.getOrDefault(JSONObject())
+                prefs.edit().putString("probed192", p.put(s.url, System.currentTimeMillis()).toString()).apply()
                 if (hit == null) return@post
                 val ups = runCatching { JSONObject(prefs.getString("upgrades", "{}")!!) }.getOrDefault(JSONObject())
                 prefs.edit().putString("upgrades", ups.put(s.url, JSONObject().put("url", hit.first).put("br", hit.second)).toString()).apply()
