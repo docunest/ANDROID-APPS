@@ -38,7 +38,9 @@ function fixGaps(root) {
     var kids = el.children, first = true;
     for (var k = 0; k < kids.length; k++) {
       if (getComputedStyle(kids[k]).position === 'absolute') continue;
-      if (!first) kids[k].style[col ? 'marginTop' : 'marginLeft'] = g + 'px';
+      // Both margins every time: a box that switches between row and column (weather) must not keep the old one.
+      kids[k].style[col ? 'marginTop' : 'marginLeft'] = first ? '' : g + 'px';
+      kids[k].style[col ? 'marginLeft' : 'marginTop'] = '';
       first = false;
     }
   }

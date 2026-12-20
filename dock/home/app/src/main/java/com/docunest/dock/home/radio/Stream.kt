@@ -171,8 +171,17 @@ class LocalServer {
 
     private fun serve(s: Socket) {
         s.soTimeout = 15_000
-        val reqLine = s.getInputStream().bufferedReader().readLine() ?: return
+        val reader = s.getInputStream().bufferedReader()
+        val reqLine = reader.readLine() ?: return
         val path = reqLine.split(' ').getOrNull(1) ?: return
+        // Android's player reconnects with "Range: bytes=N-" after a hiccup: carry on from N, don't
+        // start the buffer over (that replayed minutes of old audio).
+        var from = 0L
+        while (true) {
+            val h = reader.readLine() ?: break
+            if (h.isEmpty()) break
+            Regex("^range:\\s*bytes=(\\d+)-", RegexOption.IGNORE_CASE).find(h)?.let { from = it.groupValues[1].toLongOrNull() ?: 0L }
+        }
         val cur = current
         val out: OutputStream = s.getOutputStream()
         if (cur == null || cur.first != path) {
@@ -182,8 +191,9 @@ class LocalServer {
         // Start a little behind live: ~8 s of audio first, so short hiccups never reach the speaker.
         val start = System.currentTimeMillis()
         while (buffer.written < PREBUFFER && System.currentTimeMillis() - start < 10_000 && !buffer.closed) Thread.sleep(100)
-        out.write("HTTP/1.0 200 OK\r\nContent-Type: ${cur.third()}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n".toByteArray())
-        val at = longArrayOf(0L)
+        val head = if (from > 0) "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes $from-${LIVE_END - 1}/$LIVE_END\r\n" else "HTTP/1.0 200 OK\r\n"
+        out.write((head + "Content-Type: ${cur.third()}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n").toByteArray())
+        val at = longArrayOf(from)
         val chunk = ByteArray(16 * 1024)
         while (current?.first == path) {
             val n = buffer.read(at, chunk, 1000)
@@ -197,5 +207,7 @@ class LocalServer {
 
     companion object {
         const val PREBUFFER = 128 * 1024L // ~8 s at 128 kbit/s
+        /** A live stream has no end: a made-up total so ranged answers are well-formed. */
+        const val LIVE_END = 1L shl 40
     }
 }

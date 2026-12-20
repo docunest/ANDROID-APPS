@@ -299,6 +299,7 @@ var Panels = (function () {
   }
   function whList() {
     var el = $('whList'); if (!el) return;
+    var keep = el.scrollTop; // live refreshes must not throw you back to the top of the list
     if (data.whatshere === undefined && !wh.list.length) { el.innerHTML = wait('Looking around…'); return; }
     if (!wh.list.length) { el.innerHTML = wait('Nothing special found around here (or no signal yet).'); return; }
     el.innerHTML = '<div class="vg10">' + wh.list.map(function (p, i) {
@@ -307,6 +308,7 @@ var Panels = (function () {
         '<div class="tx"><span class="t ell">' + (i + 1) + '. ' + esc(p.title) + '</span><span class="d ell">' + esc([p.what, where(p.lat, p.lng)].filter(Boolean).join(' · ')) + '</span><span class="i">' + esc(p.text) + '</span></div>' +
         '<button class="chip" data-go="' + i + '" style="flex:none">Go</button></div>';
     }).join('') + '</div>';
+    el.scrollTop = keep;
   }
   function whShowGoogle(p) {
     var el = $('whMap'); if (!el || !Host) return; var r = el.getBoundingClientRect();
@@ -377,7 +379,7 @@ var Panels = (function () {
       if (s === 'dock') Host.openDock();
       if (s === 'kbOurs') Host.keyboard('ours');
       if (s === 'kbPrev') Host.keyboard('previous');
-      if (s === 'reembed') { lastZone = ''; sendZone(); }
+      if (s === 'reembed') Host.retryZone();
       setTimeout(renderPanel, 400);
     }
   };

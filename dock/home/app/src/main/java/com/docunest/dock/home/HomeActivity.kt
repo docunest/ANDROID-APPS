@@ -44,6 +44,7 @@ class HomeActivity : Activity() {
     private val radioIo = Handler(HandlerThread("home-radio-dir").apply { start() }.looper)
     private var started = false
     private var pushCount = 0
+    private var tripStarted = false
     @Volatile private var dockTrip: JSONObject? = null
     private var routeKey = ""
     @Volatile private var restartAt = 0L
@@ -111,7 +112,7 @@ class HomeActivity : Activity() {
     override fun onStart() {
         super.onStart()
         started = true
-        tripWatch.start()
+        if (!tripStarted) { tripStarted = true; tripWatch.start() }
         main.post(tick)
     }
 
@@ -119,11 +120,14 @@ class HomeActivity : Activity() {
         android.webkit.CookieManager.getInstance().flush() // the Video browser's logins survive a restart
         started = false
         main.removeCallbacks(tick)
-        tripWatch.stop()
+        tripWatch.save() // keeps counting while another app is in front; stops when Car home closes
         super.onStop()
     }
 
     override fun onDestroy() {
+        tripWatch.stop()
+        tripStarted = false
+        videoKeys(false) // the wheel goes back to the radio
         if (isFinishing) embed.release() // the app moves back to the main screen by itself
         super.onDestroy()
     }
@@ -211,10 +215,13 @@ class HomeActivity : Activity() {
     private val tick = object : Runnable {
         override fun run() {
             if (!started) return
-            io.post { push() }
+            io.post { safePush() }
             main.postDelayed(this, 1000)
         }
     }
+
+    /** [push], but an error there is logged instead of closing Car home. */
+    private fun safePush() = runCatching { push() }.onFailure { HomeLog.add("HOME", "update failed: ${it.javaClass.simpleName} ${it.message}") }
 
     /** Builds the live state (on the io thread: HomeLink is a call into Dock) and hands it to the page. */
     private fun push() {
@@ -450,7 +457,7 @@ class HomeActivity : Activity() {
             val am = getSystemService(AUDIO_SERVICE) as AudioManager
             val v = (am.getStreamVolume(AudioManager.STREAM_MUSIC) + delta).coerceIn(0, am.getStreamMaxVolume(AudioManager.STREAM_MUSIC))
             am.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0)
-            io.post { push() }
+            io.post { safePush() }
         }
 
         @JavascriptInterface fun log(msg: String) = HomeLog.add("PAGE", msg.take(300))
@@ -633,9 +640,19 @@ class HomeActivity : Activity() {
             }
         }
 
+        /** Settings → Primary zone → Try again: embedding again (after it failed), else the window again. */
+        @JavascriptInterface
+        fun retryZone() {
+            main.post {
+                embed.reset()
+                HomeLog.add("ZONE", "try again")
+                zoneRect?.let { placeZone(it, embed.pkg ?: zone.pkg) }
+            }
+        }
+
         /** Settings: "ours" = the Car home keyboard, "previous" = the one before it. */
         @JavascriptInterface
-        fun keyboard(which: String) { io.post { useKeyboard(which == "ours"); push() } }
+        fun keyboard(which: String) { io.post { useKeyboard(which == "ours"); safePush() } }
 
         /** Radio controls: play|next|prev|station <id>|saved <file>|fav <id>|unfav <id>|block <id>|blockKind <kind>|unblockKind <kind>|rec on|off|cap <mb>. */
         @JavascriptInterface
@@ -655,7 +672,7 @@ class HomeActivity : Activity() {
                 "rec" -> r.setRecording(arg == "on")
                 "cap" -> arg.toLongOrNull()?.let { r.setCapMb(it) }
             }
-            io.post { push() }
+            io.post { safePush() }
         }
 
         /** A directory section (Favourites, Lithuanian, Local, Global, Saved): fetched off the page's thread, answered with Radio.onSection(). */

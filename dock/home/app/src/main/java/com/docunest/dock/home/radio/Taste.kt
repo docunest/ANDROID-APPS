@@ -57,12 +57,13 @@ data class Station(
  */
 class Taste {
     /** Learned points per tag and per station id (+ kept/favourite, − skipped). */
-    val tagScore = HashMap<String, Double>()
-    val stationScore = HashMap<String, Double>()
-    val favourites = LinkedHashSet<String>()
-    val blockedStations = HashSet<String>()
+    // Changed on the radio's thread, read by the page's once a second: concurrent collections (no crash mid-change).
+    val tagScore: MutableMap<String, Double> = java.util.concurrent.ConcurrentHashMap()
+    val stationScore: MutableMap<String, Double> = java.util.concurrent.ConcurrentHashMap()
+    val favourites: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    val blockedStations: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     /** Whole kinds: "lang:russian", "cc:RU". */
-    val blockedKinds = LinkedHashSet<String>()
+    val blockedKinds: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     fun isBlocked(s: Station): Boolean =
         s.id in blockedStations || "cc:${s.countryCode}" in blockedKinds ||

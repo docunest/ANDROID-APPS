@@ -91,7 +91,9 @@ var Wx = (function () {
     }
     var m = drawTiles(el, Z, lon2x(c[1], Z), lat2y(c[0], Z), layer === 'radar' ? (radar.url || '') : '');
     var old = el.querySelector('canvas'); if (old) old.parentNode.removeChild(old);
-    var svg = '', ok = D && layer !== 'radar' && D.day === day && D.cells && D.cells.length === D.cols * D.rows;
+    // Only a grid made for this view: after a zoom or a new place the old one would sit in the wrong spot.
+    var v = view(), fits = D && v && Math.abs(D.spanLon - v.spanLon) < v.spanLon * 0.05 && Math.abs(D.lat - v.c[0]) < 0.01 && Math.abs(D.lon - v.c[1]) < 0.01;
+    var svg = '', ok = fits && layer !== 'radar' && D.day === day && D.cells && D.cells.length === D.cols * D.rows;
     if (ok) {
       var cv = document.createElement('canvas'); cv.className = 'wxcanvas'; cv.width = D.cols; cv.height = D.rows;
       var ctx = cv.getContext('2d'), img = ctx.createImageData(D.cols, D.rows);

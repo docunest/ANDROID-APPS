@@ -37,9 +37,10 @@ import java.io.FileOutputStream
 class Library(context: Context) {
     val dir = File(context.filesDir, "radio/rec").apply { mkdirs() }
     private val indexFile = File(dir, "index.json")
-    val items: MutableList<JSONObject> = runCatching {
-        val a = JSONArray(indexFile.readText()); (0 until a.length()).map { a.getJSONObject(it) }.toMutableList()
-    }.getOrDefault(mutableListOf())
+    // Read every second by the page (another thread) while songs are added and removed: copy-on-write, never a half-changed list.
+    val items: MutableList<JSONObject> = java.util.concurrent.CopyOnWriteArrayList(runCatching {
+        val a = JSONArray(indexFile.readText()); (0 until a.length()).map { a.getJSONObject(it) }
+    }.getOrDefault(emptyList()))
 
     class Segment(val file: File, val station: Station, val title: String?, val startedAt: Long) {
         val out = FileOutputStream(file)

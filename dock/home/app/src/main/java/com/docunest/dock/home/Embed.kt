@@ -85,7 +85,7 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
             // (resizing while attached kept drawing into the old width, squeezed).
             d.surface = null
             d.resize(rect.width(), rect.height(), activity.resources.displayMetrics.densityDpi)
-            view.postDelayed({ if (display === d) d.surface = view.holder.surface }, 50)
+            view.postDelayed({ if (display === d && view.holder.surface.isValid) d.surface = view.holder.surface }, 50)
         }
     }
 
@@ -113,6 +113,13 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         display?.surface = null // keep the display (and the app on it) while Car home is in the background
+    }
+
+    /** Settings' "Try again": forget a failed embedding and host again at the next [place]. */
+    fun reset() {
+        failed = null
+        hosted = false
+        method = "trying again"
     }
 
     /** Restart: the app was force-stopped; start it again on our display. [done] runs on the worker. */
