@@ -249,6 +249,25 @@ button{font-family:inherit;cursor:pointer}
 
 </div>
 
+<sc-if value="{{appsOn}}" hint-placeholder-val="{{ false }}">
+<div class="tile" style="position:absolute;left:0;right:0;top:96px;bottom:68px;box-sizing:border-box;padding:14px;display:flex;flex-direction:column;gap:12px;background:#0B1017">
+<div style="display:flex;align-items:center;gap:10px"><span style="flex:1;font-size:26px;font-weight:600">Apps</span><button onClick="{{toggleAppsEdit}}" class="chip" style="flex:none;border-color:{{editRing}}">{{editLabel}}</button><button onClick="{{closeApps}}" class="chip" style="flex:none">Close</button></div>
+<div style="flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));grid-auto-rows:132px;gap:10px">
+<sc-for list="{{appTiles}}" as="ap" hint-placeholder-count="10">
+<div style="position:relative;border-radius:18px;border:2px solid {{ap.ring}};background:rgba(255,255,255,0.03);opacity:{{ap.op}}">
+<button onClick="{{ap.open}}" aria-label="Open {{ap.name}}" style="position:absolute;inset:0;border:none;background:transparent;color:#E6ECF3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border-radius:16px;box-sizing:border-box;padding-bottom:{{ap.padB}}"><span style="width:{{ap.iconS}};height:{{ap.iconS}};border-radius:15px;background:{{ap.color}};display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-size:28px;font-weight:600;color:#04060A">{{ap.mono}}</span><span style="font-size:19px;font-weight:600;max-width:100%;padding:0 6px;box-sizing:border-box;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ap.name}}</span></button>
+<sc-if value="{{appsEditing}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;left:4px;right:4px;bottom:4px;display:flex;gap:4px">
+<button onClick="{{ap.left}}" aria-label="Move {{ap.name}} earlier" style="flex:1;height:44px;border-radius:12px;border:none;background:rgba(255,255,255,0.12);color:#E6ECF3;font-size:20px;font-weight:600">◀</button>
+<button onClick="{{ap.hide}}" aria-label="{{ap.hideLabel}}" style="flex:1.4;height:44px;border-radius:12px;border:none;background:rgba(255,255,255,0.12);color:#E6ECF3;font-size:18px;font-weight:600">{{ap.hideText}}</button>
+<button onClick="{{ap.right}}" aria-label="Move {{ap.name}} later" style="flex:1;height:44px;border-radius:12px;border:none;background:rgba(255,255,255,0.12);color:#E6ECF3;font-size:20px;font-weight:600">▶</button>
+</div>
+</sc-if>
+</div>
+</sc-for>
+</div>
+</div>
+</sc-if>
 <sc-if value="{{videoOn}}" hint-placeholder-val="{{ false }}">
 <div class="tile" style="position:absolute;left:0;right:0;top:96px;bottom:68px;box-sizing:border-box;padding:12px;display:flex;flex-direction:column;gap:12px;background:#0B1017">
 <div style="display:flex;align-items:center;gap:12px"><span style="font-size:24px;font-weight:600">YouTube</span><span style="flex:1;min-width:0;font-size:18px;color:#8D9AAB;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">youtube.com · real website</span><button onClick="{{closeVideo}}" class="chip" style="flex:none">Close</button></div>
@@ -291,7 +310,7 @@ button{font-family:inherit;cursor:pointer}
 class Component extends DCLogic {
   constructor(p) {
     super(p);
-    this.state = { focus: 'Home', playing: true, heater: true, pri: 'Waze', sec: 'Widgets', split: 1, st: 4, section: 'Favourites', favs: [0, 1, 4], blocked: [], picker: false, page: 0, back: 0, vm: 12, vn: 8, duck: true, rec: true };
+    this.state = { focus: 'Home', playing: true, heater: true, pri: 'Waze', sec: 'Widgets', split: 1, st: 4, section: 'Favourites', favs: [0, 1, 4], blocked: [], picker: false, page: 0, back: 0, vm: 12, vn: 8, duck: true, rec: true, appsEdit: false, appOrder: ['Waze', 'Google Maps', 'OsmAnd', 'MapPal', 'YouTube', 'Radio', 'Browser', 'Files', 'Camera', 'Settings'], appHidden: [] };
     this.holdTimer = null; this.held = false;
   }
   renderVals() {
@@ -301,7 +320,7 @@ class Component extends DCLogic {
       ['Bookmarks', 'M6 3h12v18l-6-4-6 4z', '#'],
       ['Explore', 'M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18 M15.5 8.5l-2 5-5 2 2-5z', '#'],
       ['Video', 'M3 6h12v12H3z M15 10l6-3v10l-6-3z', '#'],
-      ['Apps', 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z', 'Apps.dc.html'],
+      ['Apps', 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z', '#'],
       ['What\'s here', 'M6 4h3v7 M15 4h3v7 M3 15a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M14 15a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M10 15h4', '#']
     ];
     const rail = items.map(([label, d, href]) => {
@@ -350,6 +369,22 @@ class Component extends DCLogic {
     const on = '#3DDC97', off = 'rgba(255,255,255,0.22)';
     return {
       rail,
+      appsOn: s.focus === 'Apps', appsEditing: s.appsEdit,
+      closeApps: () => this.setState({ focus: 'Home', appsEdit: false }),
+      toggleAppsEdit: () => this.setState({ appsEdit: !s.appsEdit }),
+      editLabel: s.appsEdit ? 'Done' : 'Edit', editRing: s.appsEdit ? '#2E8BFF' : 'rgba(255,255,255,0.14)',
+      appTiles: (() => {
+        const META = { 'Waze': ['W', '#33CCFF'], 'Google Maps': ['G', '#3DDC97'], 'OsmAnd': ['O', '#F2C46B'], 'MapPal': ['M', '#8BE3B5'], 'YouTube': ['Y', '#FF6B6B'], 'Radio': ['R', '#3DDC97'], 'Browser': ['B', '#7FE0F0'], 'Files': ['F', '#C9D3DE'], 'Camera': ['C', '#9CC8FF'], 'Settings': ['S', '#8D9AAB'] };
+        const NAV = ['Waze', 'Google Maps', 'OsmAnd', 'MapPal'];
+        const list = s.appsEdit ? s.appOrder : s.appOrder.filter((n) => s.appHidden.indexOf(n) < 0);
+        const move = (n, d) => { const o = s.appOrder.slice(); const i = o.indexOf(n); const j = i + d; if (j < 0 || j >= o.length) return; o[i] = o[j]; o[j] = n; this.setState({ appOrder: o }); };
+        return list.map((name) => { const hid = s.appHidden.indexOf(name) >= 0; const m = META[name] || ['?', '#8D9AAB'];
+          return { name, mono: m[0], color: m[1], ring: name === s.pri ? '#2E8BFF' : 'rgba(255,255,255,0.08)', op: hid ? '0.45' : '1', padB: s.appsEdit ? '50px' : '0px', iconS: s.appsEdit ? '40px' : '56px',
+            open: () => { if (s.appsEdit) return; if (NAV.indexOf(name) >= 0) this.setState({ pri: name, focus: 'Home' }); else if (name === 'YouTube') this.setState({ focus: 'Video', split: 4, priW: null }); },
+            left: () => move(name, -1), right: () => move(name, 1),
+            hide: () => this.setState({ appHidden: hid ? s.appHidden.filter((x) => x !== name) : s.appHidden.concat([name]) }),
+            hideText: hid ? 'Show' : 'Hide', hideLabel: (hid ? 'Show ' : 'Hide ') + name }; });
+      })(),
       videoOn: s.focus === 'Video', closeVideo: () => this.setState({ focus: 'Home', split: 1, priW: null }),
       primary: pa[0], appColor: pa[2], priColor: pa[2], priMono: pa[1], priGeneric: ['Waze', 'Google Maps', 'OsmAnd', 'MapPal'].indexOf(s.pri) < 0,
       primaryW: curW + 'px', showSecondary: curW < 1760, mapOnly: curW >= 1760,
