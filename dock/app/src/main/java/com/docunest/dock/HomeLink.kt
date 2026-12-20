@@ -96,6 +96,20 @@ class HomeLink : ContentProvider() {
                     out.putString("out", r.orEmpty())
                 }
             }
+            // The app's task fills its display: "<package>" (after it moved onto Car home's display).
+            "fullscreen" -> {
+                val a = arg.orEmpty()
+                if (!Regex("[A-Za-z0-9_.]+").matches(a)) {
+                    out.putString("out", "bad request")
+                } else {
+                    AdbShell.init(app)
+                    val apk = app.applicationInfo.sourceDir
+                    val r = Root.output("CLASSPATH=$apk app_process /system/bin ${RootSplit::class.java.name} fullscreen $a")?.trim()?.lines()?.lastOrNull()
+                    DebugLog.log("HOME", "fullscreen $a → $r")
+                    out.putBoolean("ok", r?.startsWith("ok") == true)
+                    out.putString("out", r.orEmpty())
+                }
+            }
             "root" -> {
                 val cmd = arg.orEmpty()
                 val ok = rootAllowed(cmd)
@@ -138,7 +152,10 @@ class HomeLink : ContentProvider() {
             Regex("dumpsys activity (activities|recents)"),
             Regex("am stack list"),
             // Put an app into the zone: start it freeform, move/resize its task.
-            Regex("am start (--windowingMode [15] )?-n ${component.pattern}"),
+            Regex("am start (--windowingMode [15] |--display \\d+ )?-n ${component.pattern}"),
+            // Embedding: move a task's stack onto Car home's virtual display (or back to 0), touch it.
+            Regex("am display move-stack \\d+ \\d+"),
+            Regex("input -d \\d+ (tap \\d+ \\d+|swipe \\d+ \\d+ \\d+ \\d+ \\d+)"),
             Regex("am task resize \\d+ -?\\d+ -?\\d+ -?\\d+ -?\\d+"),
             Regex("am stack move-task \\d+ \\d+ (true|false)"),
         )

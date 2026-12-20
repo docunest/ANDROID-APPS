@@ -32,6 +32,8 @@ import java.util.Calendar
 class HomeActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var zone: Zone
+    private lateinit var embed: Embed
+    private var zoneRect: Rect? = null
     private lateinit var tripWatch: TripWatch
     private val main = Handler(Looper.getMainLooper())
     private val io = Handler(HandlerThread("home-io").apply { start() }.looper)
@@ -69,8 +71,13 @@ class HomeActivity : Activity() {
             addJavascriptInterface(Bridge(), "Host")
             loadUrl("file:///android_asset/home/index.html")
         }
-        setContentView(web)
+        val root = android.widget.FrameLayout(this)
+        root.addView(web, android.widget.FrameLayout.LayoutParams(-1, -1))
+        // Primary zone, phase 2: the app embedded on our own display; else the freeform window.
+        embed = Embed(this, root) { _ -> zoneRect?.let { zone.place(it, embed.pkg ?: zone.pkg) } }
+        setContentView(root)
         immersive()
+        io.post { hiddenApis() }
         HomeLog.add("HOME", "Car home ${BuildConfig.VERSION_NAME} started")
     }
 
@@ -86,6 +93,35 @@ class HomeActivity : Activity() {
         main.removeCallbacks(tick)
         tripWatch.stop()
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) embed.release() // the app moves back to the main screen by itself
+        super.onDestroy()
+    }
+
+    /**
+     * Embedding's touch forwarding is a hidden API: Android allows it once hidden_api_policy=1
+     * (SPEC §5, set through Dock's root). The policy is read when a process starts, so Car home
+     * restarts itself once after setting it.
+     */
+    private fun hiddenApis() {
+        val now = android.provider.Settings.Global.getString(contentResolver, "hidden_api_policy")
+        if (now == "1") return
+        val sp = getSharedPreferences("home", MODE_PRIVATE)
+        if (DockLink.root(this, "settings put global hidden_api_policy 1") == null) return
+        if (sp.getBoolean("restartedForHiddenApis", false)) return
+        sp.edit().putBoolean("restartedForHiddenApis", true).commit()
+        HomeLog.add("EMBED", "hidden_api_policy=1 set — restarting Car home once")
+        val pi = android.app.PendingIntent.getActivity(this, 1, Intent(this, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), android.app.PendingIntent.FLAG_IMMUTABLE)
+        (getSystemService(ALARM_SERVICE) as android.app.AlarmManager).set(android.app.AlarmManager.RTC, System.currentTimeMillis() + 800, pi)
+        main.post { finishAndRemoveTask(); android.os.Process.killProcess(android.os.Process.myPid()) }
+    }
+
+    /** Primary zone at [r] with [pkg]: embedded first, the freeform window when embedding failed. */
+    private fun placeZone(r: Rect, pkg: String) {
+        zoneRect = Rect(r)
+        if (embed.failed == null) embed.place(r, pkg) else zone.place(r, pkg)
     }
 
     override fun onResume() {
@@ -175,8 +211,10 @@ class HomeActivity : Activity() {
             s.put("path", arr)
         }
         Weather.pill?.let { s.put("weather", JSONObject().put("icon", it.icon).put("short", it.short).put("note", it.note)) }
-        s.put("zone", JSONObject().put("pkg", zone.pkg).put("method", zone.method)
-            .put("name", runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(zone.pkg, 0)).toString() }.getOrDefault(zone.pkg)))
+        val zPkg = if (embed.failed == null) embed.pkg ?: zone.pkg else zone.pkg
+        val zMethod = if (embed.failed == null && embed.pkg != null) embed.method else zone.method
+        s.put("zone", JSONObject().put("pkg", zPkg).put("method", zMethod).put("embedded", embed.active)
+            .put("name", runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(zPkg, 0)).toString() }.getOrDefault(zPkg)))
         s.put("log", JSONArray(HomeLog.tail(12)))
         s.put("version", BuildConfig.VERSION_NAME)
         val js = "window.onHost && onHost(" + JSONObject.quote(s.toString()) + ")"
@@ -208,18 +246,18 @@ class HomeActivity : Activity() {
             main.post {
                 web.getLocationOnScreen(loc)
                 val rect = Rect((l * dpr).toInt() + loc[0], (t * dpr).toInt() + loc[1], (r * dpr).toInt() + loc[0], (b * dpr).toInt() + loc[1])
-                zone.place(rect)
+                placeZone(rect, embed.pkg ?: zone.pkg)
             }
         }
 
-        @JavascriptInterface fun tapPrimary() = zone.bringToFront()
+        @JavascriptInterface fun tapPrimary() { if (!embed.active) zone.bringToFront() }
 
         @JavascriptInterface
         fun setPrimary(pkg: String, l: Double, t: Double, r: Double, b: Double, dpr: Double) {
             val loc = IntArray(2)
             main.post {
                 web.getLocationOnScreen(loc)
-                zone.place(Rect((l * dpr).toInt() + loc[0], (t * dpr).toInt() + loc[1], (r * dpr).toInt() + loc[0], (b * dpr).toInt() + loc[1]), pkg)
+                placeZone(Rect((l * dpr).toInt() + loc[0], (t * dpr).toInt() + loc[1], (r * dpr).toInt() + loc[0], (b * dpr).toInt() + loc[1]), pkg)
             }
         }
 

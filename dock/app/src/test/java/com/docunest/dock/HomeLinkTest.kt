@@ -19,6 +19,10 @@ class HomeLinkTest {
             "am start -n com.waze/com.waze.FreeMapAppActivity",
             "am task resize 12 144 16 1320 704",
             "am stack move-task 12 3 true",
+            "am start --display 7 -n com.waze/com.waze.FreeMapAppActivity",
+            "am display move-stack 25 7",
+            "input -d 7 tap 100 200",
+            "input -d 7 swipe 1 2 3 4 300",
         ).forEach { assertTrue(it, HomeLink.rootAllowed(it)) }
     }
 
@@ -32,6 +36,8 @@ class HomeLinkTest {
             "am start -n com.waze/com.waze.Main`id`",
             "am task resize 12 1 2 3 4\nreboot",
             "reboot",
+            "input -d 7 text hello",
+            "am display move-stack 25 7; reboot",
             "",
         ).forEach { assertFalse(it, HomeLink.rootAllowed(it)) }
     }

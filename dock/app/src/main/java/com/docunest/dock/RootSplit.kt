@@ -11,6 +11,7 @@ import android.app.ActivityManager
  *
  *   primary <package> [left|right]   prints "ok <taskId> <result>" or the problem
  *   (left/top = SPLIT_SCREEN_CREATE_MODE_TOP_OR_LEFT 0, right/bottom = BOTTOM_OR_RIGHT 1)
+ *   fullscreen <package>   the app's task fills its display (Car home's embedded display after a move)
  *   freeform <package> <l> <t> <r> <b>   Car home's primary zone: the app's existing task becomes a
  *   freeform window with these bounds (setTaskWindowingMode + resizeTask), keeping its route.
  */
@@ -22,6 +23,7 @@ object RootSplit {
 
     private fun run(args: Array<String>): String {
         if (args.getOrNull(0) == "freeform") return freeform(args)
+        if (args.getOrNull(0) == "fullscreen") return fullscreen(args)
         if (args.getOrNull(0) != "primary") return "error usage: primary <package>"
         val pkg = args.getOrNull(1) ?: return "error no package"
         val createMode = if (args.getOrNull(2) == "right") 1 else 0
@@ -58,5 +60,18 @@ object RootSplit {
         val resize = atm.javaClass.methods.first { it.name == "resizeTask" }
         resize.invoke(atm, id, android.graphics.Rect(n[0], n[1], n[2], n[3]), 0)
         return "ok $id"
+    }
+
+    private fun fullscreen(args: Array<String>): String {
+        val pkg = args.getOrNull(1) ?: return "error no package"
+        val atm = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)!!
+        val getTasks = atm.javaClass.methods.first { it.name == "getTasks" && it.parameterTypes.size == 1 }
+        @Suppress("UNCHECKED_CAST")
+        val tasks = getTasks.invoke(atm, 50) as List<ActivityManager.RunningTaskInfo>
+        val task = tasks.firstOrNull { it.baseActivity?.packageName == pkg || it.topActivity?.packageName == pkg }
+            ?: return "missing no running task for $pkg"
+        // WINDOWING_MODE_FULLSCREEN = 1
+        atm.javaClass.methods.first { it.name == "setTaskWindowingMode" }.invoke(atm, task.taskId, 1, true)
+        return "ok ${task.taskId}"
     }
 }

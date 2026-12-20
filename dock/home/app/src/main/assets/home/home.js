@@ -398,7 +398,7 @@ window.onHost = function (json) {
   $('tSpeed').textContent = Math.round(t.speed || 0) + ' km/h';
   $('tAvg').textContent = Math.round(t.avg15 || 0) + ' km/h';
   // Primary zone: see-through when the app's window is there, else a card to open it.
-  var z = H.zone || {}, placed = (z.method || '').indexOf('freeform') === 0;
+  var z = H.zone || {}, placed = (z.method || '').indexOf('freeform') === 0 || (z.method || '').indexOf('embedded') === 0;
   $('priCard').style.display = placed ? 'none' : 'flex';
   $('priName').textContent = z.name || 'Waze';
   $('priMono').textContent = (z.name || 'W').charAt(0);
