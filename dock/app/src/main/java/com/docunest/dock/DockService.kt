@@ -67,8 +67,10 @@ class DockService : Service() {
     private var tripTicks = 0
     private val roadLoop = object : Runnable {
         override fun run() {
-            if (miniMap == null) miniMap = MiniMap(this@DockService, wm).also { it.onNearby = { showDetours() } }
-            miniMap?.sync()
+            if (DockMode.ui(this@DockService)) {
+                if (miniMap == null) miniMap = MiniMap(this@DockService, wm).also { it.onNearby = { showDetours() } }
+                miniMap?.sync()
+            } else if (miniMap != null) { miniMap?.hide(); miniMap = null } // v2 in front: no v1 mini-map
             if (tripTicks++ % 15 == 0) Trip.tick(this@DockService)
             main.postDelayed(this, 2000)
         }
@@ -119,6 +121,10 @@ class DockService : Service() {
             return START_NOT_STICKY
         }
         if (intent?.action != ACTION_KICK) Prefs(this).userStoppedAt = 0L
+        when (intent?.action) {
+            ACTION_V1_ON -> { DockMode.v1On = true; DebugLog.log("APP", "v1 opened (floating button, cards, mini-map)") }
+            ACTION_V1_OFF -> if (DockMode.v1On) { DockMode.v1On = false; hideV1(); DebugLog.log("APP", "v1 closed: Car home in front") }
+        }
         startInForeground()
         // Polling runs whether or not the button can be drawn — a phone without
         // "display over other apps" still gets new places (as a notification).
@@ -126,7 +132,8 @@ class DockService : Service() {
             syncing = true
             Store.addListener(storeListener)
             prefetchThumbs()
-            Sync.onNewLinks = { if (bubble != null) showCard(it) else notifyNew(it) }
+            // v2 (Car home) shows new places itself; v1's card or notification only when v1 is open.
+            Sync.onNewLinks = { if (!DockMode.ui(this)) Unit else if (bubble != null) showCard(it) else notifyNew(it) }
             Sync.start(this)
             registerWakeups()
             // Car just started: look for a new build right away.
@@ -159,10 +166,10 @@ class DockService : Service() {
                     }
                 }.start()
             }
-        } else if (bubble == null) {
+        } else if (bubble == null && DockMode.ui(this)) {
             addBubble()
         } else if (intent?.action == ACTION_RELAYOUT) {
-            relayoutBubble()
+            if (bubble != null) relayoutBubble()
         } else if (intent?.action == ACTION_WIFI_CHOICE) {
             WifiDoctor.ownerChoice(intent.getStringExtra(EXTRA_SSID)?.takeIf { it.isNotEmpty() })
         } else if (intent?.action == ACTION_POLICE_TEST) {
@@ -857,6 +864,16 @@ class DockService : Service() {
         card = null
     }
 
+    /** v1's own screens away (Car home is in front again); the backend keeps running. */
+    private fun hideV1() {
+        hideFan()
+        hideCard()
+        hideDetours()
+        miniMap?.hide(); miniMap = null
+        bubble?.let { runCatching { wm.removeView(it) } }
+        bubble = null
+    }
+
     override fun onDestroy() {
         miniMap?.hide()
         policeFlash?.stop()
@@ -881,6 +898,9 @@ class DockService : Service() {
         private const val PLACES_CHANNEL = "places"
         private const val NOTIFICATION_ID = 1
         const val ACTION_STOP = "com.docunest.dock.STOP"
+        /** The owner opened v1 (its floating button, cards, mini-map) / Car home came back to the front. */
+        const val ACTION_V1_ON = "com.docunest.dock.V1_ON"
+        const val ACTION_V1_OFF = "com.docunest.dock.V1_OFF"
         /** Started by a wake-up, not by the owner: ignored for a while after the owner stopped Dock. */
         const val ACTION_KICK = "com.docunest.dock.KICK"
         const val ACTION_RELAYOUT = "com.docunest.dock.RELAYOUT"

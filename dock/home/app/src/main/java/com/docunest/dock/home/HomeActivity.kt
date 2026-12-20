@@ -119,9 +119,14 @@ class HomeActivity : Activity() {
         root.addView(web, android.widget.FrameLayout.LayoutParams(-1, -1))
         // Primary zone, phase 2: the app embedded on our own display; else the freeform window.
         embed = Embed(this, root) { _ ->
-            // Android refused other displays this start: freeform needs the same restart unless the unit has it built in.
-            if (embed.needsRestart && !embed.freeformOk) restartNeeded = true
-            else zoneRect?.let { zone.place(it, embed.pkg ?: zone.pkg) }
+            // Only when Android itself refuses other displays does Waze go into a window (or wait for a restart).
+            // Anything else (Dock or root not ready, Waze just restarting) is tried again by the health check:
+            // the window with a title bar was the owner's "wtf is this windowed mode" (2026-12-20).
+            when {
+                embed.needsRestart && !embed.freeformOk -> restartNeeded = true
+                embed.needsRestart -> zoneRect?.let { zone.place(it, embed.pkg ?: zone.pkg) }
+                else -> HomeLog.add("ZONE", "not placed yet (${embed.failed}): trying again shortly, Waze left as it is")
+            }
         }
         setContentView(root)
         immersive()
@@ -133,6 +138,10 @@ class HomeActivity : Activity() {
     override fun onStart() {
         super.onStart()
         started = true
+        // The page wasn't asked while Car home was behind another app: no "not answering" right after coming back.
+        pageAliveAt = System.currentTimeMillis(); pageAskedAt = 0L; healthAt = System.currentTimeMillis()
+        // v2 in front: v1's floating button, cards and mini-map go away (DockMode in Dock).
+        io.post { DockLink.call(this, "v1", "off") }
         if (!tripStarted) { tripStarted = true; tripWatch.start() }
         main.post(tick)
     }
@@ -338,6 +347,8 @@ class HomeActivity : Activity() {
 
     // ---------------- Health (owner, 2026-12-20: after a system restart Waze stayed out and menus went black) ----------------
     @Volatile private var pageAliveAt = System.currentTimeMillis()
+    private var newestId: String? = null
+    @Volatile private var newPlace: JSONObject? = null
     private var pageAskedAt = 0L
     private var healthAt = 0L
     private var dockDownSince = 0L
@@ -381,11 +392,9 @@ class HomeActivity : Activity() {
             main.post { embed.reset(); zoneRect?.let { placeZone(it, embed.pkg ?: zone.pkg) } }
             return
         }
-        // Embedded, but Android moved the app away (a system restart, a crash of the app): put it back.
-        if (embed.stillHosted() == false) {
-            HomeLog.add("HEALTH", "${embed.pkg} left the map area — putting it back")
-            main.post { embed.rehost() }
-        } else if (embed.active) zoneRetries = 0
+        // (No more "put it back" here: it restarted Waze by itself. Owner's rule: Car home never starts or
+        // moves Waze on its own except when placing the map area.)
+        if (embed.active) zoneRetries = 0
     }
 
     /** [push], but an error there is logged instead of closing Car home. */
@@ -399,6 +408,19 @@ class HomeActivity : Activity() {
         val dock = JSONObject().put("reachable", st != null).put("running", st?.getBoolean("dockRunning") ?: false)
         if (st == null) dock.put("error", DockLink.lastError ?: "")
         s.put("dock", dock)
+        // A place sent to the car (Dock's inbox) not seen yet: the page shows its card (v1's card is off now).
+        val newest = st?.getString("newest")
+        if (newest != newestId) {
+            newestId = newest
+            newPlace = newest?.let { id ->
+                runCatching { JSONArray(DockLink.call(this, "places")?.getString("json") ?: "[]") }.getOrNull()?.let { a ->
+                    (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.optString("id") == id }
+                }?.let { p -> JSONObject().put("id", id).put("title", p.optString("title")).put("address", p.optString("address"))
+                    .put("lat", p.opt("lat") ?: JSONObject.NULL).put("lng", p.opt("lng") ?: JSONObject.NULL).put("created", p.optLong("created")) }
+            }
+        }
+        s.put("newPlace", newPlace ?: JSONObject.NULL)
+        s.put("v1", st?.getBoolean("v1") ?: false)
         val wifiLevel = st?.getString("wifi")
         val wifiBars = Levels.wifiBars(wifiLevel, st?.getInt("rssi") ?: 0)
         s.put("wifi", JSONObject()
@@ -607,6 +629,29 @@ class HomeActivity : Activity() {
         }
 
         @JavascriptInterface fun tapPrimary() { if (!embed.active) zone.bringToFront() }
+
+        /** New-place card: drive there (Car home's own Waze link, with coordinates) and tell Dock it's opened. */
+        @JavascriptInterface
+        fun openPlace(id: String) {
+            val p = newPlace?.takeIf { it.optString("id") == id } ?: return
+            val lat = p.optDouble("lat", Double.NaN); val lng = p.optDouble("lng", Double.NaN)
+            navigate(p.optString("title"), p.optString("address"), lat, lng)
+            HomeLog.add("NAV", "new place → Waze: ${p.optString("title")}")
+            io.post { DockLink.call(this@HomeActivity, "opened", id); newestId = null; newPlace = null; safePush() }
+        }
+
+        /** New-place card: "Later" (stays in Bookmarks, no longer new). */
+        @JavascriptInterface
+        fun placeLater(id: String) {
+            io.post { DockLink.call(this@HomeActivity, "seen", id); newestId = null; newPlace = null; safePush() }
+        }
+
+        /** Rail "Dock v1": v1's floating button, cards and mini-map, over Waze full screen. Home brings v2 back. */
+        @JavascriptInterface
+        fun dockV1() {
+            HomeLog.add("HOME", "owner opened Dock v1")
+            io.post { DockLink.call(this@HomeActivity, "v1", "on"); openPrimaryFull() }
+        }
 
         @JavascriptInterface
         fun setPrimary(pkg: String, l: Double, t: Double, r: Double, b: Double, dpr: Double) {

@@ -78,7 +78,9 @@ var RAIL = [
   ['Explore', 'M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18 M15.5 8.5l-2 5-5 2 2-5z'],
   ['Video', 'M3 6h12v12H3z M15 10l6-3v10l-6-3z'],
   ['Apps', 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z'],
-  ["What's here", 'M6 4h3v7 M15 4h3v7 M3 15a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M14 15a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M10 15h4']
+  ["What's here", 'M6 4h3v7 M15 4h3v7 M3 15a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M14 15a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M10 15h4'],
+  // v1 only when asked (owner, 2026-12-20): Waze full screen with Dock's floating button; Home comes back.
+  ['Dock v1', 'M4 4h16v12H4z M8 20h8 M12 16v4 M14 8a2 2 0 1 1 0 .1']
 ];
 var WX = { rain: 'M7 15a4 4 0 1 1 .9-7.9A6 6 0 0 1 19 9a3.5 3.5 0 0 1 0 7H7 M8 19l-1 2 M12 19l-1 2 M16 19l-1 2', sun: 'M12 8a4 4 0 1 1 0 8a4 4 0 1 1 0-8 M12 2v2 M12 20v2 M4.9 4.9l1.4 1.4 M17.7 17.7l1.4 1.4 M2 12h2 M20 12h2 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4', cloud: 'M7 18a4 4 0 1 1 .9-7.9A6 6 0 0 1 19 12a3.5 3.5 0 0 1 0 7H7', warn: 'M12 3L2 20h20Z M12 10v4 M12 17v.5' };
 var WXC = { rain: '#9CC8FF', sun: '#FFB27F', cloud: '#B6C1CE', warn: '#FF6B6B' };
@@ -109,6 +111,7 @@ $('rail').addEventListener('click', function (e) {
 });
 function pickRail(name) {
   if (name === 'Home') { closePanel(); return; }
+  if (name === 'Dock v1') { if (Host && Host.dockV1) Host.dockV1(); return; }
   if (name === 'Video') { openPanel('Video'); return; }
   openPanel(name);
 }
@@ -481,10 +484,34 @@ function setPrimary(pkg) {
   if (Host) Host.setPrimary(pkg, r.left, r.top, r.right, r.bottom, window.devicePixelRatio || 1);
 }
 
+// ---------- A place sent to the car (v1's card, now in v2): Go = Waze with coordinates, Later = Bookmarks ----------
+var placeShown = '';
+function placeCard() {
+  var p = H.newPlace, el = $('placeCard');
+  if (!p) { el.classList.remove('open'); placeShown = ''; return; }
+  if (placeShown === p.id) return;
+  placeShown = p.id;
+  var km = '';
+  if (H.pos && p.lat != null && p.lng != null) {
+    var dLa = (p.lat - H.pos[0]) * 111.2, dLo = (p.lng - H.pos[1]) * 111.2 * Math.cos(H.pos[0] * Math.PI / 180), d = Math.sqrt(dLa * dLa + dLo * dLo);
+    km = d < 10 ? d.toFixed(1) + ' km' : Math.round(d) + ' km';
+  }
+  el.innerHTML = '<span style="font-size:18px;color:#3DDC97;font-weight:600">New place sent to the car' + (km ? ' · ' + km + ' away' : '') + '</span>' +
+    '<span class="t ell">' + esc(p.title || 'Place') + '</span><span class="i ell">' + esc(p.address || '') + '</span>' +
+    '<div class="hg10"><button class="rbtn play" data-go="1" style="flex:2">Drive with Waze</button><button class="rbtn" data-later="1" style="flex:1;font-size:22px;font-weight:600">Later</button></div>';
+  el.classList.add('open'); fixGaps(el);
+}
+$('placeCard').addEventListener('click', function (e) {
+  var b = e.target.closest('button'), p = H.newPlace; if (!b || !p || !Host) return;
+  if (b.getAttribute('data-go')) Host.openPlace(p.id); else Host.placeLater(p.id);
+  $('placeCard').classList.remove('open');
+});
+
 // ---------- Live state from the app ----------
 function setBars(el, n) { el.classList.remove('lit1', 'lit2', 'lit3'); if (n > 0) el.classList.add('lit' + n); }
 window.onHost = function (json) {
   try { H = JSON.parse(json); } catch (e) { return; }
+  placeCard();
   if (H.path) path = H.path;
   if (H.route) { route = H.route; travelKey = ''; }
   var w = H.wifi || {}, g = H.gps || {};
