@@ -88,6 +88,18 @@ function interp(scope, s) {
 }
 const WHOLE = /^\\s*\\{\\{([^}]+)\\}\\}\\s*$/;
 
+// Events: handlers live on the element (el.__h) behind one listener per type, so a re-render can
+// hand fresh handlers to the SAME DOM nodes. render() patches the live DOM instead of replacing it:
+// scroll position, smooth scrolling, swipes and focus survive setState().
+function dispatch(e) {
+  const h = this.__h && this.__h[e.type];
+  if (h) h(e);
+  if (e.type === "click" && this.__link) this.__link(e);
+}
+function listen(el, type) {
+  el.__ht = el.__ht || {};
+  if (!el.__ht[type]) { el.__ht[type] = 1; el.addEventListener(type, dispatch); }
+}
 function build(node, scope, parent) {
   if (node.nodeType === 3) { parent.appendChild(document.createTextNode(interp(scope, node.data))); return; }
   if (node.nodeType !== 1) return;
@@ -104,39 +116,57 @@ function build(node, scope, parent) {
     return;
   }
   const el = node.cloneNode(false);
+  el.__h = {};
   for (const a of [...node.attributes]) {
     const whole = a.value.match(WHOLE);
     if (a.name.startsWith("on")) {
       el.removeAttribute(a.name);
       const fn = whole ? look(scope, whole[1]) : null;
-      if (typeof fn === "function") el.addEventListener(a.name.slice(2), (e) => fn(e));
+      if (typeof fn === "function") { el.__h[a.name.slice(2)] = fn; listen(el, a.name.slice(2)); }
     } else if (a.value.includes("{{")) {
       el.setAttribute(a.name, interp(scope, a.value));
     }
   }
   if (tag === "a") {
-    el.addEventListener("click", (e) => {
-      const href = el.getAttribute("href") || "";
+    el.__link = function (e) {
+      const href = this.getAttribute("href") || "";
       const m = href.match(/([A-Za-z0-9_-]+)\\.dc\\.html$/);
       if (m && SCREENS[m[1]]) { e.preventDefault(); go(m[1]); }
       else if (href.startsWith("#")) e.preventDefault();
-    });
+    };
+    listen(el, "click");
   }
   node.childNodes.forEach((c) => build(c, scope, el));
   parent.appendChild(el);
 }
 
+function patch(oldP, newP) {
+  const nn = Array.prototype.slice.call(newP.childNodes);
+  for (let i = 0; i < nn.length; i++) {
+    const n = nn[i], o = oldP.childNodes[i];
+    if (!o) { oldP.appendChild(n); continue; }
+    if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName) { oldP.replaceChild(n, o); continue; }
+    if (n.nodeType === 3) { if (o.data !== n.data) o.data = n.data; continue; }
+    if (n.nodeType !== 1) continue;
+    for (const a of Array.prototype.slice.call(o.attributes)) if (!n.hasAttribute(a.name)) o.removeAttribute(a.name);
+    for (const a of Array.prototype.slice.call(n.attributes)) if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value);
+    o.__h = n.__h || {};
+    o.__link = n.__link;
+    for (const t in o.__h) listen(o, t);
+    if (o.__link) listen(o, "click");
+    patch(o, n);
+  }
+  while (oldP.childNodes.length > nn.length) oldP.removeChild(oldP.lastChild);
+}
+
 function render() {
   const L = logic(current);
   const scope = L.renderVals();
-  const keep = {};
-  stage.querySelectorAll("[data-keep-scroll]").forEach((el) => { keep[el.id] = [el.scrollLeft, el.scrollTop]; });
-  const frag = document.createDocumentFragment();
-  templates[current].childNodes.forEach((c) => build(c, scope, frag));
-  // Not replaceChildren(): the head unit's WebView predates it (Chrome 86) and the page stayed black.
-  stage.textContent = "";
-  stage.appendChild(frag);
-  stage.querySelectorAll("[data-keep-scroll]").forEach((el) => { const k = keep[el.id]; if (k) { el.scrollLeft = k[0]; el.scrollTop = k[1]; } });
+  const fresh = document.createElement("div");
+  templates[current].childNodes.forEach((c) => build(c, scope, fresh));
+  // Patch, never replaceChildren(): the head unit's WebView predates it (Chrome 86).
+  if (stage.__screen !== current) { stage.textContent = ""; stage.__screen = current; }
+  patch(stage, fresh);
 }
 function go(name) { current = name; location.hash = name; render(); }
 
