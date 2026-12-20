@@ -127,6 +127,7 @@ object Radio {
         app = context.applicationContext
         prefs = app.getSharedPreferences("radio", Context.MODE_PRIVATE)
         dir = Directory(app, ua)
+        dir.bad = { prefs.getStringSet("badUrls", emptySet()).orEmpty() }
         lib = Library(app)
         taste = Taste.fromJson(runCatching { JSONObject(prefs.getString("taste", "{}")!!) }.getOrNull())
         prefs.getString("station", null)?.let { s -> station = runCatching { Station.fromJson(JSONObject(s)) }.getOrNull() }
@@ -298,12 +299,23 @@ object Radio {
         title = null
         stationStartedAt = System.currentTimeMillis()
         prefs.edit().putString("station", s.toJson().toString()).apply()
-        HomeLog.add("RADIO", "play ${s.name} (${s.codec} ${s.bitrate} kbit/s)")
+        // Best stream (owner: good quality): a higher variant found earlier, else the directory's best.
+        val up = upgradeOf(s.url)
+        val streamUrl = up?.first ?: s.url
+        liveUrl = streamUrl
+        liveAlt = if (up != null) s.url else s.alt
+        liveBr = up?.second ?: s.bitrate
+        HomeLog.add("RADIO", "play ${s.name} (${s.codec} $liveBr kbit/s)" + if (liveAlt.isNotBlank()) " — better stream than the listed one" else "")
+        if (up == null) probeHigher(s)
         val b = Buffer()
         buffer = b
-        val r = LiveReader(s.url, ua, b,
+        val r = LiveReader(streamUrl, ua, b,
             onTitle = { t -> io.post { onTitle(t) } },
-            onState = { on, why -> streamOnline = on; streamWhy = why },
+            onState = { on, why ->
+                streamOnline = on; streamWhy = why
+                // The better stream doesn't answer right at the start: back to the listed one.
+                if (!on && liveAlt.isNotBlank() && liveUrl == streamUrl && System.currentTimeMillis() - stationStartedAt < 15_000) io.post { fallBack(s, streamUrl, why) }
+            },
             tee = { bytes, n -> segment?.let { seg -> runCatching { seg.out.write(bytes, 0, n); seg.bytes += n } } })
         reader = r
         r.start()
@@ -348,9 +360,67 @@ object Radio {
         updateSession()
     }
 
+    // ---------------- Best stream ----------------
+
+    @Volatile private var liveUrl = ""
+    @Volatile private var liveAlt = ""
+    @Volatile var liveBr = 0
+        private set
+
+    /** A higher variant of [url] that answered before: (url, kbit/s). */
+    private fun upgradeOf(url: String): Pair<String, Int>? = runCatching {
+        val o = JSONObject(prefs.getString("upgrades", "{}")!!).optJSONObject(url) ?: return null
+        val u = o.getString("url")
+        if (u in prefs.getStringSet("badUrls", emptySet()).orEmpty()) null else u to o.getInt("br")
+    }.getOrNull()
+
+    /** The URL carries its bit rate (zipfm128.mp3): try 320/256/192 once a week; switch at once if one answers. */
+    private fun probeHigher(s: Station) {
+        if (Quality.effective(s.codec, s.bitrate) >= Quality.PROBE_BELOW) return
+        val tries = Quality.higherVariants(s.url, s.bitrate).filter { it.first !in prefs.getStringSet("badUrls", emptySet()).orEmpty() }
+        if (tries.isEmpty()) return
+        val probed = runCatching { JSONObject(prefs.getString("probed", "{}")!!) }.getOrDefault(JSONObject())
+        if (System.currentTimeMillis() - probed.optLong(s.url) < 7 * Directory.DAY) return
+        Thread {
+            val hit = tries.firstOrNull { (u, br) -> answers(u, br) }
+            io.post {
+                val p = runCatching { JSONObject(prefs.getString("probed", "{}")!!) }.getOrDefault(JSONObject())
+                prefs.edit().putString("probed", p.put(s.url, System.currentTimeMillis()).toString()).apply()
+                if (hit == null) return@post
+                val ups = runCatching { JSONObject(prefs.getString("upgrades", "{}")!!) }.getOrDefault(JSONObject())
+                prefs.edit().putString("upgrades", ups.put(s.url, JSONObject().put("url", hit.first).put("br", hit.second)).toString()).apply()
+                HomeLog.add("RADIO", "better stream for ${s.name}: ${hit.second} kbit/s (${hit.first})")
+                if (playing && mode == "online" && station?.id == s.id && liveUrl == s.url) startLive(s, user = false)
+            }
+        }.start()
+    }
+
+    /** A live audio stream at [url] (HTTP 200, audio, not a lower rate than promised). */
+    private fun answers(url: String, br: Int): Boolean = runCatching {
+        val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        try {
+            c.setRequestProperty("User-Agent", ua)
+            c.connectTimeout = 5000; c.readTimeout = 5000
+            val type = c.contentType.orEmpty().lowercase()
+            val icy = c.getHeaderField("icy-br")?.substringBefore(',')?.trim()?.toIntOrNull()
+            c.responseCode == 200 && (type.startsWith("audio") || "ogg" in type || "mpeg" in type || "aac" in type) && (icy == null || icy >= br * 9 / 10)
+        } finally { c.disconnect() }
+    }.getOrDefault(false)
+
+    /** The better stream failed: remember it as bad and play the listed one. */
+    private fun fallBack(s: Station, failed: String, why: String) {
+        if (liveUrl != failed || liveAlt.isBlank() || station?.id != s.id) return
+        HomeLog.add("RADIO", "better stream failed ($why): back to the listed one for ${s.name}")
+        val bad = prefs.getStringSet("badUrls", emptySet()).orEmpty() + failed
+        prefs.edit().putStringSet("badUrls", bad).apply()
+        startLive(s.copy(url = liveAlt, alt = ""), user = false)
+    }
+
     /** Live stream gave up: dead zone → Offline (saved songs), else try the next station. */
     private fun onPlayerError() {
         if (mode == "offline") { step(1); return }
+        // A better stream the player can't decode (e.g. Opus) or that died at once: the listed one instead.
+        station?.let { s -> if (liveAlt.isNotBlank() && System.currentTimeMillis() - stationStartedAt < 30_000) { fallBack(s, liveUrl, "player error"); return } }
         if (!hasInternet() && lib.items.isNotEmpty()) {
             val pick = lib.items.shuffled().first()
             startOffline(pick, auto = true)
@@ -484,6 +554,7 @@ object Radio {
         .put("station", station?.name ?: JSONObject.NULL).put("stationId", station?.id ?: JSONObject.NULL)
         .put("title", title ?: JSONObject.NULL).put("playing", playing).put("mode", mode).put("auto", autoOffline)
         .put("online", streamOnline).put("why", streamWhy).put("rec", recording)
+        .put("quality", station?.takeIf { mode == "online" }?.let { st -> (st.codec.uppercase().ifBlank { "MP3" }) + if (liveBr > 0) " $liveBr kbit/s" else "" } ?: "")
         .put("fav", station?.let { it.id in taste.favourites } ?: false)
         .put("lib", JSONObject().put("count", lib.items.size).put("mb", lib.totalBytes() / 1_048_576).put("capMb", capBytes / 1_048_576))
         .put("bg", bgStatus)
