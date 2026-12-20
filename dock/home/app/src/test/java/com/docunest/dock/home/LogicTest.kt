@@ -142,3 +142,13 @@ class RadioRulesTest {
         val n = b.read(at, out, 10); assertEquals("efgh", String(out, 0, n)); assertEquals(8L, at[0])
     }
 }
+
+class TripAverageTest {
+    @Test fun tripAverageCountsStops() {
+        val trip = Trip()
+        val t0 = 1_000_000L // real fixes carry wall-clock times; 0 means "no trip yet"
+        for (i in 0..10) trip.add(Trip.Fix(t0 + i * 40_000L, 38.70 + i * 0.01, -9.14, 27.8f, 5f)) // ~11 km in 400 s
+        assertEquals(100.0, trip.avgKmh(t0 + 400_000L), 3.0)
+        assertEquals(50.0, trip.avgKmh(t0 + 800_000L), 2.0) // then parked as long again: half
+    }
+}

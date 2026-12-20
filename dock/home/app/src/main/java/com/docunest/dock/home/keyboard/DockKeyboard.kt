@@ -1,4 +1,6 @@
-package com.docunest.dock
+package com.docunest.dock.home.keyboard
+
+import com.docunest.dock.home.HomeLog
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -26,7 +28,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 
 /**
- * The Dock keyboard: a compact panel on one side of the screen, so typing in
+ * The Car home keyboard (moved from Dock v1, owner 2026-12-20: "only in v2"): a compact panel on one side of the screen, so typing in
  * Waze's search never covers the results list (the stock keyboard takes the
  * whole lower half). Its window spans the screen but is transparent and
  * tells Android not to shrink or move the app; only the panel takes touches,
@@ -52,7 +54,6 @@ class DockKeyboard : InputMethodService() {
 
     override fun onCreate() {
         super.onCreate()
-        DebugLog.init(this)
         McuKeys.start(this)
         McuKeys.listeners += mcuListener
         // Draw on the GPU: the keyboard window otherwise may paint in software on this slow chip.
@@ -84,7 +85,7 @@ class DockKeyboard : InputMethodService() {
         }
         if (done) {
             keys.pressAt = SystemClock.uptimeMillis() - ev.lagMs
-            DebugLog.log("KEY", "controller 17-%02X · %d ms after the controller sent it".format(ev.code, ev.lagMs))
+            KeyLog.log("KEY", "controller 17-%02X · %d ms after the controller sent it".format(ev.code, ev.lagMs))
         }
     }
 
@@ -118,9 +119,7 @@ class DockKeyboard : InputMethodService() {
         // Where the text cursor is → keyboard on the other side.
         runCatching { currentInputConnection?.requestCursorUpdates(InputConnection.CURSOR_UPDATE_IMMEDIATE) }
         layoutPanel()
-        MainWatch.start()
-        KeyProbe.maybeStart(applicationContext)
-        DebugLog.log("KEY", "keyboard up in $pkg (side $side${if (sideChosenByHand) ", chosen by hand" else ""})")
+        KeyLog.log("KEY", "keyboard up in $pkg (side $side${if (sideChosenByHand) ", chosen by hand" else ""})")
     }
 
     override fun onUpdateCursorAnchorInfo(info: CursorAnchorInfo) {
@@ -138,7 +137,6 @@ class DockKeyboard : InputMethodService() {
         super.onFinishInputView(finishingInput)
         panelOnScreen = null
         onPanel?.invoke()
-        MainWatch.stop()
     }
 
     /** Only the panel (or the small button) takes touches; the app isn't resized or moved. */
@@ -177,7 +175,7 @@ class DockKeyboard : InputMethodService() {
             val v = if (minimized) pill else keys
             val at = IntArray(2).also { v.getLocationOnScreen(it) }
             panelOnScreen = Rect(at[0], at[1], at[0] + v.width, at[1] + v.height)
-            DebugLog.change("KEY", "panel", "${panelOnScreen?.toShortString()}", "screen ${w}×${m.heightPixels} · keyboard area ${root.width}×${root.height}")
+            KeyLog.change("KEY", "panel", "${panelOnScreen?.toShortString()}", "screen ${w}×${m.heightPixels} · keyboard area ${root.width}×${root.height}")
             onPanel?.invoke() // the floating dock button moves out of the panel's way
         }
     }
@@ -234,14 +232,14 @@ class DockKeyboard : InputMethodService() {
         if (!::keys.isInitialized) return false
         if (event.action == KeyEvent.ACTION_DOWN) {
             val lag = SystemClock.uptimeMillis() - event.eventTime
-            DebugLog.log("KEY", "down ${KeyEvent.keyCodeToString(event.keyCode)} · ${lag} ms after the press" +
+            KeyLog.log("KEY", "down ${KeyEvent.keyCodeToString(event.keyCode)} · ${lag} ms after the press" +
                 " · source 0x${Integer.toHexString(event.source)} repeat ${event.repeatCount}")
         }
         if (!isInputViewShown || minimized || event.keyCode !in KEYS) return false
         if (event.action != KeyEvent.ACTION_DOWN) return true // the matching "up": swallowed too
         // Already done from the controller itself (≤ 500 ms ago): this is the KSW service's late copy.
         if (McuKeys.justHad(event.keyCode)) {
-            DebugLog.log("KEY", "  (late copy of a controller key — ignored)")
+            KeyLog.log("KEY", "  (late copy of a controller key — ignored)")
             return true
         }
         keys.pressAt = event.eventTime
@@ -270,7 +268,7 @@ class DockKeyboard : InputMethodService() {
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.action != MotionEvent.ACTION_SCROLL) return super.onGenericMotionEvent(event)
         val v = event.getAxisValue(MotionEvent.AXIS_SCROLL).takeIf { it != 0f } ?: event.getAxisValue(MotionEvent.AXIS_VSCROLL)
-        DebugLog.log("KEY", "scroll $v source 0x${Integer.toHexString(event.source)} rotary ${event.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER)}")
+        KeyLog.log("KEY", "scroll $v source 0x${Integer.toHexString(event.source)} rotary ${event.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER)}")
         if (!isInputViewShown || minimized || v == 0f) return super.onGenericMotionEvent(event)
         keys.step(v < 0)
         return true
@@ -389,7 +387,7 @@ class DockKeyboard : InputMethodService() {
             }
             if (pressAt > 0) {
                 val now = SystemClock.uptimeMillis()
-                DebugLog.log("KEY", "drawn ${now - pressAt} ms after the press (drawing took ${now - t0} ms, " +
+                KeyLog.log("KEY", "drawn ${now - pressAt} ms after the press (drawing took ${now - t0} ms, " +
                     if (c.isHardwareAccelerated) "GPU)" else "software)")
                 pressAt = 0
             }

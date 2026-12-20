@@ -62,6 +62,11 @@ class HomeActivity : Activity() {
         zone = Zone(this)
         tripWatch = TripWatch(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Always the whole screen, also while another window has focus (Google Maps beside the map,
+        // a freeform app): system bars coming back must not shrink the page, or the zones and the
+        // windows placed on them stop matching.
+        window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+        if (android.os.Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         web = WebView(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
             settings.javaScriptEnabled = true
@@ -96,7 +101,7 @@ class HomeActivity : Activity() {
         embed = Embed(this, root) { _ -> zoneRect?.let { zone.place(it, embed.pkg ?: zone.pkg) } }
         setContentView(root)
         immersive()
-        io.post { hiddenApis() }
+        io.post { hiddenApis(); keyboardOnce() }
         HomeLog.add("HOME", "Car home ${BuildConfig.VERSION_NAME} started")
     }
 
@@ -136,6 +141,34 @@ class HomeActivity : Activity() {
         val pi = android.app.PendingIntent.getActivity(this, 1, Intent(this, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), android.app.PendingIntent.FLAG_IMMUTABLE)
         (getSystemService(ALARM_SERVICE) as android.app.AlarmManager).set(android.app.AlarmManager.RTC, System.currentTimeMillis() + 800, pi)
         main.post { finishAndRemoveTask(); android.os.Process.killProcess(android.os.Process.myPid()) }
+    }
+
+    private val kbId by lazy { android.content.ComponentName(this, com.docunest.dock.home.keyboard.DockKeyboard::class.java).flattenToShortString() }
+    private fun currentKeyboard() = android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD).orEmpty()
+
+    /**
+     * The keyboard moved here from Dock (owner: "only in v2"): switch to it once by itself, and give
+     * it the car's controller log for the iDrive. Settings can switch back to the previous keyboard.
+     */
+    private fun keyboardOnce() {
+        DockLink.root(this, "pm grant $packageName android.permission.READ_LOGS")
+        val sp = getSharedPreferences("home", MODE_PRIVATE)
+        if (sp.getBoolean("keyboardSet", false) || currentKeyboard() == kbId) return
+        if (useKeyboard(true)) sp.edit().putBoolean("keyboardSet", true).apply()
+    }
+
+    /** True when Android now uses the asked keyboard (`ime` says ok even when it refuses: read it back). */
+    private fun useKeyboard(ours: Boolean): Boolean {
+        val sp = getSharedPreferences("home", MODE_PRIVATE)
+        val target = if (ours) kbId else sp.getString("previousKeyboard", "").orEmpty()
+        if (target.isEmpty()) return false
+        val before = currentKeyboard()
+        if (ours && before.isNotEmpty() && before != kbId && !before.startsWith("com.docunest.dock/")) sp.edit().putString("previousKeyboard", before).apply()
+        if (ours) DockLink.root(this, "ime enable $kbId")
+        DockLink.root(this, "ime set $target")
+        val ok = currentKeyboard() == target
+        HomeLog.add("KEY", "keyboard → $target: ${if (ok) "in use" else "Android refused (now ${currentKeyboard()})"}")
+        return ok
     }
 
     /** Primary zone at [r] with [pkg]: embedded first, the freeform window when embedding failed. */
@@ -235,6 +268,7 @@ class HomeActivity : Activity() {
             .put("drivenKm", trip.drivenM / 1000.0)
             .put("speed", trip.speedKmh)
             .put("avg15", avg15)
+            .put("avg", trip.avgKmh(now))
             .put("startedAt", trip.startedAt)
             .put("leftKm", leftM?.div(1000.0) ?: JSONObject.NULL)
             .put("eta", etaMs ?: JSONObject.NULL)
@@ -268,6 +302,8 @@ class HomeActivity : Activity() {
         s.put("zone", JSONObject().put("pkg", zPkg).put("method", zMethod).put("embedded", embed.active)
             .put("name", runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(zPkg, 0)).toString() }.getOrDefault(zPkg)))
         s.put("log", JSONArray(HomeLog.tail(12)))
+        s.put("kb", JSONObject().put("ours", currentKeyboard() == kbId).put("current", currentKeyboard())
+            .put("canGoBack", getSharedPreferences("home", MODE_PRIVATE).getString("previousKeyboard", "").orEmpty().isNotEmpty()))
         s.put("version", BuildConfig.VERSION_NAME)
         val js = "window.onHost && onHost(" + JSONObject.quote(s.toString()) + ")"
         main.post { if (started) web.evaluateJavascript(js, null) }
@@ -528,6 +564,10 @@ class HomeActivity : Activity() {
                 }
             }
         }
+
+        /** Settings: "ours" = the Car home keyboard, "previous" = the one before it. */
+        @JavascriptInterface
+        fun keyboard(which: String) { io.post { useKeyboard(which == "ours"); push() } }
 
         /** Radio controls: play|next|prev|station <id>|saved <file>|fav <id>|unfav <id>|block <id>|blockKind <kind>|unblockKind <kind>|rec on|off|cap <mb>. */
         @JavascriptInterface

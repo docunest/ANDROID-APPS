@@ -252,6 +252,9 @@ class HomeLink : ContentProvider() {
             Regex("am display move-stack \\d+ \\d+"),
             Regex("input -d \\d+ (tap \\d+ \\d+|swipe \\d+ \\d+ \\d+ \\d+ \\d+)"),
             Regex("am task resize \\d+ -?\\d+ -?\\d+ -?\\d+ -?\\d+"),
+            // Car home's keyboard (moved from Dock): switch to it, or back to the previous keyboard.
+            Regex("ime enable com\\.docunest\\.dock\\.home/\\.keyboard\\.DockKeyboard"),
+            Regex("ime set [A-Za-z0-9_.]+/[A-Za-z0-9_.$]+"),
             // Long press on Car home's Home: restart the primary app (only navigation apps).
             Regex("am force-stop (com\\.waze|com\\.google\\.android\\.apps\\.maps|net\\.osmand|net\\.osmand\\.plus|app\\.organicmaps)"),
             Regex("am stack move-task \\d+ \\d+ (true|false)"),

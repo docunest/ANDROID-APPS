@@ -376,23 +376,18 @@ class DockService : Service() {
         SplitService.bubble = Rect(pos.first, pos.second, pos.first + size, pos.second + size)
     }
 
-    /** The Dock keyboard is the current keyboard. */
+    /** Car home's keyboard (moved there from Dock) is the current keyboard: its window spans the screen, transparent. */
     private fun ourKeyboard() = runCatching {
-        Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD) == DockKeyboard.id(this)
+        Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD).orEmpty().startsWith("${HomeLink.HOME_PACKAGE}/")
     }.getOrDefault(false)
 
     /** Keyboard and other apps' overlays, from the accessibility helper's window list. */
     private fun watchWindows() {
-        DockKeyboard.onPanel = {
-            main.post {
-                val kb = DockKeyboard.panelOnScreen?.let { BubblePlace.Area(it.left, it.top, it.right, it.bottom) }
-                if (kb != keyboard) { keyboard = kb; placeBubble() }
-            }
-        }
         SplitService.onWindows = { w ->
             main.post {
                 // Our own keyboard's window spans the screen (transparent): avoid only its panel.
-                val kb = (DockKeyboard.panelOnScreen ?: w.keyboard.takeIf { DockKeyboard.panelOnScreen == null && !ourKeyboard() })
+                // Car home's keyboard window spans the screen (transparent): don't treat it as covering everything.
+                val kb = w.keyboard.takeIf { !ourKeyboard() }
                     ?.let { BubblePlace.Area(it.left, it.top, it.right, it.bottom) }
                 if (kb != keyboard) {
                     keyboard = kb

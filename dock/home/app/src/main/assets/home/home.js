@@ -313,6 +313,7 @@ function renderPanel() {
   var p = PANELS[S.panel]; if (!p) return;
   $('panelTitle').textContent = p.title || S.panel;
   $('panelTools').innerHTML = p.tools ? p.tools() : '';
+  if ($('panelBody').getAttribute('data-for') !== S.panel) { $('panelBody').innerHTML = ''; $('panelBody').setAttribute('data-for', S.panel); }
   p.render($('panelBody'));
   fixGaps($('panel'));
 }
@@ -424,7 +425,7 @@ window.onHost = function (json) {
   }
   var t = H.trip || {};
   $('tDriven').textContent = Math.round(t.drivenKm || 0) + ' km';
-  $('tSpeed').textContent = Math.round(t.speed || 0) + ' km/h';
+  $('tSpeed').textContent = Math.round(t.avg || 0) + ' km/h';
   $('tAvg').textContent = Math.round(t.avg15 || 0) + ' km/h';
   $('tLeft').textContent = t.leftKm != null ? Math.round(t.leftKm) + ' km' : '–';
   // Long press on Home: blink while the primary app restarts.

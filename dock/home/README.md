@@ -74,6 +74,13 @@ draws and shows "Dock not reachable".
 - Bookmarks filter by kind (campsites, grocery, …); Explore offers one "Download now" when offline
   places are missing.
 
+- Explore: a map of what's around (OSM with the offline places); the **G** button swaps it for Google
+  Maps in the same spot, and a row's G shows that place there.
+- Keyboard: Dock's side-panel keyboard moved here (`keyboard/`, owner: "only in v2"). Car home
+  switches to it once by itself (through Dock's root) and gives it the car's controller log for the
+  iDrive; Car home settings → Keyboard switches back. Dock no longer has a keyboard.
+- Trip map: Driven, Left, trip average (stops included) and 15-min average; no current speed (the car shows it).
+
 ## Known gaps
 
 - Navigation voice level and music ducking: once the unit's voice channel is known.

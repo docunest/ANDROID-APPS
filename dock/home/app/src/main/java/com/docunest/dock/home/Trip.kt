@@ -63,6 +63,13 @@ class Trip {
         return m / (span / 1000.0) * 3.6
     }
 
+    /** km/h over the whole trip: km driven ÷ time since it started (stops included, like a car's trip computer). */
+    fun avgKmh(now: Long): Double {
+        if (startedAt == 0L || path.size < 2) return 0.0
+        val secs = maxOf(60.0, (now - startedAt) / 1000.0)
+        return drivenM / secs * 3.6
+    }
+
     fun reset() {
         path.clear()
         drivenM = 0.0

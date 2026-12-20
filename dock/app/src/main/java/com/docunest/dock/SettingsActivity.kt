@@ -184,67 +184,11 @@ class SettingsActivity : Activity() {
                 }.setNegativeButton("Not now", null).show()
         })
 
-        section("Dock keyboard")
+        section("iDrive")
         row(bigButton("🧪 iDrive test (records every control)", Palette.CARD_HI, 15f) {
             startActivity(Intent(this, IDriveLabActivity::class.java))
         })
-        col.addView(label("A compact keyboard on the side opposite the text field, so Waze's search results stay visible. " +
-            "⇄ flips the side, ▾ shrinks it to a small button. iDrive: push = move between keys, turn = next / previous, press = type the yellow key.", 13f, Palette.MUTED))
-        val kbStatus = label("", 13f, Palette.MUTED)
-        fun showKb() {
-            val cur = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
-            kbStatus.text = if (cur == DockKeyboard.id(this)) "Dock keyboard is in use ✓" else "In use now: ${cur ?: "?"}"
-        }
-        showKb()
-        col.addView(kbStatus)
-        row(
-            bigButton("Use Dock keyboard", Palette.BLUE, 15f) {
-                val id = DockKeyboard.id(this)
-                val before = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
-                if (before != null && before != id) prefs.previousKeyboard = before
-                kbStatus.text = "Switching to the Dock keyboard…"
-                Thread {
-                    // `ime` reports success even when it refuses, so read back what Android now uses.
-                    val said = Root.output("ime enable $id 2>&1", "ime set $id 2>&1", "settings get secure default_input_method")
-                    var now = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
-                    DebugLog.log("KEY", "use Dock keyboard ($id): ${said?.trim()?.replace("\n", " | ") ?: "root refused"} → in use: $now")
-                    if (said != null && now != id) {
-                        // Fallback: write the settings ime would have written.
-                        val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_INPUT_METHODS).orEmpty()
-                        val list = if (enabled.split(':').any { it.substringBefore(';') == id }) enabled
-                            else listOf(enabled, id).filter { it.isNotBlank() }.joinToString(":")
-                        Root.run("settings put secure enabled_input_methods '$list'", "settings put secure default_input_method $id")
-                        now = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
-                        DebugLog.log("KEY", "settings fallback → in use: $now")
-                    }
-                    runOnUiThread {
-                        showKb()
-                        when {
-                            said == null -> {
-                                Toast.makeText(this, "No root: switch it on in Android's keyboard settings", Toast.LENGTH_LONG).show()
-                                runCatching { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
-                            }
-                            now == id -> Toast.makeText(this, "Dock keyboard on ✓ — tap a text field", Toast.LENGTH_LONG).show()
-                            else -> {
-                                Toast.makeText(this, "Android refused: ${said.trim().lines().firstOrNull { it.isNotBlank() } ?: "?"}", Toast.LENGTH_LONG).show()
-                                runCatching { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
-                            }
-                        }
-                    }
-                    Thread { DebugLog.uploadNow(applicationContext) }.start()
-                }.start()
-            },
-            bigButton("Previous keyboard", Palette.CARD_HI, 15f) {
-                val prev = prefs.previousKeyboard
-                if (prev.isBlank()) {
-                    runCatching { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
-                } else Thread {
-                    val said = Root.output("ime set $prev 2>&1")
-                    DebugLog.log("KEY", "previous keyboard ($prev): ${said?.trim() ?: "root refused"}")
-                    runOnUiThread { showKb() }
-                }.start()
-            },
-        )
+        col.addView(label("The keyboard moved to Car home (Apps → Car home settings → Keyboard).", 13f, Palette.MUTED))
 
         section("Floating button")
         row(bigButton("Reset button position", Palette.BLUE, 15f) {

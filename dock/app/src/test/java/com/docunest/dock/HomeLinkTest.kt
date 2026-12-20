@@ -24,6 +24,8 @@ class HomeLinkTest {
             "input -d 7 tap 100 200",
             "input -d 7 swipe 1 2 3 4 300",
             "am force-stop com.waze",
+            "ime enable com.docunest.dock.home/.keyboard.DockKeyboard",
+            "ime set com.docunest.dock.home/.keyboard.DockKeyboard",
         ).forEach { assertTrue(it, HomeLink.rootAllowed(it)) }
     }
 
@@ -39,6 +41,8 @@ class HomeLinkTest {
             "reboot",
             "input -d 7 text hello",
             "am force-stop com.docunest.dock",
+            "ime enable com.evil/.Keylogger",
+            "ime set a/b; reboot",
             "am display move-stack 25 7; reboot",
             "",
         ).forEach { assertFalse(it, HomeLink.rootAllowed(it)) }
