@@ -28,6 +28,7 @@ class TripWatch(private val context: Context) : LocationListener {
     @SuppressLint("MissingPermission")
     fun start() {
         load()
+        Drives.init(context, trip.path.toList())
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         runCatching { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this, Looper.getMainLooper()) }
             .onFailure { HomeLog.add("GPS", "no GPS updates: ${it.message}") }
@@ -50,6 +51,8 @@ class TripWatch(private val context: Context) : LocationListener {
         val now = System.currentTimeMillis()
         val t = if (kotlin.math.abs(l.time - now) > 60_000L) now else l.time
         trip.add(Trip.Fix(t, l.latitude, l.longitude, if (l.hasSpeed()) l.speed else null, if (l.hasAccuracy()) l.accuracy else null))
+        // Every drive, kept for good (the travel map's green history).
+        if (!l.hasAccuracy() || l.accuracy <= Trip.MAX_ACC_M) Drives.record(t, l.latitude, l.longitude)
         // Saved every minute (not only when Car home closes): after an update or a crash the restored
         // path ends where the car really was.
         if (now - savedAt > 60_000L) { savedAt = now; saveNow() }

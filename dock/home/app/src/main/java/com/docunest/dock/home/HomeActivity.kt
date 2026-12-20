@@ -53,6 +53,7 @@ class HomeActivity : Activity() {
     /** WebView settings may only be read on the main thread: kept here for background requests. */
     private var userAgent = "DockCarHome/${BuildConfig.VERSION_NAME}"
     private var pathSentSize = -1
+    private var drivesSyncAt = System.currentTimeMillis() - 9 * 60_000L // first backup/restore a minute after start
     private var fixing: String? = null
     private var fixingAt = 0L
 
@@ -462,6 +463,19 @@ class HomeActivity : Activity() {
             s.put("pos", JSONArray().put(loc.latitude).put(loc.longitude).put(if (loc.hasBearing()) loc.bearing.toDouble() else JSONObject.NULL))
             s.put("sun", sun(loc.latitude, loc.longitude, now))
         }
+        // Drive history (Drives): the page fetches a part when its version moves.
+        Drives.tick()
+        s.put("drv", JSONObject().put("p", Drives.pastVer).put("t", Drives.todayVer))
+        if (now - drivesSyncAt > 10 * 60_000L && Drives.pastVer > 0) {
+            drivesSyncAt = now
+            Thread {
+                runCatching {
+                    val api = DockLink.call(this, "api") ?: return@Thread
+                    val device = if (android.os.Build.FINGERPRINT.contains("generic") || android.os.Build.PRODUCT.contains("sdk")) "emulator" else "car"
+                    Drives.sync(api.getString("url")?.trimEnd('/') ?: return@Thread, api.getString("token") ?: return@Thread, device)
+                }.onFailure { HomeLog.add("DRIVES", "sync: ${it.javaClass.simpleName} ${it.message}") }
+            }.start()
+        }
         if (trip.path.size != pathSentSize) {
             pathSentSize = trip.path.size
             val step = maxOf(1, trip.path.size / 300)
@@ -604,6 +618,8 @@ class HomeActivity : Activity() {
         }
 
         @JavascriptInterface fun apps(): String = AppList.json(this@HomeActivity)
+        /** Drive history for the travel map: "past" or "today" (see [Drives.json]). */
+        @JavascriptInterface fun drives(part: String): String = runCatching { Drives.json(part) }.getOrDefault("{}")
 
         /** Any other app: full screen, as usual (Video and embedding come later). */
         @JavascriptInterface
