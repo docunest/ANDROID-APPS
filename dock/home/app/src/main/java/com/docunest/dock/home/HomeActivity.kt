@@ -710,6 +710,8 @@ class HomeActivity : Activity() {
         /** Video: another video app over the widget pages. */
         @JavascriptInterface
         fun appBeside(pkg: String, l: Double, t: Double, r: Double, b: Double, dpr: Double) {
+            // Only Video opens apps beside the map (Chrome, video apps): no radio underneath.
+            com.docunest.dock.home.radio.Radio.pause()
             val rect = rectOf(l, t, r, b, dpr)
             main.post { beside.place(rect, pkg) }
         }

@@ -323,7 +323,10 @@ object Radio {
     private fun pauseNow() {
         countListening()
         endSegment(skipped = false)
-        player?.runCatching { pause() }
+        // Released, not paused: a pause before the stream finished connecting left it playing (handover bug 2).
+        // Play starts the stream again anyway (the reader stops here).
+        player?.runCatching { release() }
+        player = null
         stopReader()
         playing = false
         updateSession()
@@ -411,7 +414,8 @@ object Radio {
         val p = MediaPlayer()
         player = p
         p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-        p.setOnPreparedListener { it.start(); playing = true; updateSession() }
+        // Paused (or another station chosen) while this one was still connecting: don't start it anyway.
+        p.setOnPreparedListener { if (player === p && playing) { it.start(); updateSession() } else runCatching { it.release() } }
         p.setOnErrorListener { _, what, extra -> HomeLog.add("RADIO", "player error $what/$extra"); io.post { onPlayerError() }; true }
         p.setOnCompletionListener { onDone?.invoke() ?: io.post { onPlayerError() } }
         runCatching { p.setDataSource(url); p.prepareAsync() }.onFailure { HomeLog.add("RADIO", "can't play: ${it.message}") }
