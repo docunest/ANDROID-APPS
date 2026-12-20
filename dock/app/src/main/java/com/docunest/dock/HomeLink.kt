@@ -63,9 +63,11 @@ class HomeLink : ContentProvider() {
                 // Car home asks every second. Only the provider woke Dock's process (after a system restart,
                 // or the service died): start the service too, at most once a minute.
                 val now = android.os.SystemClock.elapsedRealtime()
-                if ((Now.at == 0L || age > 30_000) && now - serviceKickAt > 60_000) {
+                val stopped = Prefs(app).userStopped
+                out.putBoolean("userStopped", stopped)
+                if (!stopped && (Now.at == 0L || age > 30_000) && now - serviceKickAt > 60_000) {
                     serviceKickAt = now
-                    runCatching { DockService.start(app) }
+                    runCatching { DockService.start(app, DockService.ACTION_KICK) }
                     DebugLog.log("HOME", "Car home is up but Dock's service wasn't running: started it")
                 }
                 Now.gps?.let { out.putString("gps", it.name); out.putString("gpsLabel", it.label) }

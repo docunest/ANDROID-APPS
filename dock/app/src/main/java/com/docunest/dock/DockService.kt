@@ -109,9 +109,16 @@ class DockService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            Prefs(this).userStoppedAt = System.currentTimeMillis()
             stopSelf()
             return START_NOT_STICKY
         }
+        // A wake-up (Car home, quick power-on) after the owner stopped Dock: stay stopped.
+        if (intent?.action == ACTION_KICK && Prefs(this).userStopped) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (intent?.action != ACTION_KICK) Prefs(this).userStoppedAt = 0L
         startInForeground()
         // Polling runs whether or not the button can be drawn — a phone without
         // "display over other apps" still gets new places (as a notification).
@@ -874,6 +881,8 @@ class DockService : Service() {
         private const val PLACES_CHANNEL = "places"
         private const val NOTIFICATION_ID = 1
         const val ACTION_STOP = "com.docunest.dock.STOP"
+        /** Started by a wake-up, not by the owner: ignored for a while after the owner stopped Dock. */
+        const val ACTION_KICK = "com.docunest.dock.KICK"
         const val ACTION_RELAYOUT = "com.docunest.dock.RELAYOUT"
         const val ACTION_RESET_POSITION = "com.docunest.dock.RESET_POSITION"
         const val ACTION_CLEAR_SKY = "com.docunest.dock.CLEAR_SKY"

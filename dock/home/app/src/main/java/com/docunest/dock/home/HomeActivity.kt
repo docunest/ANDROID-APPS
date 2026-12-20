@@ -350,7 +350,8 @@ class HomeActivity : Activity() {
         // Dock's service (root, logs, updates, remote debugging) not running: wake it the way the car's power-on does.
         val running = st?.getBoolean("dockRunning") == true
         if (running) dockDownSince = 0L else if (dockDownSince == 0L) dockDownSince = now
-        if (!running && now - dockDownSince > 15_000L && now - dockWokenAt > 60_000L) {
+        // …unless the owner stopped Dock on purpose (Dock settings → Hide button): then leave it off.
+        if (!running && st?.getBoolean("userStopped") != true && now - dockDownSince > 15_000L && now - dockWokenAt > 60_000L) {
             dockWokenAt = now
             val r = runCatching {
                 sendBroadcast(Intent("android.intent.action.QUICKBOOT_POWERON").setClassName("com.docunest.dock", "com.docunest.dock.BootReceiver"))
