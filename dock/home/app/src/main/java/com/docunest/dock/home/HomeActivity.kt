@@ -67,6 +67,9 @@ class HomeActivity : Activity() {
         // windows placed on them stop matching.
         window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
         if (android.os.Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
+        // …and the bars must not push the page in either (the window kept its size, the content didn't).
+        @Suppress("DEPRECATION")
+        window.decorView.setOnApplyWindowInsetsListener { v, insets -> v.onApplyWindowInsets(insets.replaceSystemWindowInsets(0, 0, 0, 0)) }
         web = WebView(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
             settings.javaScriptEnabled = true
@@ -95,7 +98,7 @@ class HomeActivity : Activity() {
         }
         val root = android.widget.FrameLayout(this)
         rootView = root
-        beside = Zone(this)
+        beside = Zone(this, raise = true)
         root.addView(web, android.widget.FrameLayout.LayoutParams(-1, -1))
         // Primary zone, phase 2: the app embedded on our own display; else the freeform window.
         embed = Embed(this, root) { _ -> zoneRect?.let { zone.place(it, embed.pkg ?: zone.pkg) } }
@@ -309,6 +312,53 @@ class HomeActivity : Activity() {
         main.post { if (started) web.evaluateJavascript(js, null) }
     }
 
+    /**
+     * YouTube in the Video browser: the steering wheel's play/pause and previous/next go to the
+     * player (through the page), and a media session of our own makes sure the keys reach Car home.
+     */
+    private var videoSession: android.media.session.MediaSession? = null
+    private fun videoKeys(on: Boolean) {
+        val r = com.docunest.dock.home.radio.Radio
+        if (!on) {
+            r.keyHook = null
+            videoSession?.let { it.isActive = false; it.release() }
+            videoSession = null
+            return
+        }
+        r.keyHook = { code -> ytKey(code) }
+        if (videoSession == null) videoSession = android.media.session.MediaSession(this, "CarHomeVideo").apply {
+            setCallback(object : android.media.session.MediaSession.Callback() {
+                override fun onPlay() { ytKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) }
+                override fun onPause() { ytKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) }
+                override fun onSkipToNext() { ytKey(android.view.KeyEvent.KEYCODE_MEDIA_NEXT) }
+                override fun onSkipToPrevious() { ytKey(android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS) }
+                override fun onMediaButtonEvent(i: Intent): Boolean {
+                    @Suppress("DEPRECATION") val e = i.getParcelableExtra<android.view.KeyEvent>(Intent.EXTRA_KEY_EVENT) ?: return super.onMediaButtonEvent(i)
+                    return if (e.action == android.view.KeyEvent.ACTION_DOWN) ytKey(e.keyCode) else true
+                }
+            })
+            setPlaybackState(android.media.session.PlaybackState.Builder()
+                .setActions(android.media.session.PlaybackState.ACTION_PLAY_PAUSE or android.media.session.PlaybackState.ACTION_SKIP_TO_NEXT or android.media.session.PlaybackState.ACTION_SKIP_TO_PREVIOUS)
+                .setState(android.media.session.PlaybackState.STATE_PLAYING, 0, 1f).build())
+            isActive = true
+        }
+    }
+
+    /** One wheel key → the YouTube page: its own buttons when it has them, else the video element / keyboard shortcuts. */
+    private fun ytKey(code: Int): Boolean {
+        val v = video ?: return false
+        if (v.url?.contains("youtube.com") != true) return false
+        val js = when (code) {
+            android.view.KeyEvent.KEYCODE_MEDIA_NEXT, android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> YT_NEXT
+            android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS, android.view.KeyEvent.KEYCODE_MEDIA_REWIND -> YT_PREV
+            android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, android.view.KeyEvent.KEYCODE_HEADSETHOOK,
+            android.view.KeyEvent.KEYCODE_MEDIA_PLAY, android.view.KeyEvent.KEYCODE_MEDIA_PAUSE -> YT_TOGGLE
+            else -> return false
+        }
+        main.post { video?.evaluateJavascript(js, null) }
+        return true
+    }
+
     /** The last place sent to the car (Dock's list): the newest one opened or sent. */
     private fun lastSentPlace(): JSONObject? = runCatching {
         val a = JSONArray(DockLink.call(this, "places")?.getString("json") ?: return null)
@@ -475,6 +525,7 @@ class HomeActivity : Activity() {
                 android.webkit.CookieManager.getInstance().flush()
                 video?.let { rootView.removeView(it); it.destroy() }
                 video = null
+                videoKeys(false)
             }
         }
 
@@ -482,7 +533,9 @@ class HomeActivity : Activity() {
         @JavascriptInterface
         fun videoOpen(url: String, l: Double, t: Double, r: Double, b: Double, dpr: Double) {
             if (!url.startsWith("https://")) return
+            com.docunest.dock.home.radio.Radio.pause() // no double audio
             main.post {
+                videoKeys(true)
                 val rect = rectOf(l, t, r, b, dpr)
                 val v = video ?: WebView(this@HomeActivity).also { w ->
                     w.settings.javaScriptEnabled = true
@@ -496,11 +549,24 @@ class HomeActivity : Activity() {
                     video = w
                     rootView.addView(w)
                 }
-                if (v.url?.startsWith(url.trimEnd('/')) != true) v.loadUrl(url)
+                if (v.url != url && v.url?.startsWith(url.trimEnd('/')) != true) v.loadUrl(url)
                 val lp = android.widget.FrameLayout.LayoutParams(rect.width(), rect.height())
                 lp.leftMargin = rect.left; lp.topMargin = rect.top
                 v.layoutParams = lp
             }
+        }
+
+        /** A web link sent to the car: Chrome (else the default browser) in the secondary area. */
+        @JavascriptInterface
+        fun urlBeside(url: String, l: Double, t: Double, r: Double, b: Double, dpr: Double) {
+            if (!url.startsWith("http")) return
+            com.docunest.dock.home.radio.Radio.pause()
+            val rect = rectOf(l, t, r, b, dpr)
+            val view = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
+            val pkg = if (packageManager.getLaunchIntentForPackage(CHROME) != null) CHROME
+                else packageManager.resolveActivity(view, 0)?.activityInfo?.packageName ?: return
+            HomeLog.add("WEB", "open in $pkg beside the map")
+            main.post { beside.place(rect, pkg, Intent(view).setPackage(pkg)) }
         }
 
         /** Dock data for a page, off the page's thread: gps | packs | trip. Answered with onDock(name, json). */
@@ -596,7 +662,8 @@ class HomeActivity : Activity() {
         @JavascriptInterface
         fun radioLoad(name: String) {
             radioIo.post {
-                val json = runCatching { com.docunest.dock.home.radio.Radio.sectionJson(name) }.getOrDefault("[]")
+                val json = if (name == "Videos") (DockLink.call(this@HomeActivity, "places")?.getString("json") ?: "[]")
+                    else runCatching { com.docunest.dock.home.radio.Radio.sectionJson(name) }.getOrDefault("[]")
                 val learned = runCatching { com.docunest.dock.home.radio.Radio.learned().toString() }.getOrDefault("{}")
                 val js = "window.RadioUI && RadioUI.onSection(" + JSONObject.quote(name) + "," + JSONObject.quote(json) + "," + JSONObject.quote(learned) + ")"
                 main.post { web.evaluateJavascript(js, null) }
@@ -606,5 +673,11 @@ class HomeActivity : Activity() {
 
     companion object {
         const val MAPS = "com.google.android.apps.maps"
+        const val CHROME = "com.android.chrome"
+        private const val YT_TOGGLE = "(function(){var v=document.querySelector('video');if(!v)return;if(v.paused)v.play();else v.pause();})()"
+        private const val YT_NEXT = "(function(){var b=document.querySelector('button[aria-label*=\"Next\" i],.ytp-next-button');" +
+            "if(b){b.click();return;}document.dispatchEvent(new KeyboardEvent('keydown',{key:'N',code:'KeyN',shiftKey:true,keyCode:78,bubbles:true}));})()"
+        private const val YT_PREV = "(function(){var b=document.querySelector('button[aria-label*=\"Previous\" i],.ytp-prev-button');" +
+            "if(b){b.click();return;}var v=document.querySelector('video');if(v&&v.currentTime>5){v.currentTime=0;return;}history.back();})()"
     }
 }

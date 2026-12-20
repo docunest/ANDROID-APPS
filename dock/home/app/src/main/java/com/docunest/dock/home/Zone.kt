@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * Which one worked goes to the log (and Dock's debug log). Embedding (ActivityView) is phase 2.
  */
-class Zone(context: Context) {
+class Zone(context: Context, private val raise: Boolean = false) {
     private val app = context.applicationContext
     private val worker = Executors.newSingleThreadExecutor()
     private val generation = AtomicInteger()
@@ -73,6 +73,8 @@ class Zone(context: Context) {
         fun ok(t: StackList.Task?) = t != null && t.mode == "freeform" && near(t, r)
         fun done(how: String, t: StackList.Task?) {
             taskId = t?.id ?: -1
+            // The window beside the map (Google Maps, Chrome, a video app) must be on top of Car home.
+            if (raise && taskId > 0) runCatching { (app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).moveTaskToFront(taskId, 0) }
             method = how
             HomeLog.add("ZONE", "$pkg: $how (task ${t?.id} ${t?.mode} [${t?.l},${t?.t}][${t?.r},${t?.b}], zone [$bounds])")
         }

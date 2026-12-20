@@ -136,6 +136,13 @@ object Radio {
     // ---------------- Controls ----------------
 
     fun toggle() = io.post { if (playing) pauseNow() else playNow() }
+    /** Something else plays (a YouTube video, a browser): no double audio. */
+    fun pause() = io.post { if (playing) pauseNow() }
+    /**
+     * While a video plays in Car home, the steering wheel's keys go to it instead of the radio.
+     * Returns true when it handled the key.
+     */
+    @Volatile var keyHook: ((Int) -> Boolean)? = null
     fun next() = io.post { step(1) }
     fun prev() = io.post { step(-1) }
     fun play(id: String) = io.post { all().firstOrNull { it.id == id }?.let { startLive(it, user = true) } }
@@ -154,6 +161,7 @@ object Radio {
     /** Steering wheel / media keys. Unknown keys are kept for the learning page. */
     fun mediaKey(e: KeyEvent): Boolean {
         if (e.action != KeyEvent.ACTION_DOWN) return isMedia(e.keyCode)
+        keyHook?.let { hook -> if (isMedia(e.keyCode) && hook(e.keyCode)) { HomeLog.add("KEY", "media key ${KeyEvent.keyCodeToString(e.keyCode)} → video"); return true } }
         synchronized(keysSeen) {
             keysSeen.addLast("${java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())} ${KeyEvent.keyCodeToString(e.keyCode)} (${e.keyCode})")
             while (keysSeen.size > 12) keysSeen.removeFirst()

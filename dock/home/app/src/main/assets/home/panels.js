@@ -154,42 +154,94 @@ var Panels = (function () {
 
   // ---- Video: the map shrinks, the real YouTube website over the widget pages ----
   var videoSplit = null;
-  // Video starts with a choice: websites (YouTube, filmai.in) in a full browser here, or a video app beside the map.
+  // ---- Links sent to the car that aren't places: YouTube videos/playlists and web pages ----
+  function mapLink(u) {
+    var h = u.hostname.replace(/^www\./, '');
+    return /^(maps\.app\.goo\.gl|goo\.gl|g\.co|share\.google|waze\.com|ul\.waze\.com|maps\.apple\.com|openstreetmap\.org|osm\.org)$/i.test(h) ||
+      (/^(maps\.)?google\./i.test(h) && (/^maps\./i.test(h) || u.pathname.indexOf('/maps') === 0));
+  }
+  /** m.youtube.com URL that keeps the video, playlist and start time; null when it isn't YouTube. */
+  function ytWatch(raw) {
+    var u; try { u = new URL(raw); } catch (e) { return null; }
+    var h = u.hostname.replace(/^(www|m|music)\./, ''), id = null, list = u.searchParams.get('list');
+    if (h === 'youtu.be') id = u.pathname.slice(1).split('/')[0];
+    else if (h === 'youtube.com') {
+      if (u.pathname === '/watch') id = u.searchParams.get('v');
+      else { var m = u.pathname.match(/^\/(shorts|live|embed)\/([\w-]{6,})/); if (m) id = m[2]; else if (u.pathname !== '/playlist') return null; }
+    } else return null;
+    if (!id && !list) return null;
+    var q = []; if (id) q.push('v=' + encodeURIComponent(id)); if (list) q.push('list=' + encodeURIComponent(list));
+    var t = u.searchParams.get('t'); if (id && t) q.push('t=' + encodeURIComponent(t));
+    return { kind: id ? 'video' : 'playlist', url: 'https://m.youtube.com/' + (id ? 'watch' : 'playlist') + '?' + q.join('&') };
+  }
+  function sentLinks(places) {
+    return (places || []).map(function (p) {
+      var raw = p.resolved && /youtube\.com/.test(p.resolved) ? p.resolved : (p.url || '');
+      var yt = ytWatch(raw) || ytWatch(p.url || '');
+      if (yt) return { title: p.title, kind: 'yt', yt: yt.kind, url: yt.url, created: p.created, opened: p.opened };
+      var u; try { u = new URL(p.url || ''); } catch (e) { return null; }
+      if (!/^https?:$/.test(u.protocol) || mapLink(u)) return null;
+      return { title: p.title, kind: 'web', url: p.url, host: u.hostname.replace(/^www\./, ''), created: p.created, opened: p.opened };
+    }).filter(Boolean).sort(function (a, b) { return Math.max(b.opened, b.created) - Math.max(a.opened, a.created); });
+  }
+
+  // Video starts with a choice: links sent to the car, websites (YouTube, filmai.in) in a full browser
+  // here, Chrome beside the map, or a video app.
   var SITES = [{ id: 'youtube', name: 'YouTube', url: 'https://m.youtube.com/', mono: 'Y', color: '#FF6B6B' },
     { id: 'filmai', name: 'Filmai.in', url: 'https://filmai.in/', mono: 'F', color: '#7FE0F0' }];
-  var videoOn = null;
+  var videoOn = null, videoPending = null;
   function videoRect() { var r = bodyRect(); return [r.left, r.top, r.right, r.bottom, window.devicePixelRatio || 1]; }
   function videoStop() { if (Host) { Host.video(false, 0, 0, 0, 0, 1); Host.closeBeside(); } videoOn = null; }
+  /** Play a sent link: YouTube in our browser (wheel keys go to it), anything else in Chrome beside the map. */
+  function playLink(l) {
+    videoOn = { name: l.title };
+    renderPanel();
+    setTimeout(function () {
+      if (S.panel !== 'Video' || !Host) return;
+      if (l.kind === 'yt') Host.videoOpen.apply(Host, [l.url].concat(videoRect()));
+      else { Host.video(false, 0, 0, 0, 0, 1); Host.urlBeside.apply(Host, [l.url].concat(videoRect())); }
+    }, 350);
+  }
   PANELS.Video = {
     title: 'Video',
     enter: function () {
       videoSplit = { split: S.split, priW: S.priW };
       S.split = 4; S.priW = null; layout(true);
-      videoOn = null; loading.videoapps = 0; load('videoapps');
+      videoOn = null; loading.videoapps = 0; load('videoapps'); loading.bookmarks = 0; load('bookmarks');
+      if (videoPending) { var l = videoPending; videoPending = null; playLink(l); }
     },
     leave: function () {
       videoStop();
       if (videoSplit) { S.split = videoSplit.split; S.priW = videoSplit.priW; videoSplit = null; layout(true); }
     },
-    tools: function () { return videoOn ? '<button class="chip" data-pick="1">Choose another</button>' : ''; },
+    tools: function () { return videoOn ? '<button class="chip" data-pick="1" style="border-color:#2E8BFF">◀ My videos</button>' : ''; },
     onTool: function (e) { if (e.target.closest('[data-pick]')) { videoStop(); renderPanel(); } },
     render: function (body) {
       $('panelTitle').textContent = videoOn ? videoOn.name : 'Video';
       if (videoOn) { body.innerHTML = '<div class="vframe"></div>'; return; }
+      var links = sentLinks(data.bookmarks).slice(0, 30);
+      PANELS.Video.links = links;
       var apps = (data.videoapps || []).filter(function (a) { return a.pkg !== 'com.google.android.youtube'; });
-      var tile = function (attr, name, mono, color, note) {
+      var tile = function (attr, name, mono, color) {
         return '<div class="appt"><button class="open" ' + attr + ' aria-label="Open ' + esc(name) + '"><span class="mono96" style="width:56px;height:56px;border-radius:15px;font-size:28px;background:' + color + '">' + esc(mono) + '</span><span class="nm ell">' + esc(name) + '</span></button></div>';
       };
-      body.innerHTML = '<div class="appgrid">' + SITES.map(function (s) { return tile('data-site="' + s.id + '"', s.name, s.mono, s.color); }).join('') +
-        apps.map(function (a) { return tile('data-app="' + esc(a.pkg) + '"', a.name, a.name.charAt(0), '#9CC8FF'); }).join('') + '</div>';
+      body.innerHTML = '<div class="vg12">' +
+        '<div class="appgrid">' + SITES.map(function (s) { return tile('data-site="' + s.id + '"', s.name, s.mono, s.color); }).join('') +
+        tile('data-chrome="1"', 'Chrome', 'C', '#F2C46B') +
+        apps.map(function (a) { return tile('data-app="' + esc(a.pkg) + '"', a.name, a.name.charAt(0), '#9CC8FF'); }).join('') + '</div>' +
+        (links.length ? '<span style="font-size:20px;color:#8D9AAB">Sent to the car</span><div class="vg8">' + links.map(function (l, i) {
+          return '<div class="row"><button class="main" data-link="' + i + '"><span class="t ell">' + (l.kind === 'yt' ? (l.yt === 'playlist' ? '▶▶ ' : '▶ ') : '🌐 ') + esc(l.title) + '</span><span class="i ell">' +
+            esc((l.kind === 'yt' ? (l.yt === 'playlist' ? 'YouTube playlist' : 'YouTube video') : l.host + ' · opens in Chrome') + ' · ' + ago(l.created)) + '</span></button></div>';
+        }).join('') + '</div>' : '<span style="font-size:20px;color:#8D9AAB">Share a YouTube video, playlist or any web page to the car and it shows here.</span>') + '</div>';
     },
     onClick: function (e) {
-      var b = e.target.closest('[data-site],[data-app]'); if (!b || !Host) return;
+      var b = e.target.closest('[data-site],[data-app],[data-chrome],[data-link]'); if (!b || !Host) return;
+      if (b.hasAttribute('data-link')) { playLink(PANELS.Video.links[+b.getAttribute('data-link')]); return; }
+      if (b.hasAttribute('data-chrome')) { videoOn = { name: 'Chrome' }; renderPanel(); Host.video(false, 0, 0, 0, 0, 1); Host.appBeside.apply(Host, ['com.android.chrome'].concat(videoRect())); return; }
       var site = b.getAttribute('data-site');
       if (site) {
         videoOn = SITES.filter(function (s) { return s.id === site; })[0];
         renderPanel();
-        // After the map has shrunk and the panel has its size.
         setTimeout(function () { if (S.panel === 'Video' && videoOn) Host.videoOpen.apply(Host, [videoOn.url].concat(videoRect())); }, 350);
       } else {
         videoOn = { name: b.querySelector('.nm').textContent }; renderPanel();
@@ -331,6 +383,9 @@ var Panels = (function () {
   };
 
   return {
+    sentLinks: sentLinks,
+    /** From the radio's Videos list: open Video and play it there. */
+    playSent: function (l) { if (S.panel === 'Video') playLink(l); else { videoPending = l; openPanel('Video'); } },
     onPacks: function (p) {
       var was = packs && (packs.busy || packs.progressCc);
       packs = p;

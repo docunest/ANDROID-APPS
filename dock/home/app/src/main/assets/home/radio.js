@@ -1,7 +1,8 @@
 /* Radio widget + directory page (SPEC §10–11). Data: H.radio from the app; sections via Host.radioLoad(). */
 'use strict';
 var RadioUI = (function () {
-  var SECTIONS = ['Favourites', 'Lithuanian', 'Local', 'Global', 'Saved'];
+  // Videos: YouTube videos and playlists sent to the car (they play in Video, the radio pauses).
+  var SECTIONS = ['Favourites', 'Lithuanian', 'Local', 'Global', 'Saved', 'Videos'];
   var sec = 'Favourites', picked = false, rows = {}, learned = {}, blockOpen = null, loading = {};
   var R = {};
 
@@ -43,8 +44,9 @@ var RadioUI = (function () {
       '<button class="chip" data-close="1" style="flex:none">Close</button>';
     var list = rows[sec];
     if (!list) { load(sec); $('rRows').innerHTML = '<div class="empty">Loading stations…</div>'; }
-    else if (!list.length) $('rRows').innerHTML = '<div class="empty">' + (sec === 'Favourites' ? 'No stations here yet. Star a station to keep it in Favourites.' : sec === 'Saved' ? 'No saved songs yet. Songs heard for 3 minutes or more are kept here.' : 'No stations found here (needs signal once).') + '</div>';
+    else if (!list.length) $('rRows').innerHTML = '<div class="empty">' + (sec === 'Favourites' ? 'No stations here yet. Star a station to keep it in Favourites.' : sec === 'Saved' ? 'No saved songs yet. Songs heard for 3 minutes or more are kept here.' : sec === 'Videos' ? 'Share a YouTube video or playlist to the car and it shows here.' : 'No stations found here (needs signal once).') + '</div>';
     else $('rRows').innerHTML = list.map(function (r) {
+      if (sec === 'Videos') return '<div class="row"><button class="main" data-video="' + list.indexOf(r) + '"><span class="t ell">' + (r.yt === 'playlist' ? '▶▶ ' : '▶ ') + esc(r.title) + '</span><span class="i ell">' + (r.yt === 'playlist' ? 'YouTube playlist' : 'YouTube video') + '</span></button></div>';
       if (sec === 'Saved') return '<div class="row' + (R.mode === 'offline' && R.title === r.name ? ' on' : '') + '"><button class="main" data-saved="' + esc(r.file) + '"><span class="t ell">' + esc(r.name) + '</span><span class="i ell">' + esc(r.info) + '</span></button></div>';
       var on = r.id === R.stationId;
       var h = '<div class="row' + (on ? ' on' : '') + '"><button class="main" data-play="' + esc(r.id) + '"><span class="t ell">' + esc(r.name) + '</span><span class="i ell">' + esc(r.info) + '</span></button>' +
@@ -71,6 +73,7 @@ var RadioUI = (function () {
     if (d('sec')) { sec = d('sec'); picked = true; blockOpen = null; delete rows[sec]; loading[sec] = 0; renderDirectory(); return; }
     if (d('play')) { act('station', d('play')); return; }
     if (d('saved')) { act('saved', d('saved')); return; }
+    if (b.hasAttribute('data-video')) { var v = (rows.Videos || [])[+d('video')]; if (v && window.Panels) Panels.playSent(v); return; }
     if (d('fav')) { var r = (rows[sec] || []).filter(function (x) { return x.id === d('fav'); })[0]; if (r) { r.fav = !r.fav; act(r.fav ? 'fav' : 'unfav', r.id); if (sec === 'Favourites' && !r.fav) rows[sec] = rows[sec].filter(function (x) { return x.id !== r.id; }); } renderDirectory(); return; }
     if (d('block')) { blockOpen = blockOpen === d('block') ? null : d('block'); renderDirectory(); return; }
     if (d('blockone')) { act('block', d('blockone')); rows[sec] = (rows[sec] || []).filter(function (x) { return x.id !== d('blockone'); }); blockOpen = null; renderDirectory(); return; }
@@ -92,6 +95,7 @@ var RadioUI = (function () {
     onSection: function (name, json, l) {
       loading[name] = 0;
       try { rows[name] = JSON.parse(json); learned = JSON.parse(l); } catch (e) { rows[name] = []; }
+      if (name === 'Videos' && window.Panels) rows[name] = Panels.sentLinks(rows[name]).filter(function (x) { return x.kind === 'yt'; });
       if (name === 'Favourites' && !rows[name].length && !picked) { sec = 'Lithuanian'; renderDirectory(); return; }
       if (name === sec && S.page === 1) renderDirectory();
     },

@@ -89,6 +89,12 @@ draws and shows "Dock not reachable".
   picking a place) freezes list and map while you explore.
 - Weather page lays itself out: in a wide secondary zone the day cards go to a passenger-side column.
 
+- Sent links that aren't places (MapPal stores YouTube links without geocoding them): YouTube
+  videos and playlists show in Radio → Videos and in Video → "Sent to the car"; they play in the
+  YouTube browser, the radio pauses, and the steering wheel's play/pause, previous and next go to
+  the YouTube player (Car home's own media session). Any other web link opens in Chrome beside the
+  map. Video: YouTube, Filmai.in, Chrome, video apps; "◀ My videos" goes back to the list.
+
 ## Known gaps
 
 - Navigation voice level and music ducking: once the unit's voice channel is known.

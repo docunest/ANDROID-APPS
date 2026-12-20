@@ -146,7 +146,9 @@ class HomeLink : ContentProvider() {
                     arr.put(org.json.JSONObject().put("id", i.id).put("title", i.title).put("lat", i.lat ?: org.json.JSONObject.NULL).put("lng", i.lng ?: org.json.JSONObject.NULL)
                         .put("address", i.address ?: "").put("icon", i.kindIcon).put("pinned", i.pinned).put("new", i.isNew).put("approx", i.approximate)
                         .put("created", i.createdAt).put("opened", i.openedAt ?: 0L).put("kind", i.kind)
-                        .put("category", i.category ?: "").put("bigCity", i.bigCity))
+                        .put("category", i.category ?: "").put("bigCity", i.bigCity)
+                        // The link itself: Car home plays YouTube links and opens web links in a browser.
+                        .put("url", i.sourceUrl ?: "").put("resolved", i.resolvedUrl ?: ""))
                 }
                 out.putString("json", arr.toString())
             }
