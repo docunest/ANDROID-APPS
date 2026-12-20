@@ -129,11 +129,13 @@ class HomeActivity : Activity() {
         io.post { checkWindowing(); hiddenApis(); keyboardOnce(); homeOnce() }
         embed.onStarted = { restoreRoute() }
         HomeLog.add("HOME", "Car home ${BuildConfig.VERSION_NAME} started")
+        FloatButton.start(this) // places one tap away when Waze ends up full screen
     }
 
     override fun onStart() {
         super.onStart()
         started = true
+        FloatButton.homeInFront = true
         // v2 in front: v1's floating button, cards and mini-map go away (DockMode in Dock).
         io.post { DockLink.call(this, "v1", "off") }
         if (!tripStarted) { tripStarted = true; tripWatch.start() }
@@ -143,6 +145,7 @@ class HomeActivity : Activity() {
     override fun onStop() {
         android.webkit.CookieManager.getInstance().flush() // the Video browser's logins survive a restart
         started = false
+        FloatButton.homeInFront = false
         main.removeCallbacks(tick)
         tripWatch.save() // keeps counting while another app is in front; stops when Car home closes
         super.onStop()
@@ -255,16 +258,21 @@ class HomeActivity : Activity() {
         val sp = getSharedPreferences("home", MODE_PRIVATE)
         val forceOn = g("force_resizable_activities") == "1"
         val freeOn = g("enable_freeform_support") == "1"
-        if (!forceOn || !freeOn) {
+        if (!forceOn) {
             DockLink.root(this, "settings put global force_resizable_activities 1")
-            DockLink.root(this, "settings put global enable_freeform_support 1")
             sp.edit().putLong("windowingWrittenAt", System.currentTimeMillis()).apply()
+        }
+        // Freeform windows OFF for good (owner, 2026-12-20): a Waze left as a (maximised) floating window stays
+        // above the home screen, so Home "did nothing" until Waze was killed. Embedding doesn't need it.
+        if (freeOn) {
+            DockLink.root(this, "settings put global enable_freeform_support 0")
+            HomeLog.add("ZONE", "freeform windows switched off (from the next start of the unit)")
         }
         val pm = packageManager
         // Just switched on now: certainly not active before a restart. Otherwise Embed's probe tells for sure.
         windowMode = when {
             pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_ACTIVITIES_ON_SECONDARY_DISPLAYS) -> "embed"
-            forceOn && freeOn -> "embed"
+            forceOn -> "embed"
             pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT) -> "freeform"
             else -> "restart"
         }
