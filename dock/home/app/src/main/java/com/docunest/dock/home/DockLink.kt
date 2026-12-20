@@ -21,7 +21,8 @@ object DockLink {
         null
     }
 
-    fun status(context: Context): Bundle? = call(context, "status")
+    /** "visible": Car home is on screen, so Dock keeps its floating mini-map away. */
+    fun status(context: Context): Bundle? = call(context, "status", "visible")
 
     /** One allowlisted root command (see Dock's HomeLink). Returns what it printed, or null. */
     fun root(context: Context, cmd: String): String? {

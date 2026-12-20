@@ -2,7 +2,10 @@
    Same layout as Apps: the menu strip and the map stay; big rows, nearest first, no typing. */
 'use strict';
 var Panels = (function () {
-  var data = {}, loading = {}, sel = null, exploreKind = 'all';
+  var data = {}, loading = {}, sel = null, exploreKind = 'all', bmKind = 'all', packs = null, packsAsked = 0;
+  // Dock's place kinds (Store.kt Kinds), in its order.
+  var BM = [['camp', '⛺', 'Campsites'], ['grocery', '🛒', 'Grocery'], ['fuel', '⛽', 'Fuel'], ['parking', '🅿️', 'Parking'], ['shopping', '🛍️', 'Shopping'],
+    ['eat', '🍴', 'Eat'], ['services', '🔧', 'Services'], ['sight', '📍', 'Sights'], ['town', '🏘️', 'Towns'], ['other', '❔', 'Other']];
 
   function load(name) { if (!Host || loading[name]) return; loading[name] = 1; Host.panelLoad(name); }
   function bodyRect() { return $('panelBody').getBoundingClientRect(); }
@@ -26,16 +29,24 @@ var Panels = (function () {
   PANELS.Bookmarks = {
     title: 'Bookmarks',
     enter: function () { loading.bookmarks = 0; delete data.bookmarks; load('bookmarks'); },
+    // Filter by kind, as in Dock's list: only kinds that have places, with how many.
+    tools: function () {
+      var d = data.bookmarks || [], n = {};
+      d.forEach(function (p) { var k = p.category || 'other'; n[k] = (n[k] || 0) + 1; });
+      var chip = function (k, label) { return '<button class="chip" data-bk="' + k + '" style="border-color:' + (bmKind === k ? '#2E8BFF' : 'rgba(255,255,255,0.14)') + '">' + label + '</button>'; };
+      return chip('all', 'All ' + d.length) + BM.filter(function (b) { return n[b[0]]; }).map(function (b) { return chip(b[0], b[1] + ' ' + b[2] + ' ' + n[b[0]]); }).join('');
+    },
+    onTool: function (e) { var b = e.target.closest('[data-bk]'); if (b) { bmKind = b.getAttribute('data-bk'); renderPanel(); } },
     render: function (body) {
       var d = data.bookmarks;
       if (d === undefined) { body.innerHTML = wait('Loading places sent to the car…'); return; }
       if (d === null) { body.innerHTML = wait("Dock isn't answering, so the places can't be read."); return; }
-      var list = d.slice().sort(function (a, b) {
+      var list = d.filter(function (p) { return bmKind === 'all' || (p.category || 'other') === bmKind; }).sort(function (a, b) {
         if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
         if (a['new'] !== b['new']) return a['new'] ? -1 : 1;
         return Math.max(b.opened, b.created) - Math.max(a.opened, a.created);
       });
-      if (!list.length) { body.innerHTML = wait('Nothing sent to the car yet. Share a place from the phone to MapPal.'); return; }
+      if (!list.length) { body.innerHTML = wait(d.length ? 'No places of this kind.' : 'Nothing sent to the car yet. Share a place from the phone to MapPal.'); return; }
       body.innerHTML = '<div class="vg8">' + list.slice(0, 200).map(function (p, i) {
         var info = [p.icon, where(p.lat, p.lng), p.address, p['new'] ? 'new' : ago(p.created)].filter(Boolean).join(' · ');
         return '<div class="row' + (p['new'] ? ' on' : '') + '"><button class="main" data-nav="' + i + '"><span class="t ell">' + (p.pinned ? '★ ' : '') + esc(p.title) + '</span><span class="i ell">' + esc(info) + '</span></button>' +
@@ -67,7 +78,8 @@ var Panels = (function () {
       if (d === null) { body.innerHTML = wait("Dock isn't answering, so its offline places can't be read."); return; }
       var list = d.filter(function (p) { return exploreKind === 'all' || KIND_LAYERS[exploreKind].indexOf(p.layer) >= 0; })
         .map(function (p) { p.m = dist(p.lat, p.lng); return p; }).sort(function (a, b) { return a.m - b.m; }).slice(0, 120);
-      if (!list.length) { body.innerHTML = wait(d.length ? 'Nothing of this kind within 25 km.' : 'No offline map data here yet (Dock → Settings → Offline map data, on Wi-Fi).'); return; }
+      if (!d.length) { body.innerHTML = packsView(); askPacks(); return; }
+      if (!list.length) { body.innerHTML = wait('Nothing of this kind within 25 km.'); return; }
       body.innerHTML = '<div class="vg8">' + list.map(function (p, i) {
         return '<div class="row"><button class="main" data-nav="' + i + '"><span class="t ell">' + p.icon + ' ' + esc(p.title) + '</span><span class="i ell">' + esc([where(p.lat, p.lng), p.label, p.info].filter(Boolean).join(' · ')) + '</span></button>' +
           '<button class="chip" data-maps="' + i + '">Maps</button></div>';
@@ -76,11 +88,26 @@ var Panels = (function () {
     },
     onClick: function (e) {
       var b = e.target.closest('button'); if (!b || !Host) return; var list = PANELS.Explore.list || [];
+      if (b.hasAttribute('data-dl')) { Host.dockDo('packsInstall'); packs = null; packsAsked = 0; askPacks(); renderPanel(); return; }
       var p = list[+(b.getAttribute('data-nav') || b.getAttribute('data-maps'))]; if (!p) return;
       if (b.hasAttribute('data-nav')) { Host.navigate(p.title, '', p.lat, p.lng); closePanel(); }
       else { var r = bodyRect(); Host.mapsBeside(p.title, p.lat, p.lng, r.left, r.top, r.right, r.bottom, window.devicePixelRatio || 1); }
     }
   };
+
+  // No offline places here: say what's missing and offer one button (Dock downloads them).
+  function askPacks() { var now = Date.now(); if (Host && now - packsAsked > 2000) { packsAsked = now; Host.dockLoad('packs'); } }
+  function packsView() {
+    if (!packs) return wait('Checking the offline map data…');
+    var names = packs.countries || {}, inst = packs.installed || [];
+    var all = Object.keys(names).map(function (k) { return names[k]; }).join(', ');
+    if (packs.busy || packs.progressCc) {
+      return '<div class="card"><span class="t">Downloading offline map data…</span><span class="i">' + esc(packs.progressCc ? (names[packs.progressCc] || packs.progressCc) + ' ' + Math.round((packs.progress || 0) * 100) + '%' : packs.status) + '</span></div>';
+    }
+    var have = inst.length ? 'On the unit: ' + inst.map(function (k) { return names[k] || k; }).join(', ') + '. Nothing of it is near the car.' : 'No offline map data on the unit yet.';
+    return '<div class="card"><span class="t">' + (inst.length ? 'No places nearby' : 'Offline places are missing') + '</span><span class="i">' + esc(have) + ' Available: ' + esc(all) + '.</span>' +
+      '<span class="d">' + esc(packs.status || '') + '</span><div class="hg10" style="margin-top:8px"><button class="chip" data-dl="1" style="height:72px;font-size:24px;padding:0 32px;background:#2E8BFF;border-color:#2E8BFF">Download now</button></div></div>';
+  }
 
   // ---- Video: the map shrinks, the real YouTube website over the widget pages ----
   var videoSplit = null;
@@ -148,6 +175,13 @@ var Panels = (function () {
   };
 
   return {
+    onPacks: function (p) {
+      var was = packs && (packs.busy || packs.progressCc);
+      packs = p;
+      if (S.panel !== 'Explore') return;
+      if (was && p && !p.busy && !p.progressCc) { loading.explore = 0; delete data.explore; load('explore'); } // done: look again
+      renderPanel();
+    },
     onData: function (name, json) {
       loading[name] = 0;
       try { data[name] = JSON.parse(json); } catch (e) { data[name] = null; }
@@ -155,6 +189,7 @@ var Panels = (function () {
     },
     onHost: function () {
       if (S.panel === 'Settings' && Date.now() % 3000 < 1000) renderPanel();
+      if (S.panel === 'Explore' && data.explore && !data.explore.length) askPacks();
     }
   };
 })();

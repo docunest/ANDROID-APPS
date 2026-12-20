@@ -115,7 +115,8 @@ class MiniMap(private val ctx: Context, private val wm: WindowManager) {
 
     /** Show or hide as the settings and the dock map say. */
     fun sync() {
-        val want = prefs.miniMap && Settings.canDrawOverlays(ctx) && DockActivity.current == null
+        // Not over Car home (v2): it has its own map.
+        val want = prefs.miniMap && Settings.canDrawOverlays(ctx) && DockActivity.current == null && !HomeLink.Now.homeOnScreen
         if (want && root == null) runCatching { show() }.onFailure { DebugLog.log("MINIMAP", "can't show: ${it.message}") }
         if (!want && root != null) hide()
     }

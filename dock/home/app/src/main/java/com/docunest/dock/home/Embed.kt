@@ -115,6 +115,16 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         display?.surface = null // keep the display (and the app on it) while Car home is in the background
     }
 
+    /** Restart: the app was force-stopped; start it again on our display. [done] runs on the worker. */
+    fun restart(p: String, done: () -> Unit) {
+        hosted = false
+        pkg = p
+        worker.execute {
+            runCatching { host(p, null) }.onFailure { fail("restart: ${it.message}") }
+            done()
+        }
+    }
+
     /** Car home really closes: the app goes back to the main screen by itself (no DESTROY flag). */
     fun release() {
         runCatching { display?.release() }

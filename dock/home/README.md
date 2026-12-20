@@ -19,8 +19,10 @@ Not the HOME screen: a normal launcher entry until the owner says so.
 
 Only through Dock's `HomeLink` provider, locked with a signature permission (apps signed with
 `dock.keystore` only). Car home asks; Dock answers with what it already does:
-`status` (Wi-Fi/GPS levels of the button's ring), `fixGps` / `fixWifi`, `openDoctor`, `places`,
-`pois`, `log` (Car home's events go into Dock's debug log and its uploads), `freeform` /
+`status` (Wi-Fi/GPS levels of the button's ring; also tells Dock Car home is on screen, so Dock
+hides its floating mini-map), `fixGps` / `fixWifi`, `openDoctor`, `places`, `pois`, `trip` (Waze's
+destination, which Dock reads from Waze, the route and km left), `gps` (the GPS doctor's data),
+`unpark` / `park`, `packs` / `packsInstall`, `log` (Car home's events go into Dock's debug log and its uploads), `freeform` /
 `fullscreen` (move a running task, through Dock's `RootSplit`), and `root` with a short allowlist
 (`HomeLink.ROOT_ALLOWED`, tested in `HomeLinkTest`). If Dock is missing or broken, Car home still
 draws and shows "Dock not reachable".
@@ -58,9 +60,22 @@ draws and shows "Dock not reachable".
 (the emulator's adbd only listens on the host side). Install test builds with a high build number
 (`-PbuildNumber=9999`), or Dock's updater replaces its test build with the latest release.
 
+## More (owner's bug list, 2026-12-20)
+
+- Widget pages: only the current one is drawn (short slide/fade in; swipe or the dots/pills).
+- Destination: the trip map shows the route, km left and ETA; the sunrise page marks arrival; the
+  weather pill is for the destination from arrival to arrival + 3 h.
+- Weather page: rain or sun (with temperatures) map hour by hour for 7 days from an Open-Meteo grid,
+  here or at the destination, plus the live radar; 7 day cards.
+- GPS page: Dock's GPS doctor (sky plot, per-system table, why, Fix/Stop, log), and the parked
+  (emulated) position with "Use the real GPS now".
+- Long press Home: restarts the primary app inside the zone and sends it to the last place sent to
+  the car; Home blinks with a seconds counter meanwhile.
+- Bookmarks filter by kind (campsites, grocery, …); Explore offers one "Download now" when offline
+  places are missing.
+
 ## Known gaps
 
-- Weather is for where the car is; destination weather needs the route (Waze doesn't share it).
 - Navigation voice level and music ducking: once the unit's voice channel is known.
 - Caravan page: not linked to the camper yet.
 - Stations without song titles are split every 15 min (silence detection: open question in SPEC §8).

@@ -6,7 +6,7 @@
 @font-face{font-family:'Barlow Condensed';font-weight:600;src:url(fonts/BarlowCondensed-SemiBold.ttf)}
 
 html,body{margin:0;height:100%;overflow:hidden;background:transparent}
-*{-webkit-tap-highlight-color:transparent}
+*{-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 button{font-family:inherit;cursor:pointer;color:#E6ECF3;outline:none}
 button:disabled{opacity:.4;cursor:default}
 #stage{position:absolute;left:0;top:0;width:1920px;height:720px;transform-origin:0 0}
@@ -54,8 +54,22 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .wifiIcon path,.gpsIcon path.a1,.gpsIcon path.a2,.gpsIcon path.a3{stroke:rgba(255,255,255,0.22)}
 .lit1 .a1,.lit2 .a1,.lit2 .a2,.lit3 .a1,.lit3 .a2,.lit3 .a3{stroke:#3DDC97 !important}
 
-.pages{flex:1;min-height:0;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:16px;scrollbar-width:none}.pages::-webkit-scrollbar{display:none}
-.page{flex:0 0 100%;scroll-snap-align:start;box-sizing:border-box;min-height:0;min-width:0}
+/* Only the current widget page exists on screen (no carousel of 8 live pages): a short slide/fade in. */
+.pages{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:pan-y}
+.page{position:absolute;left:0;top:0;width:100%;height:100%;box-sizing:border-box;min-height:0;min-width:0}
+.page:not(.cur){display:none !important}
+.page.inR{animation:inR .22s ease-out}.page.inL{animation:inL .22s ease-out}
+@keyframes inR{from{opacity:0;transform:translateX(32px)}to{opacity:1;transform:none}}
+@keyframes inL{from{opacity:0;transform:translateX(-32px)}to{opacity:1;transform:none}}
+/* Long press on Home: restarting the primary app */
+.nav.restart{animation:blink .6s steps(2,start) infinite;border-color:#FF8A3D}
+@keyframes blink{50%{background:rgba(255,138,61,0.35)}}
+.wxcell{position:absolute;pointer-events:none}
+.day{flex:1;min-width:0;border-radius:14px;border:2px solid rgba(255,255,255,0.1);background:rgba(255,255,255,0.03);padding:6px 4px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.day.on{border-color:#2E8BFF;background:rgba(46,139,255,0.16)}
+.day b{font-size:18px}.day span{font-size:18px;color:#B6C1CE;white-space:nowrap}
+.sattab{display:flex;justify-content:space-between;font-size:18px;color:#B6C1CE;gap:8px}
+.sattab b{color:#E6ECF3;font-weight:600;min-width:92px}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto minmax(0,1fr);grid-gap:12px;gap:12px}
 .span2{grid-column:span 2}
 .radio{box-sizing:border-box;padding:12px 14px;display:flex;flex-direction:column;gap:10px;min-height:0}

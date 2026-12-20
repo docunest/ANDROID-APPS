@@ -93,8 +93,16 @@ function buildRail() {
       svgIcon(it[1], 36, 'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"') + '<span>' + esc(it[0]) + '</span></button>';
   }).join('');
 }
+var longPress = null, longFired = false;
+$('rail').addEventListener('pointerdown', function (e) {
+  var b = e.target.closest('[data-rail="Home"]'); if (!b) return;
+  longFired = false;
+  longPress = setTimeout(function () { longFired = true; b.classList.add('restart'); if (Host) Host.restartPrimary(); }, 800);
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { $('rail').addEventListener(ev, function () { clearTimeout(longPress); }); });
 $('rail').addEventListener('click', function (e) {
   var b = e.target.closest('[data-rail]'); if (!b) return;
+  if (longFired) { longFired = false; return; } // the long press restarted the map: not also "Home"
   pickRail(b.getAttribute('data-rail'));
 });
 function pickRail(name) {
@@ -146,7 +154,6 @@ function layout(send) {
   var bg = { bgT: [0, 0, 1920, y0], bgB: [0, y1, 1920, 720], bgL: [0, y0, x0, y1], bgR: [x1, y0, 1920, y1] };
   Object.keys(bg).forEach(function (k) { var r = bg[k], el = $(k); el.style.left = r[0] + 'px'; el.style.top = r[1] + 'px'; el.style.width = (r[2] - r[0]) + 'px'; el.style.height = (r[3] - r[1]) + 'px'; el.style.backgroundPosition = (-r[0]) + 'px ' + (-r[1]) + 'px'; });
   if (send !== false) sendZone();
-  if (S.page) scrollToPage(S.page, true);
   if (!mapOnly) drawTravel();
 }
 function sendZone() {
@@ -164,15 +171,26 @@ $('priOpen').addEventListener('click', function () { if (Host) Host.tapPrimary()
 // ---------- Widget pages ----------
 var NPAGES = 8;
 function buildDots() { var h = ''; for (var i = 0; i < NPAGES; i++) h += '<span' + (i === S.page ? ' class="on"' : '') + '></span>'; $('dots').innerHTML = h; }
+/** Shows page [i] only (the others aren't drawn at all), sliding in from the side it comes from. */
 function scrollToPage(i, instant) {
-  var p = $('pages'); S.page = i; buildDots(); markStatus();
-  p.scrollTo({ left: i * (p.clientWidth + 16), behavior: instant ? 'auto' : 'smooth' });
+  var pages = $('pages').children, from = S.page;
+  i = Math.max(0, Math.min(pages.length - 1, i));
+  for (var k = 0; k < pages.length; k++) { pages[k].classList.remove('cur', 'inL', 'inR'); }
+  pages[i].classList.add('cur');
+  if (!instant && i !== from) { void pages[i].offsetWidth; pages[i].classList.add(i > from ? 'inR' : 'inL'); }
+  S.page = i; buildDots(); markStatus();
+  if (i !== from || instant) onPage(i);
 }
-$('pages').addEventListener('scroll', function () {
-  var p = $('pages'); if (!p.clientWidth) return;
-  var i = Math.round(p.scrollLeft / (p.clientWidth + 16));
-  if (i !== S.page) { S.page = i; buildDots(); markStatus(); onPage(i); }
-});
+// Swipe sideways for the next / previous page.
+(function () {
+  var sx = null, sy = 0;
+  $('pages').addEventListener('pointerdown', function (e) { sx = e.clientX; sy = e.clientY; });
+  $('pages').addEventListener('pointerup', function (e) {
+    if (sx == null) return; var dx = e.clientX - sx, dy = e.clientY - sy; sx = null;
+    if (Math.abs(dx) > 90 * scale && Math.abs(dx) > Math.abs(dy) * 1.5) scrollToPage(S.page + (dx < 0 ? 1 : -1));
+  });
+  $('pages').addEventListener('pointercancel', function () { sx = null; });
+})();
 /** Status-bar items open their page at the end of the carousel; the same item again goes back (SPEC §2). */
 function toggle(i) { closePanel(); if (S.page === i) scrollToPage(S.back || 0); else { if (S.page < 3) S.back = S.page; scrollToPage(i); onPage(i); } }
 function markStatus() {
@@ -187,10 +205,16 @@ Array.prototype.forEach.call(document.querySelectorAll('.close'), function (b) {
 $('radioTop').onclick = function () { scrollToPage(1); onPage(1); };
 $('wifiDoctor').onclick = function () { if (Host) Host.openDoctor('wifi'); };
 $('gpsDoctor').onclick = function () { if (Host) Host.openDoctor('gps'); };
-$('wifiDebug').onclick = $('gpsDebug').onclick = function () { if (Host) Host.openDoctor('debug'); };
+$('wifiDebug').onclick = function () { if (Host) Host.openDoctor('debug'); };
 $('volDown').onclick = function () { if (Host) Host.volume(-1); };
 $('volUp').onclick = function () { if (Host) Host.volume(1); };
-function onPage(i) { if (i === 4) drawRadar(); if (window.Radio && i === 1) Radio.renderDirectory(); }
+function onPage(i) {
+  if (i === 4 && window.Wx) Wx.open();
+  if (i === 6 && window.GpsUI) GpsUI.open();
+  if (i === 3) drawSun();
+  if (i === 0) drawTravel(true);
+  if (window.Radio && i === 1) Radio.renderDirectory();
+}
 
 // ---------- Clock ----------
 function two(n) { return (n < 10 ? '0' : '') + n; }
@@ -221,10 +245,14 @@ function drawTiles(el, z, cx, cy, extra) {
 }
 
 // ---------- Travel overview: whole journey, driven part, the car ----------
-var path = [];
-function drawTravel() {
-  var el = $('travelMap'); if (!el.clientWidth || !H.pos) return;
-  var pts = path.concat([[H.pos[0], H.pos[1]]]);
+var path = [], route = [];
+var travelKey = '';
+function drawTravel(force) {
+  var el = $('travelMap'); if (!el.clientWidth || !H.pos || S.page !== 0) return;
+  // Redraw only when something moved (it's on screen all the time).
+  var k = path.length + ':' + route.length + ':' + H.pos[0].toFixed(4) + ':' + H.pos[1].toFixed(4) + ':' + el.clientWidth;
+  if (!force && k === travelKey) return; travelKey = k;
+  var pts = path.concat(route).concat([[H.pos[0], H.pos[1]]]);
   var minLa = 90, maxLa = -90, minLo = 180, maxLo = -180;
   pts.forEach(function (p) { minLa = Math.min(minLa, p[0]); maxLa = Math.max(maxLa, p[0]); minLo = Math.min(minLo, p[1]); maxLo = Math.max(maxLo, p[1]); });
   var z = 15;
@@ -234,26 +262,13 @@ function drawTravel() {
   var d = path.map(function (p, i) { var q = m.p(p[0], p[1]); return (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(' ');
   var c = m.p(H.pos[0], H.pos[1]);
   var start = path.length ? m.p(path[0][0], path[0][1]) : null;
-  m.svg.innerHTML = (d ? '<path d="' + d + '" fill="none" stroke="#3DDC97" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"></path>' : '') +
+  var rd = route.map(function (p, i) { var q = m.p(p[0], p[1]); return (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(' ');
+  var dest = H.trip && H.trip.dest, dq = dest ? m.p(dest.lat, dest.lng) : null;
+  m.svg.innerHTML = (rd ? '<path d="' + rd + '" fill="none" stroke="#2E8BFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"></path>' : '') +
+    (d ? '<path d="' + d + '" fill="none" stroke="#3DDC97" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"></path>' : '') +
+    (dq ? '<circle cx="' + dq[0] + '" cy="' + dq[1] + '" r="10" fill="#04060A" stroke="#E6ECF3" stroke-width="4"></circle>' : '') +
     (start ? '<circle cx="' + start[0] + '" cy="' + start[1] + '" r="8" fill="#3DDC97" stroke="#04060A" stroke-width="3"></circle>' : '') +
     '<circle cx="' + c[0] + '" cy="' + c[1] + '" r="20" fill="#2E8BFF" opacity="0.25"></circle><circle cx="' + c[0] + '" cy="' + c[1] + '" r="9" fill="#FFFFFF" stroke="#2E8BFF" stroke-width="4"></circle>';
-}
-
-// ---------- Rain radar (RainViewer: free, no key) ----------
-var radar = { url: null, at: 0 };
-function drawRadar() {
-  var el = $('radarMap'); if (!el.clientWidth) return;
-  if (!H.pos) { el.innerHTML = '<div class="empty">Waiting for the car\'s position…</div>'; return; }
-  if (Date.now() - radar.at > 10 * 60000) {
-    radar.at = Date.now();
-    fetch('https://api.rainviewer.com/public/weather-maps.json').then(function (r) { return r.json(); }).then(function (j) {
-      var f = (j.radar.nowcast && j.radar.nowcast.length ? j.radar.nowcast : j.radar.past); f = f[f.length - 1];
-      radar.url = j.host + f.path + '/256/{z}/{x}/{y}/2/1_1.png'; drawRadar();
-    }).catch(function () { radar.at = Date.now() - 9 * 60000; });
-  }
-  var z = 7, m = drawTiles(el, z, lon2x(H.pos[1], z), lat2y(H.pos[0], z), radar.url || '');
-  var c = m.p(H.pos[0], H.pos[1]);
-  m.svg.innerHTML = '<path d="M' + c[0] + ' ' + (c[1] - 12) + ' L' + (c[0] + 10) + ' ' + (c[1] + 12) + ' L' + c[0] + ' ' + (c[1] + 6) + ' L' + (c[0] - 10) + ' ' + (c[1] + 12) + 'Z" fill="#FFFFFF" stroke="#04060A" stroke-width="2"></path>';
 }
 
 // ---------- Sun page ----------
@@ -271,12 +286,15 @@ function drawSun() {
   h += '<path d="' + curve + '" fill="none" stroke="#F2C46B" stroke-width="4" stroke-linecap="round"></path>';
   var ts = H.trip && H.trip.startedAt;
   if (ts && ts > s.dayStart) { var tx = X(ts); h += '<rect x="' + tx + '" y="0" width="' + Math.max(0, nx - tx) + '" height="260" fill="rgba(46,139,255,0.10)"></rect><path d="M' + tx + ' 0 V260" stroke="#9CC8FF" stroke-width="3"></path><path d="M' + (tx - 8) + ' 0 H' + (tx + 8) + ' L' + tx + ' 12Z" fill="#9CC8FF"></path>'; }
+  var eta = H.trip && H.trip.eta;
+  if (eta && eta > now && eta < s.dayStart + 86400000) { var ex = X(eta); h += '<rect x="' + nx + '" y="0" width="' + Math.max(0, ex - nx) + '" height="260" fill="rgba(46,139,255,0.10)"></rect><path d="M' + ex + ' 0 V260" stroke="#3DDC97" stroke-width="3"></path><path d="M' + (ex - 8) + ' 0 H' + (ex + 8) + ' L' + ex + ' 12Z" fill="#3DDC97"></path>'; }
   h += '<path d="M' + nx + ' 0 V260" stroke="rgba(230,236,243,0.6)" stroke-width="2" stroke-dasharray="6 6"></path><circle cx="' + nx + '" cy="' + Y(ne) + '" r="10" fill="#F2C46B" stroke="#04060A" stroke-width="3"></circle>';
   $('sunSvg').innerHTML = h;
   $('sRise').textContent = s.rise ? hhmm(s.rise) : (s.polar === 'day' ? 'Up all day' : '–');
   $('sSet').textContent = s.set ? hhmm(s.set) : (s.polar === 'night' ? 'Down all day' : '–');
   if (s.rise && s.set) { var mins = Math.round((s.set - s.rise) / 60000); $('sLight').textContent = Math.floor(mins / 60) + ' h ' + two(mins % 60); }
   $('sTrip').textContent = ts ? hhmm(ts) : '–';
+  $('sEta').textContent = eta ? hhmm(eta) : '–';
 }
 
 // ---------- Panels over the widget pages ----------
@@ -380,6 +398,7 @@ function setBars(el, n) { el.classList.remove('lit1', 'lit2', 'lit3'); if (n > 0
 window.onHost = function (json) {
   try { H = JSON.parse(json); } catch (e) { return; }
   if (H.path) path = H.path;
+  if (H.route) { route = H.route; travelKey = ''; }
   var w = H.wifi || {}, g = H.gps || {};
   Array.prototype.forEach.call(document.querySelectorAll('.wifiIcon'), function (el) { setBars(el, w.bars || 0); });
   Array.prototype.forEach.call(document.querySelectorAll('.gpsIcon'), function (el) { setBars(el, g.bars || 0); });
@@ -395,31 +414,42 @@ window.onHost = function (json) {
   var noDock = !dock.reachable ? "Dock isn't answering, so no reception data and no fixing. Is the Dock app installed and up to date?" : (!dock.running ? 'Dock is installed but its service is not running yet.' : '');
   $('wifiFixHead').textContent = noDock ? 'Dock not reachable' : (H.fixing === 'wifi' ? 'Fixing…' : (w.label || ''));
   $('wifiFixText').textContent = noDock || (H.fixing === 'wifi' ? 'Debug opened and fixing started automatically. ' : '') + (w.verdict || '');
-  $('gpsFixHead').textContent = noDock ? 'Dock not reachable' : (g.fixing ? 'Fixing…' : (g.label || ''));
-  $('gpsFixText').textContent = noDock || (g.fixing ? 'Debug opened and fixing started automatically. ' : '') + (g.summary || '');
+  if (noDock) { $('gpsFixHead').textContent = 'Dock not reachable'; $('gpsFixText').textContent = noDock; } // else gps.js fills it
   var v = H.vol || { cur: 0, max: 1 };
   $('volShort').textContent = v.cur; $('volVal').textContent = v.cur + ' / ' + v.max; $('volBar').style.width = Math.round(v.cur / v.max * 100) + '%';
   if (H.weather) {
     $('wxShort').textContent = H.weather.short; $('wxIcon').setAttribute('d', WX[H.weather.icon] || WX.cloud);
-    $('wxIcon').parentNode.setAttribute('stroke', WXC[H.weather.icon] || '#B6C1CE'); $('wxNote').textContent = H.weather.note;
-    $('wxBtn').setAttribute('aria-label', 'Weather here, next 3 hours: ' + H.weather.note + '. Tap for rain radar');
+    $('wxIcon').parentNode.setAttribute('stroke', WXC[H.weather.icon] || '#B6C1CE');
+    $('wxBtn').setAttribute('aria-label', (H.weather.where === 'destination' ? 'Weather at the destination, from arrival: ' : 'Weather here, next 3 hours: ') + H.weather.note + '. Tap for the weather map');
   }
   var t = H.trip || {};
   $('tDriven').textContent = Math.round(t.drivenKm || 0) + ' km';
   $('tSpeed').textContent = Math.round(t.speed || 0) + ' km/h';
   $('tAvg').textContent = Math.round(t.avg15 || 0) + ' km/h';
+  $('tLeft').textContent = t.leftKm != null ? Math.round(t.leftKm) + ' km' : '–';
+  // Long press on Home: blink while the primary app restarts.
+  var rs = H.restart || {}, home = document.querySelector('[data-rail="Home"]');
+  if (home) { home.classList.toggle('restart', !!rs.active); var lab = home.querySelector('span'); if (lab) lab.textContent = rs.active ? 'Restart ' + rs.secs + 's' : 'Home'; }
   // Primary zone: see-through when the app's window is there, else a card to open it.
   var z = H.zone || {}, placed = (z.method || '').indexOf('freeform') === 0 || (z.method || '').indexOf('embedded') === 0;
   $('priCard').style.display = placed ? 'none' : 'flex';
   $('priName').textContent = z.name || 'Waze';
   $('priMono').textContent = (z.name || 'W').charAt(0);
   $('priHow').textContent = z.method || '';
-  if (!S.page || S.page === 0) drawTravel();
+  if (!S.page) drawTravel();
+  if (S.page === 6 && window.GpsUI) GpsUI.poll();
   if (S.page === 3) drawSun();
   if (window.Radio) Radio.onHost(H);
   if (window.Panels) Panels.onHost(H);
 };
 
+// Dock data asked for with Host.dockLoad(name).
+window.onDock = function (name, json) {
+  var d = null; try { d = JSON.parse(json); } catch (e) {}
+  if (name === 'gps' && window.GpsUI) GpsUI.onData(d);
+  if (name === 'packs' && window.Panels) Panels.onPacks(d);
+};
+
 // ---------- Start ----------
-buildRail(); buildStops(); buildDots(); tickClock(); fixGaps(); fit();
+buildRail(); buildStops(); scrollToPage(0, true); tickClock(); fixGaps(); fit();
 setTimeout(function () { layout(true); }, 300); // after fonts and the first real size

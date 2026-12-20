@@ -43,6 +43,11 @@ class HomeActivity : Activity() {
     private val io = Handler(HandlerThread("home-io").apply { start() }.looper)
     private val radioIo = Handler(HandlerThread("home-radio-dir").apply { start() }.looper)
     private var started = false
+    private var pushCount = 0
+    @Volatile private var dockTrip: JSONObject? = null
+    private var routeKey = ""
+    @Volatile private var restartAt = 0L
+    @Volatile private var restartStep = ""
     /** WebView settings may only be read on the main thread: kept here for background requests. */
     private var userAgent = "DockCarHome/${BuildConfig.VERSION_NAME}"
     private var pathSentSize = -1
@@ -67,6 +72,9 @@ class HomeActivity : Activity() {
             // OpenStreetMap asks apps to say who they are.
             settings.userAgentString = settings.userAgentString + " DockCarHome/${BuildConfig.VERSION_NAME} (+https://github.com/docunest/ANDROID-APPS)"
             userAgent = settings.userAgentString
+            // Long press is the page's own (Home = restart the map): no text selection menu.
+            setOnLongClickListener { true }
+            isHapticFeedbackEnabled = false
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
             webViewClient = WebViewClient()
@@ -208,16 +216,37 @@ class HomeActivity : Activity() {
         val now = System.currentTimeMillis()
         val trip = tripWatch.trip
         val loc = tripWatch.last
+        val avg15 = trip.avg15Kmh(now)
+        // Where Waze is heading (Dock reads it from Waze), every 5 s.
+        if (pushCount++ % 5 == 0) dockTrip = DockLink.call(this, "trip")?.getString("json")?.let { runCatching { JSONObject(it) }.getOrNull() }
+        val dt = dockTrip
+        val dest = dt?.optJSONObject("dest")
+        val leftM = dt?.takeIf { it.has("leftM") }?.optDouble("leftM")
+            ?: if (dest != null && tripWatch.last != null) Trip.distanceM(tripWatch.last!!.latitude, tripWatch.last!!.longitude, dest.getDouble("lat"), dest.getDouble("lng")) * 1.25 else null
+        // Arrival: the route's own duration for what's left, else the 15-min average (60 km/h when parked).
+        val etaMs = leftM?.let { left ->
+            val len = dt?.optDouble("lengthM") ?: 0.0
+            val dur = dt?.optDouble("durationS") ?: Double.NaN
+            val secs = if (len > 0 && !dur.isNaN()) dur * left / len else left / (maxOf(avg15, 60.0) / 3.6)
+            now + (secs * 1000).toLong()
+        }
         s.put("trip", JSONObject()
             .put("drivenKm", trip.drivenM / 1000.0)
             .put("speed", trip.speedKmh)
-            .put("avg15", trip.avg15Kmh(now))
-            .put("startedAt", trip.startedAt))
+            .put("avg15", avg15)
+            .put("startedAt", trip.startedAt)
+            .put("leftKm", leftM?.div(1000.0) ?: JSONObject.NULL)
+            .put("eta", etaMs ?: JSONObject.NULL)
+            .put("dest", dest ?: JSONObject.NULL))
+        dt?.optJSONArray("route")?.let { r ->
+            val key = "${r.length()} ${r.optJSONArray(0)} ${r.optJSONArray(r.length() - 1)}"
+            if (key != routeKey) { routeKey = key; s.put("route", r) }
+        } ?: run { if (routeKey != "") { routeKey = ""; s.put("route", JSONArray()) } }
+        s.put("restart", JSONObject().put("active", restartAt > 0).put("secs", if (restartAt > 0) (now - restartAt) / 1000 else 0).put("step", restartStep))
         s.put("radio", com.docunest.dock.home.radio.Radio.state())
         if (loc != null) {
             com.docunest.dock.home.radio.Radio.position = loc.latitude to loc.longitude
             s.put("pos", JSONArray().put(loc.latitude).put(loc.longitude).put(if (loc.hasBearing()) loc.bearing.toDouble() else JSONObject.NULL))
-            Weather.refreshIfDue(loc.latitude, loc.longitude)
             s.put("sun", sun(loc.latitude, loc.longitude, now))
         }
         if (trip.path.size != pathSentSize) {
@@ -227,7 +256,12 @@ class HomeActivity : Activity() {
             trip.path.forEachIndexed { i, f -> if (i % step == 0 || i == trip.path.size - 1) arr.put(JSONArray().put(f.lat).put(f.lon)) }
             s.put("path", arr)
         }
-        Weather.pill?.let { s.put("weather", JSONObject().put("icon", it.icon).put("short", it.short).put("note", it.note)) }
+        // Status bar weather: at the destination from arrival to arrival + 3 h, else here for the next 3 h.
+        val wx = if (dest != null && etaMs != null) Weather.pill(dest.getDouble("lat"), dest.getDouble("lng"), etaMs, etaMs + 3 * 3_600_000L, userAgent)?.let { it to "destination" }
+            else null
+        (wx ?: loc?.let { l -> Weather.pill(l.latitude, l.longitude, now, now + 3 * 3_600_000L, userAgent)?.let { it to "here" } })?.let { (p, where) ->
+            s.put("weather", JSONObject().put("icon", p.icon).put("short", p.short).put("note", p.note).put("where", where))
+        }
         val zPkg = if (embed.failed == null) embed.pkg ?: zone.pkg else zone.pkg
         val zMethod = if (embed.failed == null && embed.pkg != null) embed.method else zone.method
         s.put("zone", JSONObject().put("pkg", zPkg).put("method", zMethod).put("embedded", embed.active)
@@ -237,6 +271,13 @@ class HomeActivity : Activity() {
         val js = "window.onHost && onHost(" + JSONObject.quote(s.toString()) + ")"
         main.post { if (started) web.evaluateJavascript(js, null) }
     }
+
+    /** The last place sent to the car (Dock's list): the newest one opened or sent. */
+    private fun lastSentPlace(): JSONObject? = runCatching {
+        val a = JSONArray(DockLink.call(this, "places")?.getString("json") ?: return null)
+        (0 until a.length()).map { a.getJSONObject(it) }.filter { !it.isNull("lat") }
+            .maxByOrNull { maxOf(it.optLong("opened"), it.optLong("created")) }
+    }.getOrNull()
 
     private fun videoApps(): String {
         val pm = packageManager
@@ -406,6 +447,70 @@ class HomeActivity : Activity() {
                 val lp = android.widget.FrameLayout.LayoutParams(rect.width(), rect.height())
                 lp.leftMargin = rect.left; lp.topMargin = rect.top
                 v.layoutParams = lp
+            }
+        }
+
+        /** Dock data for a page, off the page's thread: gps | packs | trip. Answered with onDock(name, json). */
+        @JavascriptInterface
+        fun dockLoad(name: String) {
+            if (name !in setOf("gps", "packs", "trip")) return
+            radioIo.post {
+                val json = DockLink.call(this@HomeActivity, name)?.getString("json") ?: "null"
+                main.post { web.evaluateJavascript("window.onDock && onDock(" + JSONObject.quote(name) + "," + JSONObject.quote(json) + ")", null) }
+            }
+        }
+
+        /** What Dock's own buttons do: fixGps, fixGpsStop, unpark, park, packsInstall. */
+        @JavascriptInterface
+        fun dockDo(what: String) {
+            if (what !in setOf("fixGps", "fixGpsStop", "unpark", "park", "packsInstall", "fixWifi")) return
+            HomeLog.add("HOME", "asks Dock: $what")
+            io.post { DockLink.call(this@HomeActivity, what) }
+        }
+
+        /** The weather page: 7-day grid around a place. Answered with Wx.onData(json). */
+        @JavascriptInterface
+        fun weatherLoad(lat: Double, lon: Double, spanLat: Double, spanLon: Double) {
+            radioIo.post {
+                val json = runCatching { Weather.grid(lat, lon, spanLat, spanLon, userAgent) }
+                    .onFailure { HomeLog.add("WX", "grid: ${it.javaClass.simpleName} ${it.message}") }.getOrDefault("null")
+                main.post { web.evaluateJavascript("window.Wx && Wx.onData(" + JSONObject.quote(json) + ")", null) }
+            }
+        }
+
+        /**
+         * Long press on Home: restart the primary app (Waze hangs sometimes) and send it back to the
+         * last place sent to the car. The page blinks Home while [restartAt] is set.
+         */
+        @JavascriptInterface
+        fun restartPrimary() {
+            if (restartAt > 0) return
+            restartAt = System.currentTimeMillis()
+            restartStep = "stopping"
+            HomeLog.add("HOME", "restart the primary app")
+            io.post {
+                try {
+                    val pkg = if (embed.failed == null) embed.pkg ?: zone.pkg else zone.pkg
+                    DockLink.root(this@HomeActivity, "am force-stop $pkg")
+                    Thread.sleep(1200)
+                    restartStep = "starting"
+                    val done = java.util.concurrent.CountDownLatch(1)
+                    main.post {
+                        if (embed.failed == null) embed.restart(pkg) { done.countDown() }
+                        else { zoneRect?.let { zone.place(it, pkg) }; done.countDown() }
+                    }
+                    done.await(20, java.util.concurrent.TimeUnit.SECONDS)
+                    Thread.sleep(2500) // let it start before giving it the destination
+                    lastSentPlace()?.let { p ->
+                        restartStep = "route"
+                        HomeLog.add("HOME", "restart: back to ${p.optString("title")}")
+                        Bridge().navigate(p.optString("title"), p.optString("address"), p.optDouble("lat"), p.optDouble("lng"))
+                    }
+                } finally {
+                    Thread.sleep(1500)
+                    restartAt = 0L
+                    restartStep = ""
+                }
             }
         }
 

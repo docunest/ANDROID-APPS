@@ -19,6 +19,9 @@ import android.os.Looper
  *  - `openDoctor` (arg gps|wifi|debug)  Dock's own doctor screen.
  *  - `places` / `pois` (arg "<lat> <lng> <km>")  read-only copies of Dock's places sent to the car
  *    and its offline POI index, for Car home's Bookmarks and Explore.
+ *  - `trip`, `gps`, `packs`  Dock's trip (Waze destination, route, km left), GPS doctor data (sky,
+ *    why, fixing, parked position) and offline-pack state; `unpark`, `park`, `fixGpsStop`,
+ *    `packsInstall` do what the same buttons in Dock do.
  *  - `log` (arg = one line)  Car home's events in Dock's debug log (uploaded with it).
  *  - `freeform` (arg "<package> <l> <t> <r> <b>")  that app's running task into a freeform window
  *    with these bounds ([RootSplit]), keeping its state (a running route).
@@ -36,6 +39,9 @@ class HomeLink : ContentProvider() {
         @Volatile var gpsAccuracyM: Float? = null
         @Volatile var gpsFixAgeMs: Long? = null
         @Volatile var at = 0L
+        /** Car home asks for the status once a second while it is on screen ("visible"). */
+        @Volatile var homeSeenAt = 0L
+        val homeOnScreen get() = homeSeenAt > 0 && android.os.SystemClock.elapsedRealtime() - homeSeenAt < 4_000
     }
 
     override fun onCreate() = true
@@ -46,6 +52,7 @@ class HomeLink : ContentProvider() {
         val out = Bundle()
         when (method) {
             "status" -> {
+                if (arg == "visible") Now.homeSeenAt = android.os.SystemClock.elapsedRealtime()
                 val age = android.os.SystemClock.elapsedRealtime() - Now.at
                 out.putBoolean("dockRunning", Now.at > 0 && age < 5_000)
                 Now.gps?.let { out.putString("gps", it.name); out.putString("gpsLabel", it.label) }
@@ -74,6 +81,63 @@ class HomeLink : ContentProvider() {
                 DebugLog.log("HOME", "Car home asked: fix Wi-Fi")
                 WifiDoctor.checkNow()
             }
+            // Where the van is going (Waze's destination or the place picked in Dock), the route, what's left.
+            "trip" -> {
+                Trip.init(app)
+                val d = Trip.dest
+                val o = org.json.JSONObject()
+                if (d != null) {
+                    o.put("dest", org.json.JSONObject().put("lat", d.lat).put("lng", d.lng).put("title", d.title).put("source", d.source).put("at", d.at))
+                    Trip.start?.let { o.put("start", org.json.JSONArray().put(it.first).put(it.second)) }
+                    Trip.route?.let { r ->
+                        val step = maxOf(1, r.lat.size / 400)
+                        val line = org.json.JSONArray()
+                        for (i in r.lat.indices) if (i % step == 0 || i == r.lat.size - 1) line.put(org.json.JSONArray().put(r.lat[i]).put(r.lng[i]))
+                        o.put("route", line).put("straight", r.straight).put("lengthM", r.lengthM).put("durationS", r.durationS ?: org.json.JSONObject.NULL)
+                    }
+                    Trip.here(app)?.let { h -> Trip.progress(h.latitude, h.longitude)?.let { p -> o.put("alongM", p.alongM).put("leftM", p.leftM).put("offM", p.offM) } }
+                }
+                o.put("status", Trip.status)
+                out.putString("json", o.toString())
+            }
+            // The GPS doctor as data, for Car home's own GPS page (sky plot, table, why, fixing, parked position).
+            "gps" -> {
+                val g = GpsDoctor
+                val now = System.currentTimeMillis()
+                val up = android.os.SystemClock.elapsedRealtime() // the doctor's fixAt is on this clock
+                val sats = org.json.JSONArray()
+                g.sats.forEach { s -> sats.put(org.json.JSONObject().put("sys", s.system).put("id", s.svid).put("cn0", s.cn0).put("used", s.used).put("eph", s.eph).put("az", s.az).put("el", s.el)) }
+                val rows = org.json.JSONArray()
+                Sky.rows(g.sats).forEach { r -> rows.put(org.json.JSONObject().put("sys", r.system).put("heard", r.heard).put("strong", r.strong).put("orbits", r.withOrbits).put("used", r.used).put("best", r.bestCn0)) }
+                val fix = g.fix
+                val parked = ParkedPosition.saved(app)
+                val o = org.json.JSONObject().put("sats", sats).put("rows", rows)
+                    .put("why", org.json.JSONArray(Sky.explain(g.sats, fix != null && up - g.fixAt < 15_000)))
+                    .put("heard", g.satsHeard).put("used", g.satsUsed).put("strong", g.strongSats)
+                    .put("fixAgeS", if (g.fixAt > 0) (up - g.fixAt) / 1000 else org.json.JSONObject.NULL)
+                    .put("acc", fix?.takeIf { it.hasAccuracy() }?.accuracy ?: org.json.JSONObject.NULL)
+                    .put("ttffS", g.ttffMs?.let { it / 1000 } ?: org.json.JSONObject.NULL)
+                    .put("running", g.running).put("auto", g.auto).put("summary", g.summary)
+                    .put("log", org.json.JSONArray(g.logLines().takeLast(10)))
+                    .put("mocking", ParkedPosition.mocking).put("parkedHolds", ParkedPosition.holdsGps).put("parkedProblem", ParkedPosition.problem)
+                    .put("parkedSavedAgoMin", parked?.let { (now - it.at) / 60_000 } ?: org.json.JSONObject.NULL)
+                    .put("autoDoctor", AutoDoctor.call?.mode?.name ?: "")
+                out.putString("json", o.toString())
+            }
+            "fixGpsStop" -> main.post { GpsDoctor.cancel() }
+            // Parked position (cold start in a garage): hand back to the real GPS, or use it now.
+            "unpark" -> main.post { ParkedPosition.stop("Car home: use the real GPS") }
+            "park" -> main.post { ParkedPosition.useNow(app) }
+            // Offline POI packs, for Explore: what's there, and one "Download now".
+            "packs" -> {
+                val inst = OfflinePacks.installed(app)
+                val o = org.json.JSONObject().put("status", OfflinePacks.status).put("busy", OfflinePacks.busy)
+                    .put("installed", org.json.JSONArray(inst.keys.toList()))
+                    .put("countries", org.json.JSONObject(OfflinePacks.COUNTRIES as Map<*, *>))
+                OfflinePacks.progress?.let { (cc, f) -> o.put("progressCc", cc).put("progress", f.toDouble()) }
+                out.putString("json", o.toString())
+            }
+            "packsInstall" -> main.post { DebugLog.log("HOME", "Car home: download offline map data now"); OfflinePacks.install(app, now = true) }
             // Places sent to the car (the same list as Dock's panel), read-only, for Car home's Bookmarks.
             "places" -> {
                 Store.init(app)
@@ -81,7 +145,8 @@ class HomeLink : ContentProvider() {
                 Store.all().forEach { i ->
                     arr.put(org.json.JSONObject().put("id", i.id).put("title", i.title).put("lat", i.lat ?: org.json.JSONObject.NULL).put("lng", i.lng ?: org.json.JSONObject.NULL)
                         .put("address", i.address ?: "").put("icon", i.kindIcon).put("pinned", i.pinned).put("new", i.isNew).put("approx", i.approximate)
-                        .put("created", i.createdAt).put("opened", i.openedAt ?: 0L).put("kind", i.kind))
+                        .put("created", i.createdAt).put("opened", i.openedAt ?: 0L).put("kind", i.kind)
+                        .put("category", i.category ?: "").put("bigCity", i.bigCity))
                 }
                 out.putString("json", arr.toString())
             }
@@ -187,6 +252,8 @@ class HomeLink : ContentProvider() {
             Regex("am display move-stack \\d+ \\d+"),
             Regex("input -d \\d+ (tap \\d+ \\d+|swipe \\d+ \\d+ \\d+ \\d+ \\d+)"),
             Regex("am task resize \\d+ -?\\d+ -?\\d+ -?\\d+ -?\\d+"),
+            // Long press on Car home's Home: restart the primary app (only navigation apps).
+            Regex("am force-stop (com\\.waze|com\\.google\\.android\\.apps\\.maps|net\\.osmand|net\\.osmand\\.plus|app\\.organicmaps)"),
             Regex("am stack move-task \\d+ \\d+ (true|false)"),
         )
 

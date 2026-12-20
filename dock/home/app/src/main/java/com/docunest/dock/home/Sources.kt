@@ -66,46 +66,6 @@ class TripWatch(private val context: Context) : LocationListener {
     }
 }
 
-/** Weather where the car is (Open-Meteo: free, no key), next 3 h. Destination weather needs the route (later). */
-object Weather {
-    @Volatile var pill: WeatherRule.Pill? = null
-        private set
-    @Volatile var fetchedAt = 0L
-        private set
-    @Volatile private var busy = false
-
-    fun refreshIfDue(lat: Double, lon: Double) {
-        if (busy || System.currentTimeMillis() - fetchedAt < 15 * 60_000L) return
-        busy = true
-        Thread {
-            try {
-                // Rounded to ~1 km: the forecast doesn't need more, and less leaves the car.
-                val url = "https://api.open-meteo.com/v1/forecast?latitude=${"%.2f".format(java.util.Locale.US, lat)}&longitude=${"%.2f".format(java.util.Locale.US, lon)}" +
-                    "&hourly=temperature_2m,precipitation_probability,weather_code&forecast_hours=4&timezone=auto"
-                val c = URL(url).openConnection() as HttpURLConnection
-                c.connectTimeout = 10_000
-                c.readTimeout = 15_000
-                val text = try { c.inputStream.bufferedReader().use { it.readText() } } finally { c.disconnect() }
-                val h = JSONObject(text).getJSONObject("hourly")
-                val times = h.getJSONArray("time")
-                val temp = h.getJSONArray("temperature_2m")
-                val rain = h.optJSONArray("precipitation_probability")
-                val code = h.optJSONArray("weather_code")
-                val hours = (0 until times.length()).map {
-                    WeatherRule.Hour(times.getString(it).substringAfter('T'), temp.getDouble(it), rain?.optInt(it, 0) ?: 0, code?.optInt(it, 0) ?: 0)
-                }
-                pill = WeatherRule.pill(hours)
-                fetchedAt = System.currentTimeMillis()
-            } catch (e: Exception) {
-                HomeLog.add("WX", "weather failed: ${e.javaClass.simpleName}")
-                fetchedAt = System.currentTimeMillis() - 12 * 60_000L // retry in 3 min
-            } finally {
-                busy = false
-            }
-        }.start()
-    }
-}
-
 /** Every launchable app, for the Apps panel: name, package, icon as a small PNG data URL. */
 object AppList {
     @Volatile private var cache: String? = null
