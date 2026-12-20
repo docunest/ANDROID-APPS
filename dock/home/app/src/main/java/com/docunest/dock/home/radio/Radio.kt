@@ -23,6 +23,7 @@ import android.os.Looper
 import android.view.KeyEvent
 import com.docunest.dock.home.BuildConfig
 import com.docunest.dock.home.HomeActivity
+import com.docunest.dock.home.DockLink
 import com.docunest.dock.home.HomeLog
 import org.json.JSONArray
 import org.json.JSONObject
@@ -89,7 +90,7 @@ object Radio {
     private val ua = "DockCarHome/${BuildConfig.VERSION_NAME} (+https://github.com/docunest/ANDROID-APPS)"
     lateinit var dir: Directory
     lateinit var lib: Library
-    var taste = Taste()
+    @Volatile var taste = Taste()
     private lateinit var prefs: android.content.SharedPreferences
     private val server by lazy { LocalServer() }
 
@@ -130,15 +131,66 @@ object Radio {
         taste = Taste.fromJson(runCatching { JSONObject(prefs.getString("taste", "{}")!!) }.getOrNull())
         prefs.getString("station", null)?.let { s -> station = runCatching { Station.fromJson(JSONObject(s)) }.getOrNull() }
         io.post(tickLoop)
+        io.postDelayed(syncSoon, 8_000) // taste from MapPal after a reinstall, or ours up to it
+        io.postDelayed(object : Runnable { override fun run() { syncSoon.run(); io.postDelayed(this, 3_600_000L) } }, 3_600_000L)
     }
 
-    private fun saveTaste() = prefs.edit().putString("taste", taste.toJson().toString()).apply()
+    private fun saveTaste() {
+        prefs.edit().putString("taste", taste.toJson().toString()).putLong("tasteAt", System.currentTimeMillis()).apply()
+        io.removeCallbacks(syncSoon)
+        io.postDelayed(syncSoon, 10_000) // a burst of stars/blocks goes up as one
+    }
+
+    // ---- Taste sync with MapPal (/api/dock/radio): survives a reinstall; newest version wins ----
+    private val syncSoon = Runnable { Thread { runCatching { syncTaste() }.onFailure { HomeLog.add("RADIO", "taste sync: ${it.javaClass.simpleName}") } }.start() }
+
+    private fun syncTaste() {
+        val api = DockLink.call(app, "api") ?: return
+        val base = api.getString("url")?.trimEnd('/') ?: return
+        val token = api.getString("token") ?: return
+        fun open(method: String, url: String) = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = method; connectTimeout = 10_000; readTimeout = 15_000
+            setRequestProperty("Authorization", "Bearer $token"); setRequestProperty("Content-Type", "application/json")
+        }
+        var localAt = prefs.getLong("tasteAt", 0L)
+        // The head unit is "car"; an emulator or test phone keeps its own row and never touches the car's.
+        val device = if (android.os.Build.FINGERPRINT.contains("generic") || android.os.Build.PRODUCT.contains("sdk")) "emulator" else "car"
+        // Never synced but already has a taste (Car home was used before syncing existed): ours goes up.
+        if (prefs.getLong("tasteSyncedAt", 0L) == 0L && (taste.favourites.isNotEmpty() || taste.stationScore.isNotEmpty() || taste.blockedKinds.isNotEmpty())) {
+            localAt = System.currentTimeMillis()
+            prefs.edit().putLong("tasteAt", localAt).apply()
+        }
+        val c = open("GET", "$base/api/dock/radio?device=$device")
+        val remote = try { if (c.responseCode == 200) JSONObject(c.inputStream.bufferedReader().readText()) else null } finally { c.disconnect() } ?: return
+        val remoteAt = remote.optLong("updatedAt")
+        when {
+            remoteAt > localAt && !remote.isNull("data") -> {
+                taste = Taste.fromJson(remote.getJSONObject("data"))
+                prefs.edit().putString("taste", taste.toJson().toString()).putLong("tasteAt", remoteAt).apply()
+                HomeLog.add("RADIO", "taste from MapPal (${taste.favourites.size} favourites)")
+            }
+            localAt > remoteAt -> {
+                val put = open("PUT", "$base/api/dock/radio")
+                put.doOutput = true
+                put.outputStream.use { it.write(JSONObject().put("device", device).put("updatedAt", localAt).put("data", taste.toJson()).toString().toByteArray()) }
+                val code = try { put.responseCode } finally { put.disconnect() }
+                HomeLog.add("RADIO", "taste to MapPal: HTTP $code")
+            }
+        }
+        prefs.edit().putLong("tasteSyncedAt", System.currentTimeMillis()).apply()
+    }
+
+    // ---- No double audio: a video pauses the radio, closing it brings the radio back ----
+    @Volatile private var pausedByVideo = false
+    fun resumeAfterVideo() = io.post { if (pausedByVideo && !playing) playNow(); pausedByVideo = false }
+    /** Wheel test: every media button that reaches the radio's session. */
+    @Volatile var buttonListener: ((String) -> Unit)? = null
 
     // ---------------- Controls ----------------
 
-    fun toggle() = io.post { if (playing) pauseNow() else playNow() }
-    /** Something else plays (a YouTube video, a browser): no double audio. */
-    fun pause() = io.post { if (playing) pauseNow() }
+    fun toggle() = io.post { pausedByVideo = false; if (playing) pauseNow() else playNow() }
+    /** Something else plays (a YouTube video, a browser): no double audio. Remembered so it can come back. */
+    fun pause() = io.post { if (playing) { pausedByVideo = true; pauseNow() } }
     /**
      * While a video plays in Car home, the steering wheel's keys go to it instead of the radio.
      * Returns true when it handled the key.
@@ -470,6 +522,7 @@ object Radio {
             override fun onMediaButtonEvent(i: Intent): Boolean {
                 @Suppress("DEPRECATION")
                 val e = i.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT) ?: return super.onMediaButtonEvent(i)
+                if (e.action == KeyEvent.ACTION_DOWN) buttonListener?.invoke("media button ${KeyEvent.keyCodeToString(e.keyCode)} (${e.keyCode})")
                 return mediaKey(e) || super.onMediaButtonEvent(i)
             }
         })

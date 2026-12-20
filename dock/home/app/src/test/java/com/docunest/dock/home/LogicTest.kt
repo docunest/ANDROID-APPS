@@ -152,3 +152,14 @@ class TripAverageTest {
         assertEquals(50.0, trip.avgKmh(t0 + 800_000L), 2.0) // then parked as long again: half
     }
 }
+
+class TileCacheTest {
+    @Test fun tileNumbersMatchOsm() {
+        // Lisbon at z10: OSM tile 486/392
+        assertEquals(486, TileCache.xTile(-9.14, 10)); assertEquals(392, TileCache.yTile(38.72, 10))
+    }
+    @Test fun viewTilesIncludeMargin() {
+        val t = TileCache.tilesFor(38.70, -9.15, 38.73, -9.12, 12)
+        assertTrue(t.size in 9..20); assertTrue(t.all { it.first == 12 })
+    }
+}

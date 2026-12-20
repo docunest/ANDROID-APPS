@@ -74,6 +74,10 @@ object HomeInstaller {
                     "pm grant ${HomeLink.HOME_PACKAGE} android.permission.ACCESS_FINE_LOCATION",
                     "pm grant ${HomeLink.HOME_PACKAGE} android.permission.ACCESS_COARSE_LOCATION",
                     "appops set ${HomeLink.HOME_PACKAGE} SYSTEM_ALERT_WINDOW allow",
+                    // Waze in Car home's map area: Android reads these only when it starts, so set them
+                    // right away; they work from the next start of the car.
+                    "settings put global force_resizable_activities 1",
+                    "settings put global enable_freeform_support 1",
                 )
             } else {
                 sp.edit().putInt("failedBuild", build).putLong("failedAt", System.currentTimeMillis()).apply()

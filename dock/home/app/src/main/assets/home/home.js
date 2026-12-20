@@ -169,7 +169,14 @@ function sendZone() {
 }
 $('priHole').addEventListener('click', function () { if (Host) Host.tapPrimary(); });
 $('priHole').addEventListener('keydown', function (e) { if (e.key === 'Enter' && Host) Host.tapPrimary(); });
-$('priOpen').addEventListener('click', function () { if (Host) Host.tapPrimary(); });
+$('priOpen').addEventListener('click', function () { if (!Host) return; if (H.zone && H.zone.restart) Host.openPrimaryFull(); else Host.tapPrimary(); });
+var restartArmed = 0;
+$('priRestart').addEventListener('click', function () {
+  if (!Host) return;
+  if (Date.now() - restartArmed < 4000) { $('priRestart').textContent = 'Restarting…'; Host.restartHeadUnit(); return; }
+  restartArmed = Date.now(); $('priRestart').textContent = 'Tap again to restart';
+  setTimeout(function () { if (Date.now() - restartArmed >= 4000) $('priRestart').textContent = 'Restart head unit now'; }, 4100);
+});
 
 // ---------- Widget pages ----------
 var NPAGES = 8;
@@ -439,7 +446,10 @@ window.onHost = function (json) {
   $('priCard').style.display = placed ? 'none' : 'flex';
   $('priName').textContent = z.name || 'Waze';
   $('priMono').textContent = (z.name || 'W').charAt(0);
-  $('priHow').textContent = z.method || '';
+  $('priHow').textContent = z.restart ? 'Waze in this area needs one restart of the head unit. The settings are already set: it works from the next start of the car.' : (z.method || '');
+  // Until then: restart now (tap twice), or Waze full screen as usual.
+  $('priOpen').textContent = z.restart ? 'Open Waze full screen' : 'Open';
+  $('priRestart').style.display = z.restart ? 'flex' : 'none';
   if (!S.page) drawTravel();
   if (S.page === 6 && window.GpsUI) GpsUI.poll();
   if (S.page === 3) drawSun();

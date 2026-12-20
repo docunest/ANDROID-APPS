@@ -22,6 +22,9 @@ import android.os.Looper
  *  - `trip`, `gps`, `packs`  Dock's trip (Waze destination, route, km left), GPS doctor data (sky,
  *    why, fixing, parked position) and offline-pack state; `unpark`, `park`, `fixGpsStop`,
  *    `packsInstall` do what the same buttons in Dock do.
+ *  - `reboot` (arg "confirmed")  restart the head unit, only when the owner tapped Car home's button.
+ *  - `api`  MapPal's URL and the dock token (Car home syncs its radio taste there).
+ *  - `home` (arg on|off)  Car home as the HOME screen, or back to the launcher before it ([HomeScreen]).
  *  - `log` (arg = one line)  Car home's events in Dock's debug log (uploaded with it).
  *  - `freeform` (arg "<package> <l> <t> <r> <b>")  that app's running task into a freeform window
  *    with these bounds ([RootSplit]), keeping its state (a running route).
@@ -168,6 +171,24 @@ class HomeLink : ContentProvider() {
                     out.putString("json", arr.toString())
                     out.putBoolean("packs", OfflinePois.available(app))
                 }
+            }
+            // Car home's "Restart head unit now" (the owner tapped it twice): window settings take effect.
+            "reboot" -> if (arg == "confirmed") {
+                DebugLog.log("HOME", "Car home: restart the head unit (owner tapped Restart)")
+                Thread { Thread.sleep(800); Root.run("svc power reboot || reboot") }.start()
+                out.putBoolean("ok", true)
+            }
+            // MapPal's address and the car's dock token: Car home syncs its radio taste with MapPal.
+            "api" -> {
+                val p = Prefs(app)
+                out.putString("url", p.serverUrl)
+                out.putString("token", p.token)
+            }
+            // Car home as the HOME screen: "on" remembers the launcher before it, "off" puts that one back.
+            "home" -> {
+                AdbShell.init(app)
+                out.putBoolean("ok", HomeScreen.set(app, arg == "on"))
+                out.putString("before", HomeScreen.before(app))
             }
             // Car home's own events (which way the primary app was placed, …) in Dock's debug log.
             "log" -> DebugLog.log("HOME", arg.orEmpty().take(500))

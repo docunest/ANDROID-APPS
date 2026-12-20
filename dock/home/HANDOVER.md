@@ -1,0 +1,96 @@
+# Car home (Dock v2) — handover, 2026-12-20
+
+For the next session (cloud). Read this, then `README.md` here, `../tools/preview/SPEC.md` (design
+decisions) and the repo's `CLAUDE.md` + `.claude/skills/docunest-hosting` (hard rules).
+
+## Where things are
+
+| What | Where | Released as |
+|---|---|---|
+| Car home (v2) | `dock/home/` (own Gradle build, `com.docunest.dock.home`) | `dock-home-v<N>` via `.github/workflows/dock-home.yml` (main only) |
+| Dock (v1) | `dock/app/` (`com.docunest.dock`) | `dock-v<N>` via `dock.yml` (ignores `dock/home/**`) |
+| MapPal backend | repo `docunest/MapPal` (`lib/dock/*`, `app/api/dock/*`) | push `main` → Vercel |
+
+- Branch `dock-v2` = `main` (everything is fast-forwarded to main; main ships). Push with full refs:
+  `git push origin refs/heads/dock-v2:refs/heads/main` — a **tag** `dock-v2` exists (old Dock build 2).
+- Dock installs/updates Car home on the head unit (`HomeInstaller.kt`) from `dock-home-v*` releases.
+- The two apps talk only through Dock's `HomeLink` provider (signature permission; see its KDoc for
+  every method and the root allowlist, tested in `HomeLinkTest`).
+- Owner's decision: two apps while v2 is built (memory: car-home-two-apps). Car home is now the
+  **HOME screen** (Dock's `HomeScreen.kt` puts the old launcher back if Car home doesn't show up
+  within 3 min of a start; Settings → Home screen switches back).
+
+## Status (all published unless noted)
+
+Phases 1–4 of the handover are built (see README "What's in it"), plus the owner's later lists:
+destination from Waze (via Dock's Trip), weather map (Open-Meteo grid, zoom, rain/wind/clouds/radar,
+wide layout), GPS doctor page, long-press Home = restart Waze to the last sent place, single-page
+widgets, Bookmarks filters, Explore (map + G swap to Google Maps + one-button offline download),
+What's here (photos, own map, live + pause), Video (YouTube / Filmai.in / Chrome / video apps, sent
+links), YouTube links via MapPal (no geocoding), wheel keys → YouTube player, keyboard moved from Dock
+into Car home, trip averages, wheel test page, offline OSM tile cache, radio taste sync
+(`/api/dock/radio`, table `mappal_dock_radio`).
+
+### Last commit of this session (published together with this file)
+
+1. **TOP BUG (owner): "app does not support secondary displays", Waze thrown full screen.**
+   Cause: the KSW unit lacks the "activities on secondary displays" system feature; Android 10 also
+   needs `force_resizable_activities` (read only at boot). The emulator has the feature built in, so
+   it never showed there. Fix in this commit:
+   - Dock's installer and Car home set `force_resizable_activities=1` and `enable_freeform_support=1`.
+   - `Embed` **probes** first with an invisible `ProbeActivity` on its own display; refused → a second
+     probe for freeform windows; both refused → Waze is **not touched**, the zone shows a card
+     ("works from the next start of the car", *Open Waze full screen*, *Restart head unit now* = tap
+     twice → Dock `reboot`). If Android still throws an app full screen, Car home brings itself back.
+   - Debug-only switches to simulate the car on the emulator:
+     `adb shell settings put global carhome_debug_refuse 1` (and `carhome_debug_nofreeform 1`).
+   - **Not verified on the car.** Likely outcome there: display probe refused even after a restart
+     (Android 10 may not grant secondary displays via the dev setting), freeform probe OK after the
+     restart → Waze as a freeform window. If freeform also fails after a restart, see "Options" below.
+2. **OSM tiles showed "Access blocked"**: OSM blocks the WebView's browser-style User-Agent (HTTP 200
+   with header `x-blocked`). `TileCache` now fetches with `DockCarHome/<ver>` UA, never stores
+   `x-blocked` answers, wiped the old cache once, and the WebView cache is cleared once.
+3. Radio resumes after Video closes (`videoDone`), taste sync (device "emulator" on emulators;
+   a first sync with existing taste uploads), wheel test page, Car home as HOME, route restored after
+   a cold start (`restoreRoute`, Dock's trip ≤ 6 h old).
+
+## Open bugs / next steps (in order)
+
+1. **Verify the top bug fix in the car** (ask the owner before anything that needs button presses).
+   Read Dock's debug log (MapPal `/api/dock/logs?tag=HOME` / Car home Settings → Log): lines
+   `ZONE windows this start …`, `EMBED probe …`, `window probe …`.
+2. **Radio doesn't pause when YouTube opens** (emulator test: media session stayed PLAYING with the
+   YouTube browser open). `Bridge.videoOpen` calls `Radio.pause()`; check `pause()` →
+   `pauseNow()` → `updateSession()`, and that the YouTube tile path really reaches `videoOpen`.
+3. If neither embedding nor freeform works on the unit after a restart — **options to put Waze in the
+   zone** (owner asked "other options to embed Waze?"; not answered in detail yet):
+   - **Split screen** (Android's docked stack): works on this unit today without flags (Dock v1
+     already does it: `RootSplit primary`). Waze = one half, Car home = the other; the divider can be
+     moved as root (resize the docked stack). Constraint: Waze must be at a screen edge, so the menu
+     strip would sit inside Car home's half (or Waze on the right, rail on the left of Car home).
+   - **True embedding as a privileged app**: add the system feature
+     (`/system/etc/permissions/android.software.activities_on_secondary_displays.xml`) and/or install
+     Car home in `/system/priv-app` with `ACTIVITY_EMBEDDING`, via root remount on this userdebug
+     build. Most capable, but touches the system partition: owner's yes first.
+   - **Overlays**: Waze full screen behind; Car home's rail and secondary zone as overlay windows over
+     Waze's edges (Waze's own buttons partly hidden; no app changes needed).
+4. Touch on the embedded display uses `InputManager.createInputForwarder` (exists on Android 10,
+   not on the Android 11 emulator, which falls back to root `input -d`). Unverified on the car.
+5. Older-WebView compatibility (head unit WebView < Chrome 86): page avoids `?.`, `??`,
+   `replaceChildren`, flex gap (fallback `fixGaps`). Keep it that way.
+
+## How to test on the Mac
+
+- `dock/tools/emulator.sh` (1920×720 Android 11). For Dock's root there:
+  `adb root`, `adb shell setprop persist.adb.tcp.port 5555`, reboot, then `adb reverse tcp:5555 tcp:5555`.
+- Build test APKs with `-PbuildNumber=9999` or Dock's updater replaces them with the release.
+- First `am start` after reinstalling Car home sometimes needs a second `am start`.
+- JDK: `JAVA_HOME=~/.local/jdk-17.0.21+9/Contents/Home`. Tests: `./gradlew testDebugUnitTest` in
+  `dock/` and `dock/home/`; MapPal: `npm test` (101 old type errors in stale `.next/types` are known).
+- Don't send test links to the real inbox (they land in the owner's car); the emulator syncs radio
+  taste as device "emulator", never "car".
+
+## Not mine, left uncommitted
+
+`dock/tools/emulator.sh` had an uncommitted change before this session (installs a Waze-signed APK
+from ~/Downloads into the emulator). Left as it was on the Mac; commit it if the owner wants it.

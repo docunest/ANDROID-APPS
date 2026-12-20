@@ -212,6 +212,7 @@ var Panels = (function () {
     },
     leave: function () {
       videoStop();
+      if (Host) Host.videoDone(); // the radio comes back if the video paused it
       if (videoSplit) { S.split = videoSplit.split; S.priW = videoSplit.priW; videoSplit = null; layout(true); }
     },
     tools: function () { return videoOn ? '<button class="chip" data-pick="1" style="border-color:#2E8BFF">◀ My videos</button>' : ''; },
@@ -354,6 +355,42 @@ var Panels = (function () {
     }
   };
 
+  // ---- Wheel test: press each steering-wheel button once; whatever arrives (Android key, media
+  // button, the car's controller log) is recorded for it. Results stay here and go to Dock's log. ----
+  var WHEEL = ['Next track / station', 'Previous track / station', 'Play / pause', 'Volume +', 'Volume −', 'Voice / phone', 'Mode / source'];
+  var wt = { step: 0, seen: 0, results: {} };
+  try { wt.results = JSON.parse(localStorage.getItem('wheel') || '{}'); } catch (e) {}
+  function wheelSummary() { var k = Object.keys(wt.results); return k.length ? k.map(function (n) { return n.split(' ')[0] + ': ' + wt.results[n]; }).join(' · ') : ''; }
+  function wheelSave(v) {
+    wt.results[WHEEL[wt.step]] = v; try { localStorage.setItem('wheel', JSON.stringify(wt.results)); } catch (e) {}
+    if (Host) Host.log('wheel test: ' + WHEEL[wt.step] + ' → ' + v);
+    wt.step++; wt.seen = ((H.wheel && H.wheel.events) || []).length; renderPanel();
+  }
+  PANELS['Wheel test'] = {
+    title: 'Steering wheel test',
+    enter: function () { wt.step = 0; wt.seen = 0; if (Host) Host.wheelTest(true); },
+    leave: function () { if (Host) Host.wheelTest(false); },
+    render: function (body) {
+      var ev = (H.wheel && H.wheel.events) || [], fresh = ev.slice(wt.seen);
+      if (wt.step >= WHEEL.length) {
+        body.innerHTML = '<div class="vg10"><div class="card"><span class="t">Done</span><span class="i">' + esc(wheelSummary()) + '</span><span class="d">Saved, and sent to Dock\'s debug log.</span></div><button class="chip" data-w="again" style="align-self:flex-start">Test again</button></div>';
+        return;
+      }
+      body.innerHTML = '<div class="vg10"><div class="card"><span class="d">Button ' + (wt.step + 1) + ' of ' + WHEEL.length + ' (parked)</span><span class="t">Press: ' + esc(WHEEL[wt.step]) + '</span>' +
+        '<span class="i">' + (fresh.length ? 'Arrived: ' + esc(fresh.slice(-3).join('  ·  ')) : 'Waiting for the button…') + '</span>' +
+        '<div class="hg10" style="margin-top:8px">' + (fresh.length ? '<button class="chip" data-w="ok" style="border-color:#3DDC97">That was it</button>' : '') + '<button class="chip" data-w="none">Nothing arrived</button><button class="chip" data-w="skip">Skip</button></div></div>' +
+        '<span style="font-size:18px;color:#8D9AAB">Everything heard</span>' + ev.slice(-8).reverse().map(function (l) { return '<span class="ell" style="font-size:18px;color:#B6C1CE">' + esc(l) + '</span>'; }).join('') + '</div>';
+    },
+    onClick: function (e) {
+      var b = e.target.closest('[data-w]'); if (!b) return; var w = b.getAttribute('data-w');
+      var ev = (H.wheel && H.wheel.events) || [], fresh = ev.slice(wt.seen);
+      if (w === 'ok') wheelSave(fresh[fresh.length - 1].replace(/^\S+ /, ''));
+      else if (w === 'none') wheelSave('nothing');
+      else if (w === 'skip') { wt.step++; wt.seen = ev.length; renderPanel(); }
+      else if (w === 'again') { wt.step = 0; wt.seen = ev.length; renderPanel(); }
+    }
+  };
+
   // ---- Settings: all of Car home's settings, opened from Apps (SPEC §2) ----
   PANELS.Settings = {
     title: 'Car home settings',
@@ -365,6 +402,9 @@ var Panels = (function () {
         row('Radio recording', r.rec ? 'On: songs heard 3+ min are kept for dead zones' : 'Off', '<button class="chip" data-s="rec">' + (r.rec ? 'Turn off' : 'Turn on') + '</button>') +
         row('Radio storage', (lib.count || 0) + ' songs, ' + (lib.mb || 0) + ' MB of ' + Math.round((lib.capMb || 4096) / 1024 * 10) / 10 + ' GB · oldest removed first', '<button class="chip" data-s="cap-">−1 GB</button><button class="chip" data-s="cap+">+1 GB</button>') +
         row('Background recording', r.bg || '', '') +
+        row('Home screen', H.homeScreen ? 'Car home is the HOME screen. If it ever fails to start, Dock puts the old launcher back by itself.' : 'The old launcher is the HOME screen',
+          '<button class="chip" data-s="' + (H.homeScreen ? 'homeOff' : 'homeOn') + '">' + (H.homeScreen ? 'Use old launcher' : 'Make Car home HOME') + '</button>') +
+        row('Steering wheel', wheelSummary() || 'Find out what each wheel button sends', '<button class="chip" data-s="wheel">Test the buttons</button>') +
         row('Keyboard', H.kb && H.kb.ours ? 'Car home keyboard in use: side panel, iDrive controllable' : 'In use now: ' + ((H.kb && H.kb.current) || '?'),
           H.kb && H.kb.ours ? (H.kb.canGoBack ? '<button class="chip" data-s="kbPrev">Previous keyboard</button>' : '') : '<button class="chip" data-s="kbOurs">Use Car home keyboard</button>') +
         row('Steering wheel keys seen', (r.keys || []).slice(-4).join(', ') || 'Press next/previous on the wheel while the radio plays', '') +
@@ -378,6 +418,9 @@ var Panels = (function () {
       if (s === 'cap-' || s === 'cap+') Host.radio('cap', String(Math.max(256, ((r.lib && r.lib.capMb) || 4096) + (s === 'cap+' ? 1024 : -1024))));
       if (s === 'dock') Host.openDock();
       if (s === 'kbOurs') Host.keyboard('ours');
+      if (s === 'homeOn') Host.homeScreen(true);
+      if (s === 'homeOff') Host.homeScreen(false);
+      if (s === 'wheel') { openPanel('Wheel test'); return; }
       if (s === 'kbPrev') Host.keyboard('previous');
       if (s === 'reembed') Host.retryZone();
       setTimeout(renderPanel, 400);
@@ -404,6 +447,7 @@ var Panels = (function () {
       if (S.panel === 'Settings' && Date.now() % 3000 < 1000) renderPanel();
       if (S.panel === 'Explore' && data.explore && !data.explore.length) askPacks();
       if (S.panel === "What's here") PANELS["What's here"].tick();
+      if (S.panel === 'Wheel test') renderPanel();
     }
   };
 })();
