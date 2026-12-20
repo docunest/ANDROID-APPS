@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Car home</title>
+<!-- Port of dock/tools/preview/src/Main.dc.html (layout, sizes, colours and icon paths copied).
+     Written for the head unit's older WebView: no flex gap (fixed by home.js), inset, ?. or replaceChildren. -->
+<link rel="stylesheet" href="home.css">
+</head>
+<body>
+<div id="stage">
+<div id="home">
+<div class="bg" id="bgT"></div><div class="bg" id="bgB"></div><div class="bg" id="bgL"></div><div class="bg" id="bgR"></div>
+
+<nav id="rail" class="rail" aria-label="Main menu"></nav>
+
+<section id="primary" aria-label="Primary app">
+  <div id="priHole" class="hole" role="button" tabindex="0" aria-label="Primary app. Tap to use it"></div>
+  <div id="priCard" class="pricard">
+    <span id="priMono" class="mono96">W</span>
+    <span id="priName" style="font-size:28px;font-weight:600">Waze</span>
+    <span id="priHow" style="font-size:20px;color:#8D9AAB;max-width:80%;text-align:center"></span>
+    <button id="priOpen" class="chip">Open</button>
+  </div>
+  <div id="priBorder" class="priborder"></div>
+  <button id="drag" class="drag" aria-label="Resize map. Drag sideways, or use left and right arrows"><span></span></button>
+  <div id="mapOnlyBar" class="maponly">
+    <span class="clock" style="font-family:'Barlow Condensed',sans-serif;font-size:36px;font-weight:600">--:--</span>
+    <div class="stops" id="stopsMini"></div>
+  </div>
+</section>
+
+<section id="second">
+  <div class="statusbar">
+    <button id="sunBtn" class="clockbtn clock" aria-label="Clock. Tap for sunrise and sunset">--:--</button>
+    <div class="hg8">
+      <button id="wxBtn" class="pill" aria-label="Weather. Tap for rain radar">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#B6C1CE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path id="wxIcon" d="M7 18a4 4 0 1 1 .9-7.9A6 6 0 0 1 19 12a3.5 3.5 0 0 1 0 7H7"></path></svg>
+        <span id="wxShort" style="font-size:20px;font-weight:600;white-space:nowrap">–</span>
+      </button>
+      <button id="wifiBtn" class="sq" aria-label="Wi-Fi. Tap to open Wi-Fi and start fixing"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" class="wifiIcon"><path d="M2 8.5a15 15 0 0 1 20 0" class="a3"></path><path d="M5.5 12.5a10 10 0 0 1 13 0" class="a2"></path><path d="M9 16.3a5 5 0 0 1 6 0" class="a1"></path><circle cx="12" cy="19.5" r="1.4" fill="#E6ECF3" stroke="none"></circle></svg></button>
+      <button id="gpsBtn" class="sq" aria-label="GPS. Tap to open GPS and start fixing"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="gpsIcon"><path d="M9.5 2.5h5v5h-5z M2 4h5.5v3H2z M16.5 4H22v3h-5.5z M7.5 5.5h2 M14.5 5.5h2 M12 7.5v2.5" stroke="#E6ECF3"></path><path d="M9.9 12.1a3 3 0 0 0 4.2 0" class="a1"></path><path d="M7.4 14.6a6.5 6.5 0 0 0 9.2 0" class="a2"></path><path d="M4.9 17.1a10 10 0 0 0 14.2 0" class="a3"></path></svg></button>
+      <button id="sndBtn" class="pill" aria-label="Volume. Tap for sound settings">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z M16 9a4 4 0 0 1 0 6 M19 6a8 8 0 0 1 0 12"></path></svg>
+        <span id="volShort" style="font-size:22px;font-weight:600">–</span>
+      </button>
+    </div>
+  </div>
+
+  <div id="pages" class="pages">
+    <!-- 0 Overview: radio widget + travel overview -->
+    <div class="page grid2">
+      <div class="tile span2 radio" id="radioMini">
+        <button id="radioTop" class="radiotop" aria-label="Radio. Tap to browse stations">
+          <span id="liveDot" class="dot12"></span>
+          <span class="ell" style="flex:1;min-width:0"><span id="stName" style="font-size:30px;font-weight:600">Radio</span><span id="stSong" style="font-size:22px;color:#B6C1CE"></span></span>
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#8D9AAB" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+        </button>
+        <div class="hg10">
+          <button id="playBtn" class="rbtn play" aria-label="Play"><svg width="40" height="40" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path id="playPath" d="M7 4v16l13-8z"></path></svg></button>
+          <button id="prevBtn" class="rbtn" aria-label="Previous station"><svg width="40" height="40" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 5v14L9 12z M5 5h3v14H5z"></path></svg></button>
+          <button id="nextBtn" class="rbtn" aria-label="Next station"><svg width="40" height="40" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 5v14l10-7z M16 5h3v14h-3z"></path></svg></button>
+          <button id="recBtn" class="rbtn" aria-label="Recording"><svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true"><circle id="recDot" cx="12" cy="12" r="8" fill="none" stroke="#FF6B6B" stroke-width="2.4"></circle></svg></button>
+        </div>
+      </div>
+      <div class="tile span2 travel">
+        <div id="travelMap" class="osm"></div>
+        <button id="poiBtn" class="chip poibtn" aria-pressed="false" aria-label="Points of interest"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z M12 6.5a2.5 2.5 0 1 1 0 5a2.5 2.5 0 1 1 0-5"></path></svg></button>
+        <div class="stats">
+          <div class="stat"><span style="color:#3DDC97">Driven</span><b id="tDriven">0 km</b></div>
+          <div class="stat"><span style="color:#9CC8FF">Left</span><b id="tLeft">–</b></div>
+          <div class="stat"><span>Speed</span><b id="tSpeed">0 km/h</b></div>
+          <div class="stat"><span>Avg 15 min</span><b id="tAvg">0 km/h</b></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 1 Radio: directory -->
+    <div class="page tile vg12" id="radioPage" style="padding:16px">
+      <div class="hg8" id="radioSections"></div>
+      <div class="vg8 scrolly" id="radioRows" style="flex:1;min-height:0"></div>
+    </div>
+
+    <!-- 2 Caravan -->
+    <div class="page tile caravan" id="caravanPage">
+      <span style="font-size:20px;font-weight:600;color:#FFB27F">Caravan</span>
+      <div style="display:flex;align-items:baseline"><span id="cvTemp" style="font-family:'Barlow Condensed',sans-serif;font-size:88px;font-weight:600;line-height:1">–</span><span style="font-size:22px;color:#8D9AAB;margin-left:12px">inside</span></div>
+      <span id="cvBatt" style="font-size:24px;color:#B6C1CE">Not linked to the camper yet</span>
+      <button id="cvHeater" class="bigbtn" disabled>Heater</button>
+    </div>
+
+    <!-- 3 Sun -->
+    <div class="page tile vg10" style="padding:16px 18px">
+      <div class="headrow"><span style="font-size:24px;font-weight:600">Sunrise and sunset here</span><button class="chip close">Close</button></div>
+      <svg id="sunSvg" viewBox="0 0 600 260" preserveAspectRatio="xMidYMid meet" style="flex:1;min-height:0;width:100%;border-radius:16px" role="img" aria-label="Sun today"></svg>
+      <div class="hours"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+      <div class="statrow">
+        <div class="stat"><span>Sunrise</span><b id="sRise">–</b></div>
+        <div class="stat"><span>Sunset</span><b id="sSet">–</b></div>
+        <div class="stat"><span>Daylight</span><b id="sLight">–</b></div>
+        <div class="stat"><span style="color:#9CC8FF">Trip start</span><b id="sTrip">–</b></div>
+        <div class="stat"><span style="color:#E6ECF3">Now</span><b class="clock">–</b></div>
+        <div class="stat"><span style="color:#3DDC97">ETA</span><b id="sEta">–</b></div>
+      </div>
+    </div>
+
+    <!-- 4 Rain radar -->
+    <div class="page tile vg12" style="padding:16px">
+      <div class="headrow"><div style="display:flex;flex-direction:column;min-width:0"><span class="ell" style="font-size:24px;font-weight:600">Rain radar · next 3 h here</span><span id="wxNote" class="ell" style="font-size:20px;color:#B6C1CE">–</span></div><button class="chip close">Close</button></div>
+      <div id="radarMap" class="osm" style="flex:1;min-height:0;border-radius:16px"></div>
+    </div>
+
+    <!-- 5 Wi-Fi -->
+    <div class="page tile vg16 rx" id="wifiPage">
+      <div class="headrow"><span style="font-size:24px;font-weight:600">Wi-Fi</span><button class="chip close">Close</button></div>
+      <div class="hg18" style="align-items:center">
+        <svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" class="wifiIcon"><path d="M2 8.5a15 15 0 0 1 20 0" class="a3"></path><path d="M5.5 12.5a10 10 0 0 1 13 0" class="a2"></path><path d="M9 16.3a5 5 0 0 1 6 0" class="a1"></path><circle cx="12" cy="19.5" r="1.4" fill="#E6ECF3" stroke="none"></circle></svg>
+        <div style="display:flex;flex-direction:column;min-width:0"><span class="rxword" id="wifiWord">–</span><span class="ell" id="wifiDetail" style="font-size:18px;color:#8D9AAB">Reception as measured by the Dock app</span></div>
+      </div>
+      <div class="fixbox"><span class="fixhead" id="wifiFixHead">–</span><span class="fixtext" id="wifiFixText"></span></div>
+      <div class="hg10"><button class="chip" id="wifiDoctor">Wi-Fi doctor</button><button class="chip" id="wifiDebug">Debug log</button></div>
+    </div>
+
+    <!-- 6 GPS -->
+    <div class="page tile vg16 rx" id="gpsPage">
+      <div class="headrow"><span style="font-size:24px;font-weight:600">GPS</span><button class="chip close">Close</button></div>
+      <div class="hg18" style="align-items:center">
+        <svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="gpsIcon"><path d="M9.5 2.5h5v5h-5z M2 4h5.5v3H2z M16.5 4H22v3h-5.5z M7.5 5.5h2 M14.5 5.5h2 M12 7.5v2.5" stroke="#E6ECF3"></path><path d="M9.9 12.1a3 3 0 0 0 4.2 0" class="a1"></path><path d="M7.4 14.6a6.5 6.5 0 0 0 9.2 0" class="a2"></path><path d="M4.9 17.1a10 10 0 0 0 14.2 0" class="a3"></path></svg>
+        <div style="display:flex;flex-direction:column;min-width:0"><span class="rxword" id="gpsWord">–</span><span class="ell" id="gpsDetail" style="font-size:18px;color:#8D9AAB">Reception as measured by the Dock app</span></div>
+      </div>
+      <div class="fixbox"><span class="fixhead" id="gpsFixHead">–</span><span class="fixtext" id="gpsFixText"></span></div>
+      <div class="hg10"><button class="chip" id="gpsDoctor">GPS doctor</button><button class="chip" id="gpsDebug">Debug log</button></div>
+    </div>
+
+    <!-- 7 Sound -->
+    <div class="page tile vg12 scrolly" style="padding:16px 18px">
+      <div class="headrow"><span style="font-size:24px;font-weight:600">Sound</span><button class="chip close">Close</button></div>
+      <div class="volrow hg12">
+        <button id="volDown" class="round64" aria-label="Lower media volume"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+        <div class="vg8" style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between"><span style="font-size:22px;font-weight:600">Media</span><span id="volVal" style="font-size:22px;font-weight:600">–</span></div><div class="bar"><div id="volBar"></div></div></div>
+        <button id="volUp" class="round64" aria-label="Raise media volume"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14 M12 5v14"></path></svg></button>
+      </div>
+      <span style="font-size:18px;color:#8D9AAB">Navigation voice level and lowering music while it speaks: once the unit's voice channel is known.</span>
+    </div>
+  </div>
+
+  <!-- Panels over the widget pages (Apps, Video, Bookmarks, …): same layout, rail and map stay. -->
+  <div id="panel" class="tile panel vg12">
+    <div class="hg10" style="align-items:center"><span id="panelTitle" style="flex:1;font-size:26px;font-weight:600">Apps</span><span id="panelTools" class="hg10"></span><button class="chip" id="panelClose">Close</button></div>
+    <div id="panelBody" style="flex:1;min-height:0" class="scrolly"></div>
+  </div>
+
+  <div class="bottombar">
+    <div class="hg8" id="dots" style="padding-left:8px;align-items:center" aria-hidden="true"></div>
+    <div class="stops" id="stops" role="group" aria-label="Screen priority"></div>
+  </div>
+</section>
+</div>
+</div>
+<script src="home.js"></script>
+</body>
+</html>

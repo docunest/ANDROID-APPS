@@ -1,0 +1,20 @@
+Stack id=10 bounds=[0,0][1920,720] displayId=0 userId=0
+ configuration={1.0 310mcc260mnc [en_US] ldltr sw720dp w1920dp h648dp 160dpi lrg long land finger qwerty/v/v dpad/v winConfig={ mBounds=Rect(0, 0 - 1920, 720) mAppBounds=Rect(0, 0 - 1920, 672) mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=standard mAlwaysOnTop=undefined mRotation=ROTATION_0} s.9}
+  taskId=10: com.waze/com.waze.FreeMapAppActivity bounds=[0,0][1920,720] userId=0 visible=true topActivity=ComponentInfo{com.waze/com.waze.uid.activities.UidFragmentActivity}
+
+Stack id=9 bounds=[0,0][1920,720] displayId=0 userId=0
+ configuration={1.0 310mcc260mnc [en_US] ldltr sw720dp w1920dp h648dp 160dpi lrg long land finger qwerty/v/v dpad/v winConfig={ mBounds=Rect(0, 0 - 1920, 720) mAppBounds=Rect(0, 0 - 1920, 672) mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=standard mAlwaysOnTop=undefined mRotation=ROTATION_0} s.9}
+  taskId=9: com.docunest.dock/com.docunest.dock.DockActivity bounds=[0,0][1920,720] userId=0 visible=false topActivity=ComponentInfo{com.docunest.dock/com.docunest.dock.DockActivity}
+
+Stack id=1 bounds=[0,0][1920,720] displayId=0 userId=0
+ configuration={1.0 310mcc260mnc [en_US] ldltr sw720dp w1920dp h648dp 160dpi lrg long land finger qwerty/v/v dpad/v winConfig={ mBounds=Rect(0, 0 - 1920, 720) mAppBounds=Rect(0, 0 - 1920, 672) mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=home mAlwaysOnTop=undefined mRotation=ROTATION_0} s.9}
+  taskId=8: com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity bounds=[0,0][1920,720] userId=0 visible=false topActivity=ComponentInfo{com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}
+
+Stack id=3 bounds=[0,0][955,720] displayId=0 userId=0
+ configuration={1.0 310mcc260mnc [en_US] ldltr sw720dp w955dp h648dp 160dpi lrg land finger qwerty/v/v dpad/v winConfig={ mBounds=Rect(0, 0 - 955, 720) mAppBounds=Rect(0, 0 - 955, 672) mWindowingMode=split-screen-primary mDisplayWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=ROTATION_0} s.9}
+  taskId=3: unknown bounds=[0,0][955,720] userId=0 visible=false
+
+Stack id=4 bounds=[965,0][1920,720] displayId=0 userId=0
+ configuration={1.0 310mcc260mnc [en_US] ldltr sw720dp w955dp h648dp 160dpi lrg land finger qwerty/v/v dpad/v winConfig={ mBounds=Rect(965, 0 - 1920, 720) mAppBounds=Rect(965, 0 - 1920, 672) mWindowingMode=split-screen-secondary mDisplayWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=ROTATION_0} s.9}
+  taskId=4: unknown bounds=[965,0][1920,720] userId=0 visible=false
+

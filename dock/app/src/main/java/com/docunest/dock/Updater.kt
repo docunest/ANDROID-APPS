@@ -178,7 +178,11 @@ object Updater {
         set(true, "Checking…")
         val rel = runCatching { latest(context) }.getOrElse { return done("Check failed: ${it.message}") }
             ?: return done("No releases found")
-        if (rel.build <= BuildConfig.VERSION_CODE) return done("Up to date")
+        if (rel.build <= BuildConfig.VERSION_CODE) {
+            // Dock is current: keep Car home (v2, its own app) installed and current too.
+            runCatching { HomeInstaller.check(context) }.onFailure { DebugLog.log("HOME", "install check failed: ${it.message}") }
+            return done("Up to date")
+        }
         if (!force && prefs.failedBuild == rel.build && System.currentTimeMillis() - prefs.failedAt < RETRY_FAILED_BUILD_MS) {
             return done("v${rel.build} failed to install — retrying later")
         }

@@ -1,0 +1,55 @@
+package com.docunest.dock.home
+
+import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+
+/**
+ * Car home's only line to Dock (v1, com.docunest.dock): its HomeLink provider. Dock measures
+ * Wi-Fi and GPS and has root; Car home asks instead of duplicating that. Every call is guarded:
+ * if Dock is missing, old or busy, Car home keeps working and shows "unknown".
+ */
+object DockLink {
+    private val uri = Uri.parse("content://com.docunest.dock.homelink")
+    @Volatile var lastError: String? = null
+        private set
+
+    fun call(context: Context, method: String, arg: String? = null): Bundle? = try {
+        context.contentResolver.call(uri, method, arg, null).also { lastError = null }
+    } catch (e: Exception) {
+        lastError = "${e.javaClass.simpleName}: ${e.message}"
+        null
+    }
+
+    fun status(context: Context): Bundle? = call(context, "status")
+
+    /** One allowlisted root command (see Dock's HomeLink). Returns what it printed, or null. */
+    fun root(context: Context, cmd: String): String? {
+        val b = call(context, "root", cmd) ?: return null
+        HomeLog.add("ROOT", "$cmd → ${if (b.getBoolean("ok")) "ok" else "failed: ${b.getString("out")}"}")
+        return if (b.getBoolean("ok")) b.getString("out").orEmpty() else null
+    }
+
+    fun log(context: Context, line: String) {
+        call(context, "log", line)
+    }
+}
+
+/** Car home's own short log (newest last), shown on the Wi-Fi/GPS pages and copied to Dock's debug log. */
+object HomeLog {
+    private val lines = ArrayDeque<String>()
+    private val fmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
+    @Volatile var context: Context? = null
+
+    fun add(tag: String, msg: String) {
+        val line = "${fmt.format(java.util.Date())} $tag $msg"
+        synchronized(lines) {
+            lines.addLast(line)
+            while (lines.size > 200) lines.removeFirst()
+        }
+        android.util.Log.i("CarHome", "$tag $msg")
+        context?.let { c -> Thread { DockLink.log(c, "$tag $msg") }.start() }
+    }
+
+    fun tail(n: Int): List<String> = synchronized(lines) { lines.toList().takeLast(n) }
+}

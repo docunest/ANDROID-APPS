@@ -460,13 +460,17 @@ class DockService : Service() {
 
     /** On the ring thread; only the drawing goes back to the main thread. */
     private fun refreshRing() {
-        val b = bubble ?: return
+        val b = bubble // null while the button is hidden: the levels still go to Car home and the log
         val t = android.os.SystemClock.elapsedRealtime()
         val g = gpsLevel()
         val w = wifiLevel()
+        // Car home (v2) reads these through HomeLink.
+        HomeLink.Now.gps = g
+        HomeLink.Now.wifi = w
+        HomeLink.Now.at = t
         val gArc = gpsDebounce.update(t, if (prefs.gpsDot) GpsDot.arc(g) else Ring.FINE)
         val wArc = wifiDebounce.update(t, if (prefs.wifiDot) WifiDot.arc(w) else Ring.FINE)
-        main.post {
+        if (b != null) main.post {
             b.gpsArc = gArc
             b.wifiArc = wArc
             b.contentDescription = "Dock · GPS ${g.label} · Wi-Fi ${w.label}"
@@ -528,6 +532,8 @@ class DockService : Service() {
         val now = android.os.SystemClock.elapsedRealtime()
         val mode = AutoDoctor.call?.mode
         val fix = freshestFix(now)
+        HomeLink.Now.gpsFixAgeMs = fix?.let { now - it.first }
+        HomeLink.Now.gpsAccuracyM = fix?.second
         return GpsDot.level(
             settingsOk = GpsDoctor.settingsOk(this),
             emulated = ParkedPosition.mocking,

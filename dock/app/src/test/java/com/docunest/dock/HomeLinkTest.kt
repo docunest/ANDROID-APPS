@@ -1,0 +1,38 @@
+package com.docunest.dock
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Car home may run only these root commands through Dock — and nothing chained onto them. */
+class HomeLinkTest {
+    @Test fun allowsWhatCarHomeNeeds() {
+        listOf(
+            "settings put global enable_freeform_support 1",
+            "settings put global force_resizable_activities 1",
+            "settings put global hidden_api_policy 1",
+            "pm grant com.docunest.dock.home android.permission.ACCESS_FINE_LOCATION",
+            "appops set com.docunest.dock.home SYSTEM_ALERT_WINDOW allow",
+            "dumpsys activity activities",
+            "am stack list",
+            "am start --windowingMode 5 -n com.waze/com.waze.FreeMapAppActivity",
+            "am start -n com.waze/com.waze.FreeMapAppActivity",
+            "am task resize 12 144 16 1320 704",
+            "am stack move-task 12 3 true",
+        ).forEach { assertTrue(it, HomeLink.rootAllowed(it)) }
+    }
+
+    @Test fun refusesAnythingElse() {
+        listOf(
+            "settings put global enable_freeform_support 1; rm -rf /sdcard",
+            "settings put global enable_freeform_support 1 && reboot",
+            "pm grant com.evil android.permission.ACCESS_FINE_LOCATION",
+            "pm uninstall com.docunest.dock",
+            "am start -n com.waze/com.waze.Main \$(reboot)",
+            "am start -n com.waze/com.waze.Main`id`",
+            "am task resize 12 1 2 3 4\nreboot",
+            "reboot",
+            "",
+        ).forEach { assertFalse(it, HomeLink.rootAllowed(it)) }
+    }
+}

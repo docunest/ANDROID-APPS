@@ -1,0 +1,266 @@
+package com.docunest.dock.home
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Rect
+import android.media.AudioManager
+import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.view.View
+import android.view.WindowManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Calendar
+
+/**
+ * Car home (Dock v2): the two-zone home screen of SPEC.md. The look is a page bundled in the APK
+ * (assets/home/, built from tools/preview/src/Main.dc.html: same layout, colours and icon paths),
+ * so it opens offline. This activity feeds it live data once a second and does what it asks
+ * ([Bridge]): place the primary app, start fixing, volume, open apps, switch to Dock.
+ *
+ * Translucent window: the page leaves the primary zone see-through, and the primary app's
+ * freeform window sits there ([Zone]).
+ */
+class HomeActivity : Activity() {
+    private lateinit var web: WebView
+    private lateinit var zone: Zone
+    private lateinit var tripWatch: TripWatch
+    private val main = Handler(Looper.getMainLooper())
+    private val io = Handler(HandlerThread("home-io").apply { start() }.looper)
+    private var started = false
+    private var pathSentSize = -1
+    private var fixing: String? = null
+    private var fixingAt = 0L
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        HomeLog.context = applicationContext
+        zone = Zone(this)
+        tripWatch = TripWatch(this)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        web = WebView(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            settings.setSupportZoom(false)
+            settings.builtInZoomControls = false
+            // OpenStreetMap asks apps to say who they are.
+            settings.userAgentString = settings.userAgentString + " DockCarHome/${BuildConfig.VERSION_NAME} (+https://github.com/docunest/ANDROID-APPS)"
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+            webViewClient = WebViewClient()
+            if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
+            webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
+                    if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR || BuildConfig.DEBUG) HomeLog.add("PAGE", "${m.message()} @${m.lineNumber()}")
+                    return true
+                }
+            }
+            addJavascriptInterface(Bridge(), "Host")
+            loadUrl("file:///android_asset/home/index.html")
+        }
+        setContentView(web)
+        immersive()
+        HomeLog.add("HOME", "Car home ${BuildConfig.VERSION_NAME} started")
+    }
+
+    override fun onStart() {
+        super.onStart()
+        started = true
+        tripWatch.start()
+        main.post(tick)
+    }
+
+    override fun onStop() {
+        started = false
+        main.removeCallbacks(tick)
+        tripWatch.stop()
+        super.onStop()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        immersive()
+        AppList.invalidate() // apps may have been installed meanwhile
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) immersive()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun immersive() {
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+    }
+
+    /** Back closes the page's open panel; it never leaves Car home by accident. */
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        web.evaluateJavascript("window.hostBack && hostBack()", null)
+    }
+
+    private val tick = object : Runnable {
+        override fun run() {
+            if (!started) return
+            io.post { push() }
+            main.postDelayed(this, 1000)
+        }
+    }
+
+    /** Builds the live state (on the io thread: HomeLink is a call into Dock) and hands it to the page. */
+    private fun push() {
+        val s = JSONObject()
+        val st = DockLink.status(this)
+        val dock = JSONObject().put("reachable", st != null).put("running", st?.getBoolean("dockRunning") ?: false)
+        if (st == null) dock.put("error", DockLink.lastError ?: "")
+        s.put("dock", dock)
+        val wifiLevel = st?.getString("wifi")
+        val wifiBars = Levels.wifiBars(wifiLevel, st?.getInt("rssi") ?: 0)
+        s.put("wifi", JSONObject()
+            .put("bars", wifiBars).put("known", wifiLevel != null)
+            .put("word", Levels.word(wifiBars, wifiLevel != null))
+            .put("label", st?.getString("wifiLabel") ?: "Dock not reachable")
+            .put("ssid", st?.getString("ssid") ?: "")
+            .put("detail", st?.let { "${it.getString("ssid") ?: "no network"} · ${it.getInt("rssi")} dBm · ${it.getString("link") ?: ""}" } ?: "")
+            .put("verdict", st?.getString("verdict") ?: ""))
+        val gpsLevel = st?.getString("gps")
+        val gpsBars = Levels.gpsBars(gpsLevel)
+        s.put("gps", JSONObject()
+            .put("bars", gpsBars).put("known", gpsLevel != null)
+            .put("word", Levels.word(gpsBars, gpsLevel != null))
+            .put("label", st?.getString("gpsLabel") ?: "Dock not reachable")
+            .put("detail", st?.let { b ->
+                val acc = if (b.containsKey("gpsAccuracyM")) "±${b.getFloat("gpsAccuracyM").toInt()} m" else "no fix"
+                val age = if (b.containsKey("gpsFixAgeMs")) "${b.getLong("gpsFixAgeMs") / 1000} s ago" else ""
+                "$acc $age".trim()
+            } ?: "")
+            .put("fixing", st?.getBoolean("gpsFixing") ?: false)
+            .put("summary", st?.getString("gpsSummary") ?: ""))
+        s.put("fixing", if (fixing != null && System.currentTimeMillis() - fixingAt < 120_000) fixing else JSONObject.NULL)
+
+        val am = getSystemService(AUDIO_SERVICE) as AudioManager
+        s.put("vol", JSONObject().put("cur", am.getStreamVolume(AudioManager.STREAM_MUSIC)).put("max", am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)))
+
+        val now = System.currentTimeMillis()
+        val trip = tripWatch.trip
+        val loc = tripWatch.last
+        s.put("trip", JSONObject()
+            .put("drivenKm", trip.drivenM / 1000.0)
+            .put("speed", trip.speedKmh)
+            .put("avg15", trip.avg15Kmh(now))
+            .put("startedAt", trip.startedAt))
+        if (loc != null) {
+            s.put("pos", JSONArray().put(loc.latitude).put(loc.longitude).put(if (loc.hasBearing()) loc.bearing.toDouble() else JSONObject.NULL))
+            Weather.refreshIfDue(loc.latitude, loc.longitude)
+            s.put("sun", sun(loc.latitude, loc.longitude, now))
+        }
+        if (trip.path.size != pathSentSize) {
+            pathSentSize = trip.path.size
+            val step = maxOf(1, trip.path.size / 300)
+            val arr = JSONArray()
+            trip.path.forEachIndexed { i, f -> if (i % step == 0 || i == trip.path.size - 1) arr.put(JSONArray().put(f.lat).put(f.lon)) }
+            s.put("path", arr)
+        }
+        Weather.pill?.let { s.put("weather", JSONObject().put("icon", it.icon).put("short", it.short).put("note", it.note)) }
+        s.put("zone", JSONObject().put("pkg", zone.pkg).put("method", zone.method)
+            .put("name", runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(zone.pkg, 0)).toString() }.getOrDefault(zone.pkg)))
+        s.put("log", JSONArray(HomeLog.tail(12)))
+        s.put("version", BuildConfig.VERSION_NAME)
+        val js = "window.onHost && onHost(" + JSONObject.quote(s.toString()) + ")"
+        main.post { if (started) web.evaluateJavascript(js, null) }
+    }
+
+    /** Today's sunrise, sunset and the sun's height through the day (every 15 min) for the clock page. */
+    private var sunCache: Pair<String, JSONObject>? = null
+    private fun sun(lat: Double, lon: Double, now: Long): JSONObject {
+        val cal = Calendar.getInstance().apply { timeInMillis = now; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
+        val start = cal.timeInMillis
+        val key = "$start ${"%.1f".format(lat)} ${"%.1f".format(lon)}"
+        sunCache?.takeIf { it.first == key }?.let { return it.second }
+        val d = Sun.day(lat, lon, start)
+        val elev = JSONArray()
+        for (i in 0..96) elev.put(Math.round(Sun.elevation(lat, lon, start + i * 15 * 60_000L) * 10) / 10.0)
+        val o = JSONObject().put("dayStart", start).put("rise", d.riseMs ?: JSONObject.NULL).put("set", d.setMs ?: JSONObject.NULL)
+            .put("polar", d.polar ?: JSONObject.NULL).put("elev", elev)
+        sunCache = key to o
+        return o
+    }
+
+    /** What the page may ask for. Runs on WebView's binder thread: hop to io/main as needed. */
+    inner class Bridge {
+        /** The primary zone's rectangle in page pixels (after the page's own scaling) × devicePixelRatio. */
+        @JavascriptInterface
+        fun zone(l: Double, t: Double, r: Double, b: Double, dpr: Double) {
+            val loc = IntArray(2)
+            main.post {
+                web.getLocationOnScreen(loc)
+                val rect = Rect((l * dpr).toInt() + loc[0], (t * dpr).toInt() + loc[1], (r * dpr).toInt() + loc[0], (b * dpr).toInt() + loc[1])
+                zone.place(rect)
+            }
+        }
+
+        @JavascriptInterface fun tapPrimary() = zone.bringToFront()
+
+        @JavascriptInterface
+        fun setPrimary(pkg: String, l: Double, t: Double, r: Double, b: Double, dpr: Double) {
+            val loc = IntArray(2)
+            main.post {
+                web.getLocationOnScreen(loc)
+                zone.place(Rect((l * dpr).toInt() + loc[0], (t * dpr).toInt() + loc[1], (r * dpr).toInt() + loc[0], (b * dpr).toInt() + loc[1]), pkg)
+            }
+        }
+
+        @JavascriptInterface fun apps(): String = AppList.json(this@HomeActivity)
+
+        /** Any other app: full screen, as usual (Video and embedding come later). */
+        @JavascriptInterface
+        fun openApp(pkg: String, cls: String) {
+            main.post {
+                runCatching { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(pkg, cls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    .onFailure { HomeLog.add("APPS", "can't open $pkg: ${it.message}") }
+            }
+        }
+
+        /** Tapping the Wi-Fi or GPS pill: Dock starts fixing right away (SPEC §2). */
+        @JavascriptInterface
+        fun fix(which: String) {
+            fixing = which
+            fixingAt = System.currentTimeMillis()
+            io.post { DockLink.call(this@HomeActivity, if (which == "gps") "fixGps" else "fixWifi") }
+        }
+
+        @JavascriptInterface fun openDoctor(which: String) { io.post { DockLink.call(this@HomeActivity, "openDoctor", which) } }
+
+        /** Back to the old Dock (v1). */
+        @JavascriptInterface
+        fun openDock() {
+            main.post {
+                runCatching { startActivity(Intent().setClassName("com.docunest.dock", "com.docunest.dock.DockActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    .onFailure { HomeLog.add("HOME", "Dock not installed?") }
+            }
+        }
+
+        @JavascriptInterface
+        fun volume(delta: Int) {
+            val am = getSystemService(AUDIO_SERVICE) as AudioManager
+            val v = (am.getStreamVolume(AudioManager.STREAM_MUSIC) + delta).coerceIn(0, am.getStreamMaxVolume(AudioManager.STREAM_MUSIC))
+            am.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0)
+            io.post { push() }
+        }
+
+        @JavascriptInterface fun log(msg: String) = HomeLog.add("PAGE", msg.take(300))
+    }
+}
