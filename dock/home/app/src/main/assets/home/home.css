@@ -144,3 +144,5 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .vframe{width:100%;height:100%;border-radius:16px;background:#000}
 
 #panelTools{min-width:0;overflow-x:auto;scrollbar-width:none;flex:0 1 auto}#panelTools::-webkit-scrollbar{display:none}
+.wxcanvas{position:absolute;left:0;top:0;width:100%;height:100%;image-rendering:auto;pointer-events:none}
+.sw{display:inline-block;width:22px;height:14px;border-radius:4px;vertical-align:middle;margin-right:4px}

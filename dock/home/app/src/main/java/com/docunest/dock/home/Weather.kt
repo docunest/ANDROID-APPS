@@ -58,34 +58,43 @@ object Weather {
     }
 
     /**
-     * The weather page's data around [lat],[lon]: a [cols]×[rows] grid spanning [spanLat]×[spanLon]
-     * degrees, hourly rain (mm), cloud cover (%) and temperature for 7 days, plus daily summaries
-     * for the centre. One request per part (Open-Meteo takes many points at once). Cached 30 min.
+     * The weather page's map data: a [cols]×[rows] grid over the visible map ([spanLat]×[spanLon]
+     * degrees around [lat],[lon]) for one local day ([day] = 0 today … 6), hourly rain (mm), cloud
+     * cover (%), wind (km/h, direction) and temperature — one request for all points. Plus 7 daily
+     * summaries for the centre (cached separately). A day of a dense grid is ~150 KB; cached 30 min.
      */
-    @Volatile private var gridCache: Pair<String, String>? = null
+    private val gridCache = object : LinkedHashMap<String, String>(8, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, String>?) = size > 6
+    }
+    @Volatile private var dailyCache: Pair<String, JSONObject>? = null
 
-    fun grid(lat: Double, lon: Double, spanLat: Double, spanLon: Double, ua: String, cols: Int = 9, rows: Int = 6): String {
-        val key = "${r2(lat)},${r2(lon)},${r2(spanLat)},${r2(spanLon)},${System.currentTimeMillis() / (30 * 60_000L)}"
-        gridCache?.takeIf { it.first == key }?.let { return it.second }
+    fun grid(lat: Double, lon: Double, spanLat: Double, spanLon: Double, ua: String, cols: Int = 16, rows: Int = 10, day: Int = 0): String {
+        val slot = System.currentTimeMillis() / (30 * 60_000L)
+        val key = "${r2(lat)},${r2(lon)},${r2(spanLat)},${r2(spanLon)},$cols,$rows,$day,$slot"
+        synchronized(gridCache) { gridCache[key] }?.let { return it }
+        val date = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date(System.currentTimeMillis() + day * 86_400_000L))
         val lats = ArrayList<Double>(); val lons = ArrayList<Double>()
         for (r in 0 until rows) for (c in 0 until cols) {
             lats += lat + spanLat / 2 - spanLat * (r + 0.5) / rows
             lons += lon - spanLon / 2 + spanLon * (c + 0.5) / cols
         }
-        val g = JSONArray(get("https://api.open-meteo.com/v1/forecast?latitude=${lats.joinToString(",") { r2(it) }}&longitude=${lons.joinToString(",") { r2(it) }}" +
-            "&hourly=precipitation,cloud_cover,temperature_2m&forecast_days=7&timeformat=unixtime", ua))
+        val r3 = { v: Double -> "%.3f".format(Locale.US, v) }
+        val g = JSONArray(get("https://api.open-meteo.com/v1/forecast?latitude=${lats.joinToString(",") { r3(it) }}&longitude=${lons.joinToString(",") { r3(it) }}" +
+            "&hourly=precipitation,cloud_cover,wind_speed_10m,wind_direction_10m,temperature_2m&start_date=$date&end_date=$date&timeformat=unixtime&timezone=auto", ua))
         val cells = JSONArray()
         var times: JSONArray? = null
         for (i in 0 until g.length()) {
             val h = g.getJSONObject(i).getJSONObject("hourly")
             if (times == null) times = h.getJSONArray("time")
-            cells.put(JSONObject().put("lat", lats[i]).put("lon", lons[i]).put("rain", h.getJSONArray("precipitation"))
-                .put("cloud", h.getJSONArray("cloud_cover")).put("temp", h.getJSONArray("temperature_2m")))
+            cells.put(JSONObject().put("rain", h.getJSONArray("precipitation")).put("cloud", h.getJSONArray("cloud_cover"))
+                .put("wind", h.getJSONArray("wind_speed_10m")).put("dir", h.getJSONArray("wind_direction_10m")).put("temp", h.getJSONArray("temperature_2m")))
         }
-        val d = JSONObject(get("https://api.open-meteo.com/v1/forecast?latitude=${r2(lat)}&longitude=${r2(lon)}" +
-            "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,sunshine_duration&forecast_days=7&timeformat=unixtime&timezone=auto", ua)).getJSONObject("daily")
-        val out = JSONObject().put("lat", lat).put("lon", lon).put("spanLat", spanLat).put("spanLon", spanLon).put("cols", cols).put("rows", rows)
-            .put("times", times ?: JSONArray()).put("cells", cells).put("daily", d)
-        return out.toString().also { gridCache = key to it }
+        val dkey = "${r2(lat)},${r2(lon)},$slot"
+        val daily = dailyCache?.takeIf { it.first == dkey }?.second ?: JSONObject(get("https://api.open-meteo.com/v1/forecast?latitude=${r2(lat)}&longitude=${r2(lon)}" +
+            "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max&forecast_days=7&timeformat=unixtime&timezone=auto", ua))
+            .getJSONObject("daily").also { dailyCache = dkey to it }
+        val out = JSONObject().put("lat", lat).put("lon", lon).put("spanLat", spanLat).put("spanLon", spanLon).put("cols", cols).put("rows", rows).put("day", day)
+            .put("times", times ?: JSONArray()).put("cells", cells).put("daily", daily)
+        return out.toString().also { synchronized(gridCache) { gridCache[key] = it } }
     }
 }

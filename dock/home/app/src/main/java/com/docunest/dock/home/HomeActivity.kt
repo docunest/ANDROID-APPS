@@ -521,9 +521,9 @@ class HomeActivity : Activity() {
 
         /** The weather page: 7-day grid around a place. Answered with Wx.onData(json). */
         @JavascriptInterface
-        fun weatherLoad(lat: Double, lon: Double, spanLat: Double, spanLon: Double) {
+        fun weatherLoad(lat: Double, lon: Double, spanLat: Double, spanLon: Double, cols: Int, rows: Int, day: Int) {
             radioIo.post {
-                val json = runCatching { Weather.grid(lat, lon, spanLat, spanLon, userAgent) }
+                val json = runCatching { Weather.grid(lat, lon, spanLat, spanLon, userAgent, cols.coerceIn(4, 24), rows.coerceIn(3, 16), day.coerceIn(0, 6)) }
                     .onFailure { HomeLog.add("WX", "grid: ${it.javaClass.simpleName} ${it.message}") }.getOrDefault("null")
                 main.post { web.evaluateJavascript("window.Wx && Wx.onData(" + JSONObject.quote(json) + ")", null) }
             }

@@ -65,8 +65,10 @@ draws and shows "Dock not reachable".
 - Widget pages: only the current one is drawn (short slide/fade in; swipe or the dots/pills).
 - Destination: the trip map shows the route, km left and ETA; the sunrise page marks arrival; the
   weather pill is for the destination from arrival to arrival + 3 h.
-- Weather page: rain or sun (with temperatures) map hour by hour for 7 days from an Open-Meteo grid,
-  here or at the destination, plus the live radar; 7 day cards.
+- Weather page: a real forecast map (Open-Meteo), hour by hour for 7 days, here or at the
+  destination. Layers: Rain (mm/h), Wind (km/h, arrows blow that way), Clouds (with temperatures),
+  Radar (RainViewer, live). The grid follows the visible map (up to 24×16 points, one day at a time,
+  ~150 KB) and is drawn as smooth shading; + / − zoom fetches it again. 7 day cards (rain %, wind).
 - GPS page: Dock's GPS doctor (sky plot, per-system table, why, Fix/Stop, log), and the parked
   (emulated) position with "Use the real GPS now".
 - Long press Home: restarts the primary app inside the zone and sends it to the last place sent to
