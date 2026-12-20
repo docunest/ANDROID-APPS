@@ -31,11 +31,14 @@ class Zone(context: Context) {
     @Volatile private var rect: Rect? = null
     @Volatile private var taskId = -1
     private var freeformAsked = false
+    /** A specific intent to open (Google Maps at a place); else the app's launcher entry. */
+    @Volatile private var launchOverride: Intent? = null
 
     /** Zone moved or resized (slider, drag, first layout). Only the newest request runs. */
-    fun place(r: Rect, newPkg: String = pkg) {
+    fun place(r: Rect, newPkg: String = pkg, intent: Intent? = null) {
         val changedApp = newPkg != pkg
-        if (!changedApp && r == rect && method.startsWith("freeform")) return
+        launchOverride = intent
+        if (!changedApp && intent == null && r == rect && method.startsWith("freeform")) return
         pkg = newPkg
         rect = Rect(r)
         val gen = generation.incrementAndGet()
@@ -54,7 +57,7 @@ class Zone(context: Context) {
 
     private fun placeNow(changedApp: Boolean) {
         val r = rect ?: return
-        val launch = app.packageManager.getLaunchIntentForPackage(pkg)
+        val launch = launchOverride ?: app.packageManager.getLaunchIntentForPackage(pkg)
         if (launch == null) {
             method = "not installed: $pkg"
             HomeLog.add("ZONE", method)
@@ -75,6 +78,12 @@ class Zone(context: Context) {
         }
 
         var t = task()
+        // Running, with something new to show (a place in Google Maps): deliver it first.
+        if (t != null && launchOverride != null) {
+            runCatching { app.startActivity(Intent(launch).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            Thread.sleep(600)
+            t = task()
+        }
         // Not running: start it (asking for the zone's bounds), then take its task.
         if (t == null) {
             runCatching {

@@ -1,0 +1,66 @@
+# Car home (Dock v2)
+
+The new two-zone home screen for the KSW head unit (1920×720), built from
+`../tools/preview/SPEC.md` and `../tools/preview/src/Main.dc.html`. **Its own app next to Dock**
+(owner, 2026-12-20: "keep the old one working and fixable while v2 is built; little risk each can
+break the other").
+
+| | Dock (v1) | Car home (v2) |
+|---|---|---|
+| Package | `com.docunest.dock` | `com.docunest.dock.home` |
+| Code | `dock/app/` | `dock/home/` (own Gradle build, no shared code) |
+| Version | `1.<build>`, releases `dock-v<N>` | `2.<build>`, releases `dock-home-v<N>` (`.github/workflows/dock-home.yml`) |
+| Installed by | its own updater | **Dock** (`HomeInstaller.kt`), after Dock finds itself current |
+| Switch | **Car home** button in Dock's window | **Apps → Old Dock** (or Car home settings → Old Dock) |
+
+Not the HOME screen: a normal launcher entry until the owner says so.
+
+## How the two talk
+
+Only through Dock's `HomeLink` provider, locked with a signature permission (apps signed with
+`dock.keystore` only). Car home asks; Dock answers with what it already does:
+`status` (Wi-Fi/GPS levels of the button's ring), `fixGps` / `fixWifi`, `openDoctor`, `places`,
+`pois`, `log` (Car home's events go into Dock's debug log and its uploads), `freeform` /
+`fullscreen` (move a running task, through Dock's `RootSplit`), and `root` with a short allowlist
+(`HomeLink.ROOT_ALLOWED`, tested in `HomeLinkTest`). If Dock is missing or broken, Car home still
+draws and shows "Dock not reachable".
+
+## What's in it (phases)
+
+1. **Home shell** (`assets/home/`): menu strip, primary zone, boxed status bar (clock, weather here
+   for the next 3 h from Open-Meteo, Wi-Fi + GPS from Dock, volume), swipeable pages (overview with
+   radio + trip map, radio directory, caravan placeholder, sunrise/sunset, rain radar, Wi-Fi, GPS,
+   sound), priority slider + drag handle. iDrive/D-pad focus ring. Fonts bundled (Barlow, OFL).
+2. **Primary app embedded** (`Embed.kt`): a virtual display drawn in the zone; Dock (root) moves the
+   app's running task onto it (route kept). Touch: InputManager's input forwarder (Android 10;
+   `hidden_api_policy=1` set once, Car home restarts once), else root `input -d`. Fallbacks:
+   freeform window (`Zone.kt`), then full screen. The method used is in Settings and the log.
+3. **Radio** (`radio/`): real stations from radio-browser.info (first run: Vilnius), Favourites /
+   Lithuanian / Local / Global / Saved, block a station or a whole language/country, taste learned
+   from 3-min keeps and early skips, ICY song titles, recording with the 3-minute rule, 4 GB cap
+   (oldest out), Offline mode in dead zones, background recording of favourites only on unmetered
+   non-iPhone Wi-Fi, media session for the steering wheel (keys seen are listed in Settings).
+4. **Bookmarks** (Dock's places), **Explore** (Dock's offline POIs, Google Maps beside the map),
+   **Video** (map shrinks, real m.youtube.com, other video apps beside), **What's here** (Wikipedia
+   around the car, one sentence each), **Apps** with edit mode (hide/reorder) and **Car home
+   settings** as one of the apps.
+
+## Check it's alive
+
+- Version: Apps → Car home settings → Version (`2.<build>`); `adb shell dumpsys package com.docunest.dock.home | grep versionName`.
+- Log: Car home settings shows the last lines; all of them are also in Dock's debug log (tag HOME).
+- Tests: `JAVA_HOME=~/.local/jdk-17.0.21+9/Contents/Home ./gradlew testDebugUnitTest` in `dock/home/`.
+
+## Try it on the Mac
+
+`dock/tools/emulator.sh` starts the 1920×720 emulator. For Dock's root there: `adb root`,
+`adb shell setprop persist.adb.tcp.port 5555`, reboot, then `adb reverse tcp:5555 tcp:5555`
+(the emulator's adbd only listens on the host side). Install test builds with a high build number
+(`-PbuildNumber=9999`), or Dock's updater replaces its test build with the latest release.
+
+## Known gaps
+
+- Weather is for where the car is; destination weather needs the route (Waze doesn't share it).
+- Navigation voice level and music ducking: once the unit's voice channel is known.
+- Caravan page: not linked to the camper yet.
+- Stations without song titles are split every 15 min (silence detection: open question in SPEC §8).

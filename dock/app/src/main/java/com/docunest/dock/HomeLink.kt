@@ -17,6 +17,8 @@ import android.os.Looper
  *  - `status`   Wi-Fi and GPS levels as the button's ring sees them (same judges, [WifiDot], [GpsDot]).
  *  - `fixGps` / `fixWifi`  start the doctors' fixing (what tapping the status pills means).
  *  - `openDoctor` (arg gps|wifi|debug)  Dock's own doctor screen.
+ *  - `places` / `pois` (arg "<lat> <lng> <km>")  read-only copies of Dock's places sent to the car
+ *    and its offline POI index, for Car home's Bookmarks and Explore.
  *  - `log` (arg = one line)  Car home's events in Dock's debug log (uploaded with it).
  *  - `freeform` (arg "<package> <l> <t> <r> <b>")  that app's running task into a freeform window
  *    with these bounds ([RootSplit]), keeping its state (a running route).
@@ -71,6 +73,34 @@ class HomeLink : ContentProvider() {
             "fixWifi" -> main.post {
                 DebugLog.log("HOME", "Car home asked: fix Wi-Fi")
                 WifiDoctor.checkNow()
+            }
+            // Places sent to the car (the same list as Dock's panel), read-only, for Car home's Bookmarks.
+            "places" -> {
+                Store.init(app)
+                val arr = org.json.JSONArray()
+                Store.all().forEach { i ->
+                    arr.put(org.json.JSONObject().put("id", i.id).put("title", i.title).put("lat", i.lat ?: org.json.JSONObject.NULL).put("lng", i.lng ?: org.json.JSONObject.NULL)
+                        .put("address", i.address ?: "").put("icon", i.kindIcon).put("pinned", i.pinned).put("new", i.isNew).put("approx", i.approximate)
+                        .put("created", i.createdAt).put("opened", i.openedAt ?: 0L).put("kind", i.kind))
+                }
+                out.putString("json", arr.toString())
+            }
+            // Dock's offline POI index around "<lat> <lng> <km>", for Car home's Explore.
+            "pois" -> {
+                val p = arg.orEmpty().split(' ').mapNotNull { it.toDoubleOrNull() }
+                if (p.size == 3) {
+                    val (lat, lng, km) = p
+                    val dLat = km / 111.0
+                    val dLng = km / (111.0 * kotlin.math.cos(Math.toRadians(lat)).coerceAtLeast(0.1))
+                    val layers = OfflinePois.GROUPS.filter { it.id != "parking" }.flatMap { it.layers }
+                    val arr = org.json.JSONArray()
+                    OfflinePois.inBox(app, lat - dLat, lat + dLat, lng - dLng, lng + dLng, layers, perLayer = 60).forEach { q ->
+                        arr.put(org.json.JSONObject().put("osm", q.osm).put("layer", q.layer).put("lat", q.lat).put("lng", q.lng)
+                            .put("title", q.title).put("icon", q.icon).put("info", q.info ?: "").put("label", OfflinePois.LABEL[q.layer] ?: q.layer))
+                    }
+                    out.putString("json", arr.toString())
+                    out.putBoolean("packs", OfflinePois.available(app))
+                }
             }
             // Car home's own events (which way the primary app was placed, …) in Dock's debug log.
             "log" -> DebugLog.log("HOME", arg.orEmpty().take(500))

@@ -283,6 +283,8 @@ function drawSun() {
 var PANELS = {}; // name → { title, tools(), render(body) } — Apps here; Bookmarks, Explore, Video, What's here in panels.js
 function openPanel(name) {
   var p = PANELS[name];
+  var prev = PANELS[S.panel];
+  if (prev && S.panel !== name && prev.leave) prev.leave();
   S.rail = name; S.panel = name; buildRail();
   if (!p) { closePanel(); return; }
   if (p.enter) p.enter();
@@ -311,7 +313,11 @@ var apps = null, appOrder = [], appHidden = [];
 try { var ao = JSON.parse(localStorage.getItem('apps') || '{}'); appOrder = ao.order || []; appHidden = ao.hidden || []; } catch (e) {}
 function saveApps() { try { localStorage.setItem('apps', JSON.stringify({ order: appOrder, hidden: appHidden })); } catch (e) {} }
 function appList() {
-  if (!apps) { try { apps = Host ? JSON.parse(Host.apps()) : []; } catch (e) { apps = []; } }
+  if (!apps) {
+    try { apps = Host ? JSON.parse(Host.apps()) : []; } catch (e) { apps = []; }
+    // Settings is one of the apps (SPEC §2): all of Car home's settings live there.
+    apps.unshift({ pkg: 'carhome', cls: 'settings', name: 'Car home settings', builtin: 'Settings' });
+  }
   var byPkg = {}; apps.forEach(function (a) { byPkg[a.pkg + '/' + a.cls] = a; });
   var keys = appOrder.filter(function (k) { return byPkg[k]; });
   apps.forEach(function (a) { var k = a.pkg + '/' + a.cls; if (keys.indexOf(k) < 0) keys.push(k); });
@@ -333,7 +339,7 @@ PANELS.Apps = {
     body.innerHTML = '<div class="appgrid">' + list.map(function (a) {
       var k = a.pkg + '/' + a.cls, hid = appHidden.indexOf(k) >= 0;
       return '<div class="appt' + (a.pkg === pri ? ' pri' : '') + (hid ? ' hid' : '') + (S.appsEdit ? ' edit' : '') + '" data-k="' + esc(k) + '">' +
-        '<button class="open" data-a="open" aria-label="Open ' + esc(a.name) + '">' + (a.icon ? '<img alt="" src="' + a.icon + '">' : '') + '<span class="nm ell">' + esc(a.name) + '</span></button>' +
+        '<button class="open" data-a="open" aria-label="Open ' + esc(a.name) + '">' + (a.icon ? '<img alt="" src="' + a.icon + '">' : '<span class="mono96" style="width:56px;height:56px;border-radius:15px;font-size:28px;background:#8D9AAB">' + esc(a.name.charAt(0)) + '</span>') + '<span class="nm ell">' + esc(a.name) + '</span></button>' +
         (S.appsEdit ? '<div class="ed"><button data-a="left" aria-label="Move ' + esc(a.name) + ' earlier">◀</button><button class="h" data-a="hide">' + (hid ? 'Show' : 'Hide') + '</button><button data-a="right" aria-label="Move ' + esc(a.name) + ' later">▶</button></div>' : '') +
         '</div>';
     }).join('') + '</div>';
@@ -358,6 +364,7 @@ PANELS.Apps = {
 };
 /** Nav apps replace the primary app; YouTube opens Video; anything else opens normally. */
 function openApp(a) {
+  if (a.builtin) { openPanel(a.builtin); return; }
   if (a.nav) { setPrimary(a.pkg); closePanel(); return; }
   if (a.pkg === 'com.google.android.youtube' && PANELS.Video) { openPanel('Video'); return; }
   Host.openApp(a.pkg, a.cls);

@@ -33,12 +33,18 @@ class HomeActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var zone: Zone
     private lateinit var embed: Embed
+    /** Second window over the widget pages: Google Maps beside the map (Explore), video apps (Video). */
+    private lateinit var beside: Zone
+    private var video: WebView? = null
+    private lateinit var rootView: android.widget.FrameLayout
     private var zoneRect: Rect? = null
     private lateinit var tripWatch: TripWatch
     private val main = Handler(Looper.getMainLooper())
     private val io = Handler(HandlerThread("home-io").apply { start() }.looper)
     private val radioIo = Handler(HandlerThread("home-radio-dir").apply { start() }.looper)
     private var started = false
+    /** WebView settings may only be read on the main thread: kept here for background requests. */
+    private var userAgent = "DockCarHome/${BuildConfig.VERSION_NAME}"
     private var pathSentSize = -1
     private var fixing: String? = null
     private var fixingAt = 0L
@@ -60,6 +66,7 @@ class HomeActivity : Activity() {
             settings.builtInZoomControls = false
             // OpenStreetMap asks apps to say who they are.
             settings.userAgentString = settings.userAgentString + " DockCarHome/${BuildConfig.VERSION_NAME} (+https://github.com/docunest/ANDROID-APPS)"
+            userAgent = settings.userAgentString
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
             webViewClient = WebViewClient()
@@ -74,6 +81,8 @@ class HomeActivity : Activity() {
             loadUrl("file:///android_asset/home/index.html")
         }
         val root = android.widget.FrameLayout(this)
+        rootView = root
+        beside = Zone(this)
         root.addView(web, android.widget.FrameLayout.LayoutParams(-1, -1))
         // Primary zone, phase 2: the app embedded on our own display; else the freeform window.
         embed = Embed(this, root) { _ -> zoneRect?.let { zone.place(it, embed.pkg ?: zone.pkg) } }
@@ -229,6 +238,15 @@ class HomeActivity : Activity() {
         main.post { if (started) web.evaluateJavascript(js, null) }
     }
 
+    private fun videoApps(): String {
+        val pm = packageManager
+        val known = listOf("com.google.android.youtube", "org.videolan.vlc", "com.netflix.mediaclient", "com.amazon.avod.thirdpartyclient", "com.disney.disneyplus",
+            "tv.twitch.android.app", "com.mxtech.videoplayer.ad", "com.google.android.apps.youtube.kids", "com.teamsmart.videomanager.tv", "app.revanced.android.youtube")
+        val arr = JSONArray()
+        known.forEach { p -> pm.getLaunchIntentForPackage(p)?.let { arr.put(JSONObject().put("pkg", p).put("name", pm.getApplicationLabel(pm.getApplicationInfo(p, 0)).toString())) } }
+        return arr.toString()
+    }
+
     /** Today's sunrise, sunset and the sun's height through the day (every 15 min) for the clock page. */
     private var sunCache: Pair<String, JSONObject>? = null
     private fun sun(lat: Double, lon: Double, now: Long): JSONObject {
@@ -309,6 +327,88 @@ class HomeActivity : Activity() {
 
         @JavascriptInterface fun log(msg: String) = HomeLog.add("PAGE", msg.take(300))
 
+        private fun rectOf(l: Double, t: Double, r: Double, b: Double, dpr: Double): Rect {
+            val loc = IntArray(2)
+            web.getLocationOnScreen(loc)
+            return Rect((l * dpr).toInt() + loc[0], (t * dpr).toInt() + loc[1], (r * dpr).toInt() + loc[0], (b * dpr).toInt() + loc[1])
+        }
+
+        /** Data for a panel, fetched off the page's thread; answered with Panels.onData(name, json). */
+        @JavascriptInterface
+        fun panelLoad(name: String) {
+            radioIo.post {
+                val loc = tripWatch.last
+                val json = runCatching {
+                    when (name) {
+                        "bookmarks" -> DockLink.call(this@HomeActivity, "places")?.getString("json") ?: "null"
+                        "explore" -> loc?.let { DockLink.call(this@HomeActivity, "pois", "${it.latitude} ${it.longitude} 25")?.getString("json") } ?: "null"
+                        "whatshere" -> loc?.let { WhatsHere.around(this@HomeActivity, it.latitude, it.longitude, userAgent) } ?: "null"
+                        "videoapps" -> videoApps()
+                        else -> "null"
+                    }
+                }.onFailure { HomeLog.add("PANEL", "$name: ${it.javaClass.simpleName} ${it.message}") }.getOrDefault("null")
+                val js = "window.Panels && Panels.onData(" + JSONObject.quote(name) + "," + JSONObject.quote(json) + ")"
+                main.post { web.evaluateJavascript(js, null) }
+            }
+        }
+
+        /** Navigate with Waze to a place: by name + address (the form that starts a named route, Dock's tests), else by point. */
+        @JavascriptInterface
+        fun navigate(name: String, address: String, lat: Double, lng: Double) {
+            val q = listOf(name, address).filter { it.isNotBlank() }.joinToString(", ")
+            val url = if (q.isNotBlank() && lat.isNaN()) "https://waze.com/ul?q=${android.net.Uri.encode(q)}&navigate=yes"
+            else if (q.isNotBlank()) "https://waze.com/ul?q=${android.net.Uri.encode(q)}&ll=$lat,$lng&navigate=yes"
+            else "https://waze.com/ul?ll=$lat,$lng&navigate=yes"
+            main.post {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).setPackage(Zone.WAZE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    .onFailure { HomeLog.add("NAV", "Waze: ${it.message}") }
+            }
+        }
+
+        /** Explore: the place in Google Maps beside the map, in the secondary area (SPEC §4 exception). */
+        @JavascriptInterface
+        fun mapsBeside(name: String, lat: Double, lng: Double, l: Double, t: Double, r: Double, b: Double, dpr: Double) {
+            val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("geo:$lat,$lng?q=$lat,$lng(${android.net.Uri.encode(name)})")).setPackage(MAPS)
+            val rect = rectOf(l, t, r, b, dpr)
+            main.post { beside.place(rect, MAPS, i) }
+        }
+
+        /** Video: another video app over the widget pages. */
+        @JavascriptInterface
+        fun appBeside(pkg: String, l: Double, t: Double, r: Double, b: Double, dpr: Double) {
+            val rect = rectOf(l, t, r, b, dpr)
+            main.post { beside.place(rect, pkg) }
+        }
+
+        /** Panel closed: the window beside the map goes behind Car home again. */
+        @JavascriptInterface
+        fun closeBeside() {
+            main.post { runCatching { (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).moveTaskToFront(taskId, 0) } }
+        }
+
+        /** Video: the real YouTube website in the panel's area (SPEC §2); off when [on] is false. */
+        @JavascriptInterface
+        fun video(on: Boolean, l: Double, t: Double, r: Double, b: Double, dpr: Double) {
+            main.post {
+                if (!on) { video?.let { rootView.removeView(it); it.destroy() }; video = null; return@post }
+                val rect = rectOf(l, t, r, b, dpr)
+                val v = video ?: WebView(this@HomeActivity).also { w ->
+                    w.settings.javaScriptEnabled = true
+                    w.settings.domStorageEnabled = true
+                    w.settings.mediaPlaybackRequiresUserGesture = false
+                    w.webViewClient = WebViewClient()
+                    w.webChromeClient = WebChromeClient()
+                    android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(w, true)
+                    w.loadUrl("https://m.youtube.com/")
+                    video = w
+                    rootView.addView(w)
+                }
+                val lp = android.widget.FrameLayout.LayoutParams(rect.width(), rect.height())
+                lp.leftMargin = rect.left; lp.topMargin = rect.top
+                v.layoutParams = lp
+            }
+        }
+
         /** Radio controls: play|next|prev|station <id>|saved <file>|fav <id>|unfav <id>|block <id>|blockKind <kind>|unblockKind <kind>|rec on|off|cap <mb>. */
         @JavascriptInterface
         fun radio(action: String, arg: String) {
@@ -340,5 +440,9 @@ class HomeActivity : Activity() {
                 main.post { web.evaluateJavascript(js, null) }
             }
         }
+    }
+
+    companion object {
+        const val MAPS = "com.google.android.apps.maps"
     }
 }

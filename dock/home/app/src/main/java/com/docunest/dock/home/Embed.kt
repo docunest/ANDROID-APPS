@@ -77,8 +77,16 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         }
     }
 
+    /** The display takes the zone's size once it stops changing; meanwhile Android scales its picture into the view. */
     private val settle = Runnable {
-        if (rect.width() > 0 && rect.height() > 0) view.holder.setFixedSize(rect.width(), rect.height())
+        val d = display
+        if (d != null && rect.width() > 0 && rect.height() > 0) {
+            // Detach, resize, attach: Android then rebuilds the display's output at the new size
+            // (resizing while attached kept drawing into the old width, squeezed).
+            d.surface = null
+            d.resize(rect.width(), rect.height(), activity.resources.displayMetrics.densityDpi)
+            view.postDelayed({ if (display === d) d.surface = view.holder.surface }, 50)
+        }
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
@@ -100,7 +108,7 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        display?.resize(width, height, activity.resources.displayMetrics.densityDpi)
+        display?.surface = holder.surface
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {

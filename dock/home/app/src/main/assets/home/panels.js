@@ -1,0 +1,160 @@
+/* Phase 4 panels over the widget pages: Bookmarks, Explore, Video, What's here, Settings (SPEC §2).
+   Same layout as Apps: the menu strip and the map stay; big rows, nearest first, no typing. */
+'use strict';
+var Panels = (function () {
+  var data = {}, loading = {}, sel = null, exploreKind = 'all';
+
+  function load(name) { if (!Host || loading[name]) return; loading[name] = 1; Host.panelLoad(name); }
+  function bodyRect() { return $('panelBody').getBoundingClientRect(); }
+  function dist(lat, lng) {
+    if (!H.pos || lat == null || lng == null) return null;
+    var R = 6371000, p1 = H.pos[0] * Math.PI / 180, p2 = lat * Math.PI / 180, dp = p2 - p1, dl = (lng - H.pos[1]) * Math.PI / 180;
+    var a = Math.sin(dp / 2) * Math.sin(dp / 2) + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2);
+    return 2 * R * Math.asin(Math.sqrt(a));
+  }
+  function bearing(lat, lng) {
+    var p1 = H.pos[0] * Math.PI / 180, p2 = lat * Math.PI / 180, dl = (lng - H.pos[1]) * Math.PI / 180;
+    var b = Math.atan2(Math.sin(dl) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl)) * 180 / Math.PI;
+    return ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][Math.round(((b + 360) % 360) / 45) % 8];
+  }
+  function km(m) { return m == null ? '' : m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m < 10000 ? (m / 1000).toFixed(1) : Math.round(m / 1000)) + ' km'; }
+  function where(lat, lng) { var d = dist(lat, lng); return d == null ? '' : bearing(lat, lng) + ' ' + km(d); }
+  function ago(t) { if (!t) return ''; var m = Math.round((Date.now() - t) / 60000); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; }
+  function wait(msg) { return '<div class="empty">' + msg + '</div>'; }
+
+  // ---- Bookmarks: everything sent to the car (Dock's list) ----
+  PANELS.Bookmarks = {
+    title: 'Bookmarks',
+    enter: function () { loading.bookmarks = 0; delete data.bookmarks; load('bookmarks'); },
+    render: function (body) {
+      var d = data.bookmarks;
+      if (d === undefined) { body.innerHTML = wait('Loading places sent to the car…'); return; }
+      if (d === null) { body.innerHTML = wait("Dock isn't answering, so the places can't be read."); return; }
+      var list = d.slice().sort(function (a, b) {
+        if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+        if (a['new'] !== b['new']) return a['new'] ? -1 : 1;
+        return Math.max(b.opened, b.created) - Math.max(a.opened, a.created);
+      });
+      if (!list.length) { body.innerHTML = wait('Nothing sent to the car yet. Share a place from the phone to MapPal.'); return; }
+      body.innerHTML = '<div class="vg8">' + list.slice(0, 200).map(function (p, i) {
+        var info = [p.icon, where(p.lat, p.lng), p.address, p['new'] ? 'new' : ago(p.created)].filter(Boolean).join(' · ');
+        return '<div class="row' + (p['new'] ? ' on' : '') + '"><button class="main" data-nav="' + i + '"><span class="t ell">' + (p.pinned ? '★ ' : '') + esc(p.title) + '</span><span class="i ell">' + esc(info) + '</span></button>' +
+          (p.lat != null ? '<button class="chip" data-maps="' + i + '">Maps</button>' : '') + '</div>';
+      }).join('') + '</div>';
+      PANELS.Bookmarks.list = list;
+    },
+    onClick: function (e) {
+      var b = e.target.closest('button'); if (!b || !Host) return; var list = PANELS.Bookmarks.list || [];
+      var p = list[+(b.getAttribute('data-nav') || b.getAttribute('data-maps'))]; if (!p) return;
+      if (b.hasAttribute('data-nav')) { Host.navigate(p.title, p.address || '', p.lat == null ? NaN : p.lat, p.lng == null ? NaN : p.lng); closePanel(); }
+      else { var r = bodyRect(); Host.mapsBeside(p.title, p.lat, p.lng, r.left, r.top, r.right, r.bottom, window.devicePixelRatio || 1); }
+    }
+  };
+
+  // ---- Explore: Dock's offline POI index, nearest first; Google Maps side by side ----
+  var KINDS = [['all', 'All'], ['fuel', 'Diesel'], ['food', 'Shops & services'], ['camper', 'Camper & WC'], ['kids', 'Kids'], ['cool', 'Cool stuff']];
+  var KIND_LAYERS = { fuel: ['fuel'], food: ['grocery', 'rest'], camper: ['aire', 'dump', 'toilets', 'water'], kids: ['playground', 'picnic', 'beach'], cool: ['castle', 'viewpoint', 'lighthouse', 'dam', 'bridge', 'works', 'power', 'quarry', 'airport'] };
+  PANELS.Explore = {
+    title: 'Explore',
+    enter: function () { loading.explore = 0; delete data.explore; load('explore'); },
+    leave: function () { if (Host) Host.closeBeside(); },
+    tools: function () { return KINDS.map(function (k) { return '<button class="chip" data-kind="' + k[0] + '" style="border-color:' + (exploreKind === k[0] ? '#2E8BFF' : 'rgba(255,255,255,0.14)') + '">' + k[1] + '</button>'; }).join(''); },
+    onTool: function (e) { var b = e.target.closest('[data-kind]'); if (b) { exploreKind = b.getAttribute('data-kind'); renderPanel(); } },
+    render: function (body) {
+      var d = data.explore;
+      if (!H.pos) { body.innerHTML = wait("Waiting for the car's position…"); return; }
+      if (d === undefined) { body.innerHTML = wait('Looking in the offline map data…'); return; }
+      if (d === null) { body.innerHTML = wait("Dock isn't answering, so its offline places can't be read."); return; }
+      var list = d.filter(function (p) { return exploreKind === 'all' || KIND_LAYERS[exploreKind].indexOf(p.layer) >= 0; })
+        .map(function (p) { p.m = dist(p.lat, p.lng); return p; }).sort(function (a, b) { return a.m - b.m; }).slice(0, 120);
+      if (!list.length) { body.innerHTML = wait(d.length ? 'Nothing of this kind within 25 km.' : 'No offline map data here yet (Dock → Settings → Offline map data, on Wi-Fi).'); return; }
+      body.innerHTML = '<div class="vg8">' + list.map(function (p, i) {
+        return '<div class="row"><button class="main" data-nav="' + i + '"><span class="t ell">' + p.icon + ' ' + esc(p.title) + '</span><span class="i ell">' + esc([where(p.lat, p.lng), p.label, p.info].filter(Boolean).join(' · ')) + '</span></button>' +
+          '<button class="chip" data-maps="' + i + '">Maps</button></div>';
+      }).join('') + '</div>';
+      PANELS.Explore.list = list;
+    },
+    onClick: function (e) {
+      var b = e.target.closest('button'); if (!b || !Host) return; var list = PANELS.Explore.list || [];
+      var p = list[+(b.getAttribute('data-nav') || b.getAttribute('data-maps'))]; if (!p) return;
+      if (b.hasAttribute('data-nav')) { Host.navigate(p.title, '', p.lat, p.lng); closePanel(); }
+      else { var r = bodyRect(); Host.mapsBeside(p.title, p.lat, p.lng, r.left, r.top, r.right, r.bottom, window.devicePixelRatio || 1); }
+    }
+  };
+
+  // ---- Video: the map shrinks, the real YouTube website over the widget pages ----
+  var videoSplit = null;
+  PANELS.Video = {
+    title: 'YouTube',
+    enter: function () {
+      videoSplit = { split: S.split, priW: S.priW };
+      S.split = 4; S.priW = null; layout(true);
+      loading.videoapps = 0; load('videoapps');
+      setTimeout(function () { var r = bodyRect(); if (Host && S.panel === 'Video') Host.video(true, r.left, r.top, r.right, r.bottom, window.devicePixelRatio || 1); }, 350);
+    },
+    leave: function () {
+      if (Host) { Host.video(false, 0, 0, 0, 0, 1); Host.closeBeside(); }
+      if (videoSplit) { S.split = videoSplit.split; S.priW = videoSplit.priW; videoSplit = null; layout(true); }
+    },
+    tools: function () { return (data.videoapps || []).filter(function (a) { return a.pkg !== 'com.google.android.youtube'; }).map(function (a) { return '<button class="chip" data-app="' + esc(a.pkg) + '">' + esc(a.name) + '</button>'; }).join(''); },
+    onTool: function (e) { var b = e.target.closest('[data-app]'); if (!b || !Host) return; Host.video(false, 0, 0, 0, 0, 1); var r = bodyRect(); Host.appBeside(b.getAttribute('data-app'), r.left, r.top, r.right, r.bottom, window.devicePixelRatio || 1); },
+    render: function (body) { body.innerHTML = '<div class="vframe"></div>'; }
+  };
+
+  // ---- What's here: for a curious kid ----
+  PANELS["What's here"] = {
+    title: "What's here",
+    enter: function () { loading.whatshere = 0; delete data.whatshere; load('whatshere'); },
+    render: function (body) {
+      var d = data.whatshere;
+      if (!H.pos) { body.innerHTML = wait("Waiting for the car's position…"); return; }
+      if (d === undefined) { body.innerHTML = wait('Looking around…'); return; }
+      if (!d || !d.length) { body.innerHTML = wait('Nothing famous found around here (or no signal yet).'); return; }
+      body.innerHTML = '<div class="vg10">' + d.map(function (p, i) {
+        return '<button class="card" data-i="' + i + '"><span class="t">' + esc(p.title) + '</span>' + (p.what ? '<span class="d">' + esc(p.what) + ' · ' + esc(where(p.lat, p.lon)) + '</span>' : '<span class="d">' + esc(where(p.lat, p.lon)) + '</span>') + '<span class="i">' + esc(p.text) + '</span></button>';
+      }).join('') + '</div>';
+    },
+    onClick: function (e) {
+      var b = e.target.closest('[data-i]'); if (!b || !Host) return; var p = data.whatshere[+b.getAttribute('data-i')];
+      var r = bodyRect(); Host.mapsBeside(p.title, p.lat, p.lon, r.left, r.top, r.right, r.bottom, window.devicePixelRatio || 1);
+    },
+    leave: function () { if (Host) Host.closeBeside(); }
+  };
+
+  // ---- Settings: all of Car home's settings, opened from Apps (SPEC §2) ----
+  PANELS.Settings = {
+    title: 'Car home settings',
+    render: function (body) {
+      var r = H.radio || {}, lib = r.lib || {}, z = H.zone || {};
+      var row = function (t, i, btns) { return '<div class="row"><div class="main" style="flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;padding:8px 0 8px 16px"><span class="t ell">' + t + '</span><span class="i ell">' + esc(i) + '</span></div>' + btns + '</div>'; };
+      body.innerHTML = '<div class="vg8">' +
+        row('Primary zone', (z.name || '') + ': ' + (z.method || ''), '<button class="chip" data-s="reembed">Try again</button>') +
+        row('Radio recording', r.rec ? 'On: songs heard 3+ min are kept for dead zones' : 'Off', '<button class="chip" data-s="rec">' + (r.rec ? 'Turn off' : 'Turn on') + '</button>') +
+        row('Radio storage', (lib.count || 0) + ' songs, ' + (lib.mb || 0) + ' MB of ' + Math.round((lib.capMb || 4096) / 1024 * 10) / 10 + ' GB · oldest removed first', '<button class="chip" data-s="cap-">−1 GB</button><button class="chip" data-s="cap+">+1 GB</button>') +
+        row('Background recording', r.bg || '', '') +
+        row('Steering wheel keys seen', (r.keys || []).slice(-4).join(', ') || 'Press next/previous on the wheel while the radio plays', '') +
+        row('Old Dock', 'The previous Dock screen (still runs the floating button, doctors, places)', '<button class="chip" data-s="dock">Open</button>') +
+        row('Version', 'Car home ' + (H.version || '') + (H.dock && H.dock.reachable ? ' · Dock connected' : ' · Dock not reachable'), '') +
+        '<div class="vg8" style="padding:8px 4px"><span class="i" style="font-size:18px;color:#8D9AAB">Log</span>' + (H.log || []).slice(-8).map(function (l) { return '<span style="font-size:18px;color:#8D9AAB" class="ell">' + esc(l) + '</span>'; }).join('') + '</div></div>';
+    },
+    onClick: function (e) {
+      var b = e.target.closest('[data-s]'); if (!b || !Host) return; var s = b.getAttribute('data-s'), r = H.radio || {};
+      if (s === 'rec') Host.radio('rec', r.rec ? 'off' : 'on');
+      if (s === 'cap-' || s === 'cap+') Host.radio('cap', String(Math.max(256, ((r.lib && r.lib.capMb) || 4096) + (s === 'cap+' ? 1024 : -1024))));
+      if (s === 'dock') Host.openDock();
+      if (s === 'reembed') { lastZone = ''; sendZone(); }
+      setTimeout(renderPanel, 400);
+    }
+  };
+
+  return {
+    onData: function (name, json) {
+      loading[name] = 0;
+      try { data[name] = JSON.parse(json); } catch (e) { data[name] = null; }
+      if (S.panel) renderPanel();
+    },
+    onHost: function () {
+      if (S.panel === 'Settings' && Date.now() % 3000 < 1000) renderPanel();
+    }
+  };
+})();

@@ -4,7 +4,7 @@ Living list of design decisions for the coding agent. Mirrors the "Build spec" b
 
 ## 1. Device and rules
 - KSW head unit in the BMW F11, **1920×720**, Android userdebug, root through the Dock app's own adb.
-- Built into the **Dock app** (one app per device), not a new app.
+- Built into the **Dock app** (one app per device), not a new app. *Owner, 20 Dec 2026: while it's being built, Car home is its own app next to Dock (`dock/home/`, `com.docunest.dock.home`) so the old Dock stays working and fixable; both can switch to each other.*
 - Controlled by **touch and the iDrive knob** (D-pad keys): every control focusable, blue focus ring.
 - Glanceable while driving: targets ≥ 56 px, no typing. **No text smaller than 18 px**: small labels can't be read from the seat.
 

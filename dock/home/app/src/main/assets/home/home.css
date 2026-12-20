@@ -128,3 +128,5 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .card .i{font-size:20px;color:#B6C1CE;line-height:1.3}
 .card .d{font-size:18px;color:#8D9AAB}
 .vframe{width:100%;height:100%;border-radius:16px;background:#000}
+
+#panelTools{min-width:0;overflow-x:auto;scrollbar-width:none;flex:0 1 auto}#panelTools::-webkit-scrollbar{display:none}
