@@ -10,6 +10,10 @@
     <uses-permission android:name="android.permission.REORDER_TASKS" />
     <!-- The Apps panel lists every launchable app. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- Radio keeps playing while other apps are in front. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Dock's HomeLink: reception levels, fixing, a few root commands (only for apps signed with Dock's key). -->
     <uses-permission android:name="com.docunest.dock.permission.HOME_LINK" />
 
@@ -18,7 +22,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="Car home"
         android:supportsRtl="true"
-        android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:theme="@style/Theme.Home">
 
         <!-- Not the HOME screen yet (owner decides when): a normal launcher entry. -->
@@ -34,5 +38,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".radio.RadioService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
     </application>
 </manifest>

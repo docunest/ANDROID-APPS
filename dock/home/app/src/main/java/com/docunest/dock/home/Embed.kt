@@ -66,12 +66,19 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
             lp.leftMargin = r.left; lp.topMargin = r.top; lp.width = r.width(); lp.height = r.height()
             view.layoutParams = lp
             view.visibility = View.VISIBLE
+            // While the zone is being dragged the picture stretches; the app re-lays itself out once it settles.
+            view.removeCallbacks(settle)
+            view.postDelayed(settle, 400)
         }
         if (newPkg != pkg || !hosted) {
             val old = pkg
             pkg = newPkg
             worker.execute { runCatching { host(newPkg, old) }.onFailure { fail("embed error: ${it.message}") } }
         }
+    }
+
+    private val settle = Runnable {
+        if (rect.width() > 0 && rect.height() > 0) view.holder.setFixedSize(rect.width(), rect.height())
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {

@@ -93,3 +93,52 @@ class LevelsTest {
     }
     @Test fun gps() { assertEquals(3, Levels.gpsBars("GREAT")); assertEquals(1, Levels.gpsBars("WEAK")); assertEquals(0, Levels.gpsBars("NO_SKY")) }
 }
+
+class RadioRulesTest {
+    private fun st(id: String, tags: List<String>, lang: String = "lithuanian", cc: String = "LT") =
+        com.docunest.dock.home.radio.Station(id, id, "http://x/$id", cc, "Vilnius", lang, tags, "mp3", 128, 10, 10, null, null)
+
+    @Test fun startsWithPopDanceRock() {
+        val t = com.docunest.dock.home.radio.Taste()
+        val ranked = t.rank(listOf(st("news", listOf("news")), st("jazz", listOf("jazz")), st("pop", listOf("pop"))))
+        assertEquals("pop", ranked.first().id); assertEquals("news", ranked.last().id)
+    }
+
+    @Test fun learnsFromKeepAndSkip() {
+        val t = com.docunest.dock.home.radio.Taste()
+        val a = st("a", listOf("rock")); val b = st("b", listOf("rock"))
+        repeat(3) { t.heard(b, 30_000, skipped = true) }
+        t.heard(a, 200_000, skipped = false)
+        assertEquals("a", t.rank(listOf(b, a)).first().id)
+    }
+
+    @Test fun blocksStationsAndWholeKinds() {
+        val t = com.docunest.dock.home.radio.Taste()
+        t.block(st("x", listOf("pop")))
+        t.blockedKinds += "lang:russian"
+        val ranked = t.rank(listOf(st("x", listOf("pop")), st("ru", listOf("pop"), lang = "russian", cc = "RU"), st("ok", listOf("pop"))))
+        assertEquals(listOf("ok"), ranked.map { it.id })
+    }
+
+    @Test fun keepRuleAndStorageCap() {
+        assertTrue(com.docunest.dock.home.radio.LibraryRule.keep(180_000, true))
+        assertTrue(!com.docunest.dock.home.radio.LibraryRule.keep(179_000, true))
+        assertTrue(!com.docunest.dock.home.radio.LibraryRule.keep(600_000, false))
+        val recs = listOf(com.docunest.dock.home.radio.LibraryRule.Rec("old", 3, 1), com.docunest.dock.home.radio.LibraryRule.Rec("mid", 3, 2), com.docunest.dock.home.radio.LibraryRule.Rec("new", 3, 3))
+        assertEquals(listOf("old"), com.docunest.dock.home.radio.LibraryRule.evict(recs, 6).map { it.file })
+    }
+
+    @Test fun icyTitle() {
+        assertEquals("Queen - Bohemian Rhapsody", com.docunest.dock.home.radio.LibraryRule.streamTitle("StreamTitle='Queen - Bohemian Rhapsody';StreamUrl='';"))
+        assertNull(com.docunest.dock.home.radio.LibraryRule.streamTitle("StreamTitle='';"))
+    }
+
+    @Test fun bufferKeepsOrderAndSkipsWhenOverrun() {
+        val b = com.docunest.dock.home.radio.Buffer(8)
+        b.write("abcdef".toByteArray(), 6)
+        val at = longArrayOf(0); val out = ByteArray(4)
+        assertEquals(4, b.read(at, out, 10)); assertEquals("abcd", String(out))
+        b.write("ghijkl".toByteArray(), 6) // 12 written, holds the last 8: efghijkl
+        val n = b.read(at, out, 10); assertEquals("efgh", String(out, 0, n)); assertEquals(8L, at[0])
+    }
+}

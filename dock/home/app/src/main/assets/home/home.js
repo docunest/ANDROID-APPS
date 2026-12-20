@@ -121,7 +121,11 @@ $('stops').addEventListener('click', onStop); $('stopsMini').addEventListener('c
 
 var drag = null;
 $('drag').addEventListener('pointerdown', function (e) { $('drag').setPointerCapture(e.pointerId); drag = { x: e.clientX, w: curW() }; });
-$('drag').addEventListener('pointermove', function (e) { if (!drag) return; S.priW = clampW(drag.w + (e.clientX - drag.x) / scale); layout(false); });
+$('drag').addEventListener('pointermove', function (e) {
+  if (!drag) return; S.priW = clampW(drag.w + (e.clientX - drag.x) / scale);
+  var now = Date.now(), send = now - (drag.sent || 0) > 200; if (send) drag.sent = now;
+  layout(send); // the app's picture follows the finger (stretched); it re-lays itself out when the drag ends
+});
 function dragEnd() { if (!drag) return; drag = null; save(); layout(true); }
 $('drag').addEventListener('pointerup', dragEnd); $('drag').addEventListener('pointercancel', dragEnd);
 $('drag').addEventListener('keydown', function (e) {

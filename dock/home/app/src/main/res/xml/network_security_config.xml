@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plain HTTP is needed: many radio stations only stream over http://, and the radio hands the
+     buffered stream to Android's player on http://127.0.0.1 (radio/Stream.kt). Nothing private
+     travels in it: station audio only. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

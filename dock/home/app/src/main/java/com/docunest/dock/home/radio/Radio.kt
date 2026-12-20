@@ -1,0 +1,527 @@
+package com.docunest.dock.home.radio
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
+import android.os.Looper
+import android.view.KeyEvent
+import com.docunest.dock.home.BuildConfig
+import com.docunest.dock.home.HomeActivity
+import com.docunest.dock.home.HomeLog
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+
+/**
+ * Recordings for dead zones (SPEC §11): every song played from live radio is written while it
+ * plays (no extra data). Kept when listened 3+ min on a music station, else dropped. Over the
+ * storage cap (default 4 GB) the oldest go first. Recordings never leave the unit.
+ */
+class Library(context: Context) {
+    val dir = File(context.filesDir, "radio/rec").apply { mkdirs() }
+    private val indexFile = File(dir, "index.json")
+    val items: MutableList<JSONObject> = runCatching {
+        val a = JSONArray(indexFile.readText()); (0 until a.length()).map { a.getJSONObject(it) }.toMutableList()
+    }.getOrDefault(mutableListOf())
+
+    class Segment(val file: File, val station: Station, val title: String?, val startedAt: Long) {
+        val out = FileOutputStream(file)
+        @Volatile var bytes = 0L
+        /** Wall time this segment was actually heard (playing, not paused). */
+        @Volatile var heardMs = 0L
+        @Volatile var complete = false
+    }
+
+    fun start(station: Station, title: String?, contentType: String): Segment {
+        val ext = when { "aac" in contentType || "mp4" in contentType -> "aac"; "ogg" in contentType -> "ogg"; else -> "mp3" }
+        return Segment(File(dir, "${System.currentTimeMillis()}.$ext"), station, title, System.currentTimeMillis())
+    }
+
+    /** Returns true when kept. */
+    @Synchronized
+    fun finish(seg: Segment, recordingOn: Boolean, capBytes: Long, background: Boolean = false): Boolean {
+        runCatching { seg.out.close() }
+        val music = Taste.isMusic(seg.station)
+        // Background recording (unmetered Wi-Fi, nobody listening): a whole song between two title changes.
+        val keep = recordingOn && seg.bytes > 0 && if (background) (music && seg.complete && System.currentTimeMillis() - seg.startedAt >= 150_000) else LibraryRule.keep(seg.heardMs, music)
+        if (!keep) { seg.file.delete(); return false }
+        items += JSONObject().put("file", seg.file.name).put("station", seg.station.name).put("stationId", seg.station.id)
+            .put("title", seg.title ?: seg.station.name).put("bytes", seg.file.length()).put("at", seg.startedAt)
+            .put("ms", System.currentTimeMillis() - seg.startedAt).put("bg", background)
+        LibraryRule.evict(items.map { LibraryRule.Rec(it.getString("file"), it.optLong("bytes"), it.optLong("at")) }, capBytes).forEach { r ->
+            File(dir, r.file).delete(); items.removeAll { it.getString("file") == r.file }
+        }
+        save()
+        return true
+    }
+
+    @Synchronized fun remove(file: String) { File(dir, file).delete(); items.removeAll { it.getString("file") == file }; save() }
+    fun totalBytes() = items.sumOf { it.optLong("bytes") }
+    private fun save() = runCatching { indexFile.writeText(JSONArray(items).toString()) }
+}
+
+/**
+ * Car home's internet radio (SPEC §10–11). One engine for the widget, the directory page, the
+ * steering wheel (media session) and the background recorder. Lives in [RadioService] while it plays.
+ */
+object Radio {
+    private lateinit var app: Context
+    private val ui = Handler(Looper.getMainLooper())
+    private val io = Handler(HandlerThread("radio").apply { start() }.looper)
+    private val ua = "DockCarHome/${BuildConfig.VERSION_NAME} (+https://github.com/docunest/ANDROID-APPS)"
+    lateinit var dir: Directory
+    lateinit var lib: Library
+    var taste = Taste()
+    private lateinit var prefs: android.content.SharedPreferences
+    private val server by lazy { LocalServer() }
+
+    // What plays
+    @Volatile var station: Station? = null
+    @Volatile var title: String? = null
+    @Volatile var playing = false
+    @Volatile var mode = "online" // online | offline
+    @Volatile var autoOffline = false
+    @Volatile var streamOnline = false
+    @Volatile var streamWhy = ""
+    @Volatile var offlineItem: JSONObject? = null
+    private var player: MediaPlayer? = null
+    private var reader: LiveReader? = null
+    private var buffer: Buffer? = null
+    private var segment: Library.Segment? = null
+    private var stationStartedAt = 0L
+    private var lastTick = 0L
+    private var offlineDownSince = 0L
+    var queue: List<Station> = emptyList()
+    @Volatile var position: Pair<Double, Double>? = null
+    /** Keys the steering wheel sent (learning page). */
+    val keysSeen = ArrayDeque<String>()
+    var session: MediaSession? = null
+    private var bg: LiveReader? = null
+    private var bgSeg: Library.Segment? = null
+    @Volatile var bgStatus = "off"
+
+    val recording get() = prefs.getBoolean("rec", true)
+    val capBytes get() = prefs.getLong("capMb", 4096L) * 1024 * 1024
+
+    fun init(context: Context) {
+        if (::app.isInitialized) return
+        app = context.applicationContext
+        prefs = app.getSharedPreferences("radio", Context.MODE_PRIVATE)
+        dir = Directory(app, ua)
+        lib = Library(app)
+        taste = Taste.fromJson(runCatching { JSONObject(prefs.getString("taste", "{}")!!) }.getOrNull())
+        prefs.getString("station", null)?.let { s -> station = runCatching { Station.fromJson(JSONObject(s)) }.getOrNull() }
+        io.post(tickLoop)
+    }
+
+    private fun saveTaste() = prefs.edit().putString("taste", taste.toJson().toString()).apply()
+
+    // ---------------- Controls ----------------
+
+    fun toggle() = io.post { if (playing) pauseNow() else playNow() }
+    fun next() = io.post { step(1) }
+    fun prev() = io.post { step(-1) }
+    fun play(id: String) = io.post { all().firstOrNull { it.id == id }?.let { startLive(it, user = true) } }
+    fun playRecording(file: String) = io.post { lib.items.firstOrNull { it.getString("file") == file }?.let { startOffline(it, auto = false) } }
+    fun setRecording(on: Boolean) { prefs.edit().putBoolean("rec", on).apply() }
+    fun setCapMb(mb: Long) { prefs.edit().putLong("capMb", mb.coerceIn(256, 64 * 1024)).apply() }
+
+    fun favourite(id: String, on: Boolean) = io.post { all().firstOrNull { it.id == id }?.let { taste.favourite(it, on); saveTaste() } }
+    fun block(id: String) = io.post {
+        all().firstOrNull { it.id == id }?.let { s -> taste.block(s); saveTaste(); if (station?.id == id) step(1) }
+    }
+    /** "lang:russian" or "cc:RU": that whole kind never shows again. */
+    fun blockKind(kind: String) = io.post { taste.blockedKinds += kind; saveTaste(); station?.let { if (taste.isBlocked(it)) step(1) } }
+    fun unblockKind(kind: String) = io.post { taste.blockedKinds -= kind; saveTaste() }
+
+    /** Steering wheel / media keys. Unknown keys are kept for the learning page. */
+    fun mediaKey(e: KeyEvent): Boolean {
+        if (e.action != KeyEvent.ACTION_DOWN) return isMedia(e.keyCode)
+        synchronized(keysSeen) {
+            keysSeen.addLast("${java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())} ${KeyEvent.keyCodeToString(e.keyCode)} (${e.keyCode})")
+            while (keysSeen.size > 12) keysSeen.removeFirst()
+        }
+        HomeLog.add("KEY", "media key ${KeyEvent.keyCodeToString(e.keyCode)} (${e.keyCode})")
+        when (e.keyCode) {
+            KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> next()
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_REWIND -> prev()
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> toggle()
+            KeyEvent.KEYCODE_MEDIA_PLAY -> io.post { if (!playing) playNow() }
+            KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP -> io.post { if (playing) pauseNow() }
+            else -> return false
+        }
+        return true
+    }
+
+    private fun isMedia(k: Int) = k in listOf(KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+        KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP, KeyEvent.KEYCODE_HEADSETHOOK,
+        KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_REWIND)
+
+    // ---------------- Lists ----------------
+
+    /** Every station Car home knows, for lookups. */
+    private fun all(): List<Station> = (queue + dir.lithuanian() + dir.global() + dir.local(position?.first, position?.second) + listOfNotNull(station)).distinctBy { it.id }
+
+    /** One directory section, ranked by taste, blocked ones removed. */
+    fun section(name: String): List<Station> = when (name) {
+        "Favourites" -> taste.rank(all().filter { it.id in taste.favourites })
+        "Lithuanian" -> taste.rank(dir.lithuanian())
+        "Local" -> taste.rank(dir.local(position?.first, position?.second))
+        else -> taste.rank(dir.global())
+    }
+
+    /** What next/previous flick through: favourites first, then the best of the rest (first run: Vilnius). */
+    private fun buildQueue(): List<Station> {
+        val favs = taste.rank(all().filter { it.id in taste.favourites })
+        val base = if (taste.favourites.isEmpty() && taste.stationScore.isEmpty()) taste.rank(dir.vilnius()) else taste.rank(dir.lithuanian() + dir.global())
+        return (favs + base).distinctBy { it.id }.filter { Taste.isMusic(it) || it.id in taste.favourites }.take(60)
+    }
+
+    // ---------------- Playback ----------------
+
+    private fun playNow() {
+        ensureService()
+        if (mode == "offline" && offlineItem != null) { startOffline(offlineItem!!, autoOffline); return }
+        val s = station ?: buildQueue().also { queue = it }.firstOrNull() ?: run { streamWhy = "no stations yet (needs signal once)"; return }
+        startLive(s, user = false)
+    }
+
+    private fun pauseNow() {
+        endSegment(skipped = false)
+        player?.runCatching { pause() }
+        stopReader()
+        playing = false
+        updateSession()
+    }
+
+    private fun step(d: Int) {
+        if (mode == "offline") {
+            val list = lib.items.sortedBy { it.optLong("at") }
+            if (list.isEmpty()) return
+            val i = list.indexOfFirst { it.getString("file") == offlineItem?.optString("file") }
+            startOffline(list[((if (i < 0) 0 else i + d) + list.size) % list.size], autoOffline)
+            return
+        }
+        if (queue.isEmpty() || station?.let { s -> queue.none { it.id == s.id } } == true) queue = buildQueue()
+        if (queue.isEmpty()) return
+        val i = queue.indexOfFirst { it.id == station?.id }
+        startLive(queue[((if (i < 0) 0 else i + d) + queue.size) % queue.size], user = true)
+    }
+
+    private fun startLive(s: Station, user: Boolean) {
+        ensureService()
+        // Changing before 3 minutes = "not this kind" (SPEC §11); the song in progress is dropped.
+        station?.let { old -> if (old.id != s.id && stationStartedAt > 0) taste.heard(old, System.currentTimeMillis() - stationStartedAt, skipped = user); saveTaste() }
+        endSegment(skipped = user)
+        stopReader()
+        mode = "online"
+        offlineItem = null
+        station = s
+        title = null
+        stationStartedAt = System.currentTimeMillis()
+        prefs.edit().putString("station", s.toJson().toString()).apply()
+        HomeLog.add("RADIO", "play ${s.name} (${s.codec} ${s.bitrate} kbit/s)")
+        val b = Buffer()
+        buffer = b
+        val r = LiveReader(s.url, ua, b,
+            onTitle = { t -> io.post { onTitle(t) } },
+            onState = { on, why -> streamOnline = on; streamWhy = why },
+            tee = { bytes, n -> segment?.let { seg -> runCatching { seg.out.write(bytes, 0, n); seg.bytes += n } } })
+        reader = r
+        r.start()
+        segment = lib.start(s, null, "audio/mpeg")
+        val url = server.publish(b) { r.contentType }
+        playUrl(url)
+        logPlay(s, null)
+    }
+
+    private fun startOffline(item: JSONObject, auto: Boolean) {
+        ensureService()
+        endSegment(skipped = false)
+        stopReader()
+        mode = "offline"
+        autoOffline = auto
+        offlineItem = item
+        title = item.optString("title")
+        playUrl(File(lib.dir, item.getString("file")).absolutePath, onDone = { io.post { onOfflineDone() } })
+        HomeLog.add("RADIO", "offline: ${item.optString("title")}")
+    }
+
+    private fun onOfflineDone() {
+        if (autoOffline && hasInternet()) { // signal back: live again (SPEC §11)
+            autoOffline = false
+            mode = "online"
+            station?.let { startLive(it, user = false) }
+            return
+        }
+        step(1)
+    }
+
+    private fun playUrl(url: String, onDone: (() -> Unit)? = null) {
+        player?.runCatching { release() }
+        val p = MediaPlayer()
+        player = p
+        p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+        p.setOnPreparedListener { it.start(); playing = true; updateSession() }
+        p.setOnErrorListener { _, what, extra -> HomeLog.add("RADIO", "player error $what/$extra"); io.post { onPlayerError() }; true }
+        p.setOnCompletionListener { onDone?.invoke() ?: io.post { onPlayerError() } }
+        runCatching { p.setDataSource(url); p.prepareAsync() }.onFailure { HomeLog.add("RADIO", "can't play: ${it.message}") }
+        playing = true
+        updateSession()
+    }
+
+    /** Live stream gave up: dead zone → Offline (saved songs), else try the next station. */
+    private fun onPlayerError() {
+        if (mode == "offline") { step(1); return }
+        if (!hasInternet() && lib.items.isNotEmpty()) {
+            val pick = lib.items.shuffled().first()
+            startOffline(pick, auto = true)
+            return
+        }
+        station?.let { s -> io.postDelayed({ if (playing && station?.id == s.id && mode == "online") startLive(s, user = false) }, 3000) }
+    }
+
+    private fun onTitle(t: String?) {
+        if (t == title) return
+        // A new song: the previous one is complete.
+        segment?.complete = true
+        endSegment(skipped = false)
+        title = t
+        station?.let { s -> segment = lib.start(s, t, reader?.contentType ?: "audio/mpeg"); logPlay(s, t) }
+        updateSession()
+    }
+
+    private fun endSegment(skipped: Boolean) {
+        val seg = segment ?: return
+        segment = null
+        val kept = lib.finish(seg, recording, capBytes)
+        if (seg.title != null) logHeard(seg, kept, skipped)
+    }
+
+    private fun stopReader() {
+        reader?.stop(); reader = null
+        buffer = null
+    }
+
+    /** Once a second: time heard, no-title stations split every 15 min, Offline switch, background recorder. */
+    private val tickLoop = object : Runnable {
+        override fun run() {
+            val now = System.currentTimeMillis()
+            val dt = if (lastTick > 0) now - lastTick else 0
+            lastTick = now
+            if (playing && mode == "online") segment?.let { it.heardMs += dt }
+            // Stations that send no song titles: a new recording every 15 min (silence splitting: later).
+            segment?.let { seg ->
+                if (seg.title == null && mode == "online" && now - seg.startedAt > 15 * 60_000L) {
+                    endSegment(skipped = false)
+                    station?.let { s -> segment = lib.start(s, null, reader?.contentType ?: "audio/mpeg") }
+                }
+            }
+            // Stream down for 20 s while live: Offline, if there are saved songs.
+            if (playing && mode == "online" && !streamOnline) {
+                if (offlineDownSince == 0L) offlineDownSince = now
+                if (now - offlineDownSince > 20_000 && lib.items.isNotEmpty() && !hasInternet()) { offlineDownSince = 0; startOffline(lib.items.shuffled().first(), auto = true) }
+            } else offlineDownSince = 0
+            backgroundRecorder()
+            io.postDelayed(this, 1000)
+        }
+    }
+
+    /**
+     * Extra recording of favourite music stations — only on unmetered Wi-Fi (Starlink, campsite),
+     * never on the iPhone hotspot, and only while nothing live plays (SPEC §11).
+     */
+    private fun backgroundRecorder() {
+        val want = prefs.getBoolean("bgRec", true) && recording && !(playing && mode == "online") && unmetered() && taste.favourites.isNotEmpty()
+        if (!want) { if (bg != null) { bg?.stop(); bg = null; bgSeg?.let { lib.finish(it, false, capBytes, background = true) }; bgSeg = null }; bgStatus = if (prefs.getBoolean("bgRec", true)) "waiting for unmetered Wi-Fi" else "off"; return }
+        if (bg != null) return
+        val s = taste.rank(all().filter { it.id in taste.favourites && Taste.isMusic(it) }).shuffled().firstOrNull() ?: return
+        bgStatus = "recording ${s.name}"
+        val b = Buffer(64 * 1024)
+        var r: LiveReader? = null
+        r = LiveReader(s.url, ua, b,
+            onTitle = { t -> io.post {
+                bgSeg?.let { it.complete = true; lib.finish(it, recording, capBytes, background = true) }
+                bgSeg = if (t != null) lib.start(s, t, r?.contentType ?: "audio/mpeg").also { it.complete = false } else null
+            } },
+            onState = { _, _ -> },
+            tee = { bytes, n -> bgSeg?.let { seg -> runCatching { seg.out.write(bytes, 0, n); seg.bytes += n } } })
+        bg = r
+        r.start()
+        // Change station every 30 min for variety.
+        io.postDelayed({ if (bg === r) { r.stop(); bg = null; bgSeg?.let { lib.finish(it, false, capBytes, background = true) }; bgSeg = null } }, 30 * 60_000L)
+    }
+
+    private fun hasInternet(): Boolean {
+        val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
+    /** Unmetered Wi-Fi, and not an iPhone hotspot (Android can't always tell those are metered). */
+    private fun unmetered(): Boolean {
+        val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) return false
+        @Suppress("DEPRECATION")
+        val ssid = runCatching { (app.getSystemService(Context.WIFI_SERVICE) as WifiManager).connectionInfo.ssid.orEmpty() }.getOrDefault("")
+        return !ssid.contains("iPhone", ignoreCase = true) && !caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+    }
+
+    // ---------------- What plays: log for taste ----------------
+
+    private val playLog by lazy { File(app.filesDir, "radio/plays.jsonl") }
+
+    private fun logPlay(s: Station, t: String?) = runCatching {
+        playLog.appendText(JSONObject().put("at", System.currentTimeMillis()).put("station", s.name).put("id", s.id).put("title", t ?: JSONObject.NULL).put("tags", JSONArray(s.tags)).toString() + "\n")
+        if (playLog.length() > 4_000_000) playLog.writeText(playLog.readLines().takeLast(10_000).joinToString("\n") + "\n")
+    }
+
+    private fun logHeard(seg: Library.Segment, kept: Boolean, skipped: Boolean) = runCatching {
+        playLog.appendText(JSONObject().put("at", System.currentTimeMillis()).put("heard", seg.heardMs).put("station", seg.station.name).put("id", seg.station.id)
+            .put("title", seg.title).put("kept", kept).put("skipped", skipped).toString() + "\n")
+    }
+
+    /** Liked and disliked songs/artists from the log (3+ min = like, < 1 min and skipped = dislike). */
+    fun learned(): JSONObject {
+        val likes = HashMap<String, Int>()
+        val dislikes = HashMap<String, Int>()
+        runCatching {
+            playLog.readLines().takeLast(5000).forEach { l ->
+                val o = runCatching { JSONObject(l) }.getOrNull() ?: return@forEach
+                if (!o.has("heard") || o.isNull("title")) return@forEach
+                val artist = o.getString("title").substringBefore(" - ").trim()
+                if (o.optLong("heard") >= Taste.KEEP_MS) likes[artist] = (likes[artist] ?: 0) + 1
+                else if (o.optBoolean("skipped") && o.optLong("heard") < 60_000) dislikes[artist] = (dislikes[artist] ?: 0) + 1
+            }
+        }
+        val top = { m: Map<String, Int> -> JSONArray(m.entries.sortedByDescending { it.value }.take(5).map { it.key }) }
+        return JSONObject().put("likes", top(likes)).put("dislikes", top(dislikes))
+            .put("tags", JSONArray(taste.tagScore.entries.sortedByDescending { it.value }.take(5).map { it.key }))
+    }
+
+    // ---------------- State for the page ----------------
+
+    fun state(): JSONObject = JSONObject()
+        .put("station", station?.name ?: JSONObject.NULL).put("stationId", station?.id ?: JSONObject.NULL)
+        .put("title", title ?: JSONObject.NULL).put("playing", playing).put("mode", mode).put("auto", autoOffline)
+        .put("online", streamOnline).put("why", streamWhy).put("rec", recording)
+        .put("fav", station?.let { it.id in taste.favourites } ?: false)
+        .put("lib", JSONObject().put("count", lib.items.size).put("mb", lib.totalBytes() / 1_048_576).put("capMb", capBytes / 1_048_576))
+        .put("bg", bgStatus)
+        .put("keys", JSONArray(synchronized(keysSeen) { keysSeen.toList() }))
+        .put("kinds", JSONArray(taste.blockedKinds.toList()))
+
+    fun sectionJson(name: String): String {
+        if (name == "Saved") return JSONArray(lib.items.sortedByDescending { it.optLong("at") }.take(300).map {
+            JSONObject().put("file", it.getString("file")).put("name", it.optString("title")).put("info", it.optString("station") + " · " + (it.optLong("ms") / 60000) + " min")
+        }).toString()
+        return JSONArray(section(name).take(150).map { s ->
+            s.toJson().put("info", s.info()).put("fav", s.id in taste.favourites)
+        }).toString()
+    }
+
+    // ---------------- Media session (steering wheel, Bluetooth, lock screen) ----------------
+
+    private fun ensureService() {
+        ui.post {
+            runCatching {
+                val i = Intent(app, RadioService::class.java)
+                if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(i) else app.startService(i)
+            }.onFailure { HomeLog.add("RADIO", "service: ${it.message}") }
+        }
+    }
+
+    fun makeSession(context: Context): MediaSession {
+        session?.let { return it }
+        val s = MediaSession(context, "CarHomeRadio")
+        s.setCallback(object : MediaSession.Callback() {
+            override fun onPlay() { io.post { if (!playing) playNow() } }
+            override fun onPause() { io.post { if (playing) pauseNow() } }
+            override fun onStop() { io.post { if (playing) pauseNow() } }
+            override fun onSkipToNext() { next() }
+            override fun onSkipToPrevious() { prev() }
+            override fun onMediaButtonEvent(i: Intent): Boolean {
+                @Suppress("DEPRECATION")
+                val e = i.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT) ?: return super.onMediaButtonEvent(i)
+                return mediaKey(e) || super.onMediaButtonEvent(i)
+            }
+        })
+        s.isActive = true
+        session = s
+        updateSession()
+        return s
+    }
+
+    private fun updateSession() {
+        val s = session ?: return
+        ui.post {
+            s.setPlaybackState(PlaybackState.Builder()
+                .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_STOP)
+                .setState(if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f).build())
+            s.setMetadata(android.media.MediaMetadata.Builder()
+                .putString(android.media.MediaMetadata.METADATA_KEY_TITLE, title ?: station?.name ?: "Radio")
+                .putString(android.media.MediaMetadata.METADATA_KEY_ARTIST, if (mode == "offline") "Saved · offline" else station?.name ?: "")
+                .build())
+            RadioService.refresh(app)
+        }
+    }
+}
+
+/** Keeps the radio playing while other apps are in front; owns the media session. */
+class RadioService : Service() {
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        Radio.init(this)
+        Radio.makeSession(this)
+        startForegroundCompat()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        startForegroundCompat()
+        return START_STICKY
+    }
+
+    private fun startForegroundCompat() {
+        val n = notification(this)
+        if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) else startForeground(ID, n)
+    }
+
+    companion object {
+        private const val ID = 7
+        private const val CH = "radio"
+
+        fun notification(c: Context): Notification {
+            val nm = c.getSystemService(NotificationManager::class.java)
+            if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CH) == null)
+                nm.createNotificationChannel(NotificationChannel(CH, "Radio", NotificationManager.IMPORTANCE_LOW))
+            val open = PendingIntent.getActivity(c, 0, Intent(c, HomeActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+            val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, CH) else @Suppress("DEPRECATION") Notification.Builder(c)
+            b.setSmallIcon(android.R.drawable.ic_media_play).setContentTitle(Radio.station?.name ?: "Radio")
+                .setContentText(Radio.title ?: if (Radio.mode == "offline") "Offline: saved songs" else "Live").setContentIntent(open).setOngoing(true)
+            Radio.session?.let { b.setStyle(Notification.MediaStyle().setMediaSession(it.sessionToken)) }
+            return b.build()
+        }
+
+        fun refresh(c: Context) = runCatching { c.getSystemService(NotificationManager::class.java).notify(ID, notification(c)) }
+    }
+}

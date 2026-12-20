@@ -37,6 +37,7 @@ class HomeActivity : Activity() {
     private lateinit var tripWatch: TripWatch
     private val main = Handler(Looper.getMainLooper())
     private val io = Handler(HandlerThread("home-io").apply { start() }.looper)
+    private val radioIo = Handler(HandlerThread("home-radio-dir").apply { start() }.looper)
     private var started = false
     private var pathSentSize = -1
     private var fixing: String? = null
@@ -46,6 +47,7 @@ class HomeActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         HomeLog.context = applicationContext
+        com.docunest.dock.home.radio.Radio.init(this)
         zone = Zone(this)
         tripWatch = TripWatch(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -148,6 +150,10 @@ class HomeActivity : Activity() {
         web.evaluateJavascript("window.hostBack && hostBack()", null)
     }
 
+    /** Steering wheel and other media keys reach the radio even when the page has focus. */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
+        com.docunest.dock.home.radio.Radio.mediaKey(event) || super.dispatchKeyEvent(event)
+
     private val tick = object : Runnable {
         override fun run() {
             if (!started) return
@@ -198,7 +204,9 @@ class HomeActivity : Activity() {
             .put("speed", trip.speedKmh)
             .put("avg15", trip.avg15Kmh(now))
             .put("startedAt", trip.startedAt))
+        s.put("radio", com.docunest.dock.home.radio.Radio.state())
         if (loc != null) {
+            com.docunest.dock.home.radio.Radio.position = loc.latitude to loc.longitude
             s.put("pos", JSONArray().put(loc.latitude).put(loc.longitude).put(if (loc.hasBearing()) loc.bearing.toDouble() else JSONObject.NULL))
             Weather.refreshIfDue(loc.latitude, loc.longitude)
             s.put("sun", sun(loc.latitude, loc.longitude, now))
@@ -300,5 +308,37 @@ class HomeActivity : Activity() {
         }
 
         @JavascriptInterface fun log(msg: String) = HomeLog.add("PAGE", msg.take(300))
+
+        /** Radio controls: play|next|prev|station <id>|saved <file>|fav <id>|unfav <id>|block <id>|blockKind <kind>|unblockKind <kind>|rec on|off|cap <mb>. */
+        @JavascriptInterface
+        fun radio(action: String, arg: String) {
+            val r = com.docunest.dock.home.radio.Radio
+            when (action) {
+                "play" -> r.toggle()
+                "next" -> r.next()
+                "prev" -> r.prev()
+                "station" -> r.play(arg)
+                "saved" -> r.playRecording(arg)
+                "fav" -> r.favourite(arg, true)
+                "unfav" -> r.favourite(arg, false)
+                "block" -> r.block(arg)
+                "blockKind" -> r.blockKind(arg)
+                "unblockKind" -> r.unblockKind(arg)
+                "rec" -> r.setRecording(arg == "on")
+                "cap" -> arg.toLongOrNull()?.let { r.setCapMb(it) }
+            }
+            io.post { push() }
+        }
+
+        /** A directory section (Favourites, Lithuanian, Local, Global, Saved): fetched off the page's thread, answered with Radio.onSection(). */
+        @JavascriptInterface
+        fun radioLoad(name: String) {
+            radioIo.post {
+                val json = runCatching { com.docunest.dock.home.radio.Radio.sectionJson(name) }.getOrDefault("[]")
+                val learned = runCatching { com.docunest.dock.home.radio.Radio.learned().toString() }.getOrDefault("{}")
+                val js = "window.RadioUI && RadioUI.onSection(" + JSONObject.quote(name) + "," + JSONObject.quote(json) + "," + JSONObject.quote(learned) + ")"
+                main.post { web.evaluateJavascript(js, null) }
+            }
+        }
     }
 }
