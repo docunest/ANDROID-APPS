@@ -39,7 +39,8 @@ var RadioUI = (function () {
       page.innerHTML = '<div class="hg8" id="rSecs"></div><div class="vg8 scrolly" id="rRows" style="flex:1;min-height:0"></div><div id="rFoot" class="hg10" style="flex:none;align-items:center;flex-wrap:wrap"></div>';
       page.addEventListener('click', onClick);
     }
-    $('rSecs').innerHTML = SECTIONS.map(function (s) { return '<button class="sect' + (s === sec ? ' on' : '') + '" data-sec="' + s + '">' + s + '</button>'; }).join('');
+    $('rSecs').innerHTML = SECTIONS.map(function (s) { return '<button class="sect' + (s === sec ? ' on' : '') + '" data-sec="' + s + '">' + s + '</button>'; }).join('') +
+      '<button class="chip" data-close="1" style="flex:none">Close</button>';
     var list = rows[sec];
     if (!list) { load(sec); $('rRows').innerHTML = '<div class="empty">Loading stations…</div>'; }
     else if (!list.length) $('rRows').innerHTML = '<div class="empty">' + (sec === 'Favourites' ? 'No stations here yet. Star a station to keep it in Favourites.' : sec === 'Saved' ? 'No saved songs yet. Songs heard for 3 minutes or more are kept here.' : 'No stations found here (needs signal once).') + '</div>';
@@ -76,6 +77,7 @@ var RadioUI = (function () {
     if (d('kind')) { act('blockKind', d('kind')); blockOpen = null; delete rows[sec]; loading[sec] = 0; setTimeout(renderDirectory, 300); return; }
     if (d('unkind')) { act('unblockKind', d('unkind')); delete rows[sec]; loading[sec] = 0; setTimeout(renderDirectory, 300); return; }
     if (d('cancel')) { blockOpen = null; renderDirectory(); return; }
+    if (d('close')) { scrollToPage(0); return; }
     if (d('cap')) { act('cap', String(Math.max(256, (R.lib && R.lib.capMb || 4096) + parseInt(d('cap'), 10)))); return; }
   }
 

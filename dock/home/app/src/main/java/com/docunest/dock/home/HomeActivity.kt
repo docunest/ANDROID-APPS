@@ -108,6 +108,7 @@ class HomeActivity : Activity() {
     }
 
     override fun onStop() {
+        android.webkit.CookieManager.getInstance().flush() // the Video browser's logins survive a restart
         started = false
         main.removeCallbacks(tick)
         tripWatch.stop()
@@ -427,23 +428,37 @@ class HomeActivity : Activity() {
             main.post { runCatching { (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).moveTaskToFront(taskId, 0) } }
         }
 
-        /** Video: the real YouTube website in the panel's area (SPEC §2); off when [on] is false. */
+        /** Video: closes the web player when [on] is false (opening goes through [videoOpen]). */
         @JavascriptInterface
         fun video(on: Boolean, l: Double, t: Double, r: Double, b: Double, dpr: Double) {
+            if (on) videoOpen("https://m.youtube.com/", l, t, r, b, dpr)
+            else main.post {
+                // Logins (YouTube, film sites) stay: cookies go to disk before the view goes away.
+                android.webkit.CookieManager.getInstance().flush()
+                video?.let { rootView.removeView(it); it.destroy() }
+                video = null
+            }
+        }
+
+        /** Video: a real website (YouTube, a film site) in the panel's area, as a full browser (SPEC §2). */
+        @JavascriptInterface
+        fun videoOpen(url: String, l: Double, t: Double, r: Double, b: Double, dpr: Double) {
+            if (!url.startsWith("https://")) return
             main.post {
-                if (!on) { video?.let { rootView.removeView(it); it.destroy() }; video = null; return@post }
                 val rect = rectOf(l, t, r, b, dpr)
                 val v = video ?: WebView(this@HomeActivity).also { w ->
                     w.settings.javaScriptEnabled = true
                     w.settings.domStorageEnabled = true
                     w.settings.mediaPlaybackRequiresUserGesture = false
+                    w.settings.setSupportMultipleWindows(false) // pop-up links open in the same view
                     w.webViewClient = WebViewClient()
                     w.webChromeClient = WebChromeClient()
+                    android.webkit.CookieManager.getInstance().setAcceptCookie(true)
                     android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(w, true)
-                    w.loadUrl("https://m.youtube.com/")
                     video = w
                     rootView.addView(w)
                 }
+                if (v.url?.startsWith(url.trimEnd('/')) != true) v.loadUrl(url)
                 val lp = android.widget.FrameLayout.LayoutParams(rect.width(), rect.height())
                 lp.leftMargin = rect.left; lp.topMargin = rect.top
                 v.layoutParams = lp

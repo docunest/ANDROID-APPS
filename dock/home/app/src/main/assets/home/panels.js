@@ -111,21 +111,48 @@ var Panels = (function () {
 
   // ---- Video: the map shrinks, the real YouTube website over the widget pages ----
   var videoSplit = null;
+  // Video starts with a choice: websites (YouTube, filmai.in) in a full browser here, or a video app beside the map.
+  var SITES = [{ id: 'youtube', name: 'YouTube', url: 'https://m.youtube.com/', mono: 'Y', color: '#FF6B6B' },
+    { id: 'filmai', name: 'Filmai.in', url: 'https://filmai.in/', mono: 'F', color: '#7FE0F0' }];
+  var videoOn = null;
+  function videoRect() { var r = bodyRect(); return [r.left, r.top, r.right, r.bottom, window.devicePixelRatio || 1]; }
+  function videoStop() { if (Host) { Host.video(false, 0, 0, 0, 0, 1); Host.closeBeside(); } videoOn = null; }
   PANELS.Video = {
-    title: 'YouTube',
+    title: 'Video',
     enter: function () {
       videoSplit = { split: S.split, priW: S.priW };
       S.split = 4; S.priW = null; layout(true);
-      loading.videoapps = 0; load('videoapps');
-      setTimeout(function () { var r = bodyRect(); if (Host && S.panel === 'Video') Host.video(true, r.left, r.top, r.right, r.bottom, window.devicePixelRatio || 1); }, 350);
+      videoOn = null; loading.videoapps = 0; load('videoapps');
     },
     leave: function () {
-      if (Host) { Host.video(false, 0, 0, 0, 0, 1); Host.closeBeside(); }
+      videoStop();
       if (videoSplit) { S.split = videoSplit.split; S.priW = videoSplit.priW; videoSplit = null; layout(true); }
     },
-    tools: function () { return (data.videoapps || []).filter(function (a) { return a.pkg !== 'com.google.android.youtube'; }).map(function (a) { return '<button class="chip" data-app="' + esc(a.pkg) + '">' + esc(a.name) + '</button>'; }).join(''); },
-    onTool: function (e) { var b = e.target.closest('[data-app]'); if (!b || !Host) return; Host.video(false, 0, 0, 0, 0, 1); var r = bodyRect(); Host.appBeside(b.getAttribute('data-app'), r.left, r.top, r.right, r.bottom, window.devicePixelRatio || 1); },
-    render: function (body) { body.innerHTML = '<div class="vframe"></div>'; }
+    tools: function () { return videoOn ? '<button class="chip" data-pick="1">Choose another</button>' : ''; },
+    onTool: function (e) { if (e.target.closest('[data-pick]')) { videoStop(); renderPanel(); } },
+    render: function (body) {
+      $('panelTitle').textContent = videoOn ? videoOn.name : 'Video';
+      if (videoOn) { body.innerHTML = '<div class="vframe"></div>'; return; }
+      var apps = (data.videoapps || []).filter(function (a) { return a.pkg !== 'com.google.android.youtube'; });
+      var tile = function (attr, name, mono, color, note) {
+        return '<div class="appt"><button class="open" ' + attr + ' aria-label="Open ' + esc(name) + '"><span class="mono96" style="width:56px;height:56px;border-radius:15px;font-size:28px;background:' + color + '">' + esc(mono) + '</span><span class="nm ell">' + esc(name) + '</span></button></div>';
+      };
+      body.innerHTML = '<div class="appgrid">' + SITES.map(function (s) { return tile('data-site="' + s.id + '"', s.name, s.mono, s.color); }).join('') +
+        apps.map(function (a) { return tile('data-app="' + esc(a.pkg) + '"', a.name, a.name.charAt(0), '#9CC8FF'); }).join('') + '</div>';
+    },
+    onClick: function (e) {
+      var b = e.target.closest('[data-site],[data-app]'); if (!b || !Host) return;
+      var site = b.getAttribute('data-site');
+      if (site) {
+        videoOn = SITES.filter(function (s) { return s.id === site; })[0];
+        renderPanel();
+        // After the map has shrunk and the panel has its size.
+        setTimeout(function () { if (S.panel === 'Video' && videoOn) Host.videoOpen.apply(Host, [videoOn.url].concat(videoRect())); }, 350);
+      } else {
+        videoOn = { name: b.querySelector('.nm').textContent }; renderPanel();
+        Host.appBeside.apply(Host, [b.getAttribute('data-app')].concat(videoRect()));
+      }
+    }
   };
 
   // ---- What's here: for a curious kid ----
