@@ -31,6 +31,19 @@ class TripTest {
         assertTrue("avg ${trip.avg15Kmh(t)}", trip.avg15Kmh(t) in 70.0..100.0)
     }
 
+    @Test fun average15MinIgnoresAStaleRestoredPath() {
+        // Car home restarted mid-drive: its saved path ended ~31 km and 40 min back (the car drove on at
+        // ~45 km/h meanwhile). Then 10 min at 90 km/h. The whole 31 km used to land in the window (~180 km/h).
+        val trip = Trip()
+        var t = 0L
+        for (i in 0..10) { trip.add(fix(t, 38.40 + i * 0.002, -9.14, 25f)); t += 9_000L }
+        t += 40 * 60_000L
+        var lat = 38.70 // the first fix after the restart
+        for (i in 0..60) { trip.add(fix(t, lat, -9.14, 25f)); lat += 0.00225; t += 10_000L } // 250 m / 10 s = 90 km/h
+        val avg = trip.avg15Kmh(t - 10_000L)
+        assertTrue("avg15 $avg (towing at 90)", avg in 60.0..95.0)
+    }
+
     @Test fun newTripAfterTheCarWasOff() {
         val trip = Trip()
         trip.add(fix(0, 38.70, -9.14)); trip.add(fix(60_000, 38.71, -9.14))

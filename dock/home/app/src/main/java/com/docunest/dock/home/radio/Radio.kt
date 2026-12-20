@@ -109,6 +109,7 @@ object Radio {
     private var segment: Library.Segment? = null
     private var stationStartedAt = 0L
     private var lastTick = 0L
+    private var sourcesAt = 0L
     private var offlineDownSince = 0L
     var queue: List<Station> = emptyList()
     @Volatile var position: Pair<Double, Double>? = null
@@ -204,7 +205,7 @@ object Radio {
     fun setRecording(on: Boolean) { prefs.edit().putBoolean("rec", on).apply() }
     fun setCapMb(mb: Long) { prefs.edit().putLong("capMb", mb.coerceIn(256, 64 * 1024)).apply() }
 
-    fun favourite(id: String, on: Boolean) = io.post { all().firstOrNull { it.id == id }?.let { taste.favourite(it, on); saveTaste() } }
+    fun favourite(id: String, on: Boolean) = io.post { all().firstOrNull { it.id == id }?.let { taste.favourite(it, on); saveTaste(); refreshSources() } }
     fun block(id: String) = io.post {
         all().firstOrNull { it.id == id }?.let { s -> taste.block(s); saveTaste(); if (station?.id == id) step(1) }
     }
@@ -249,11 +250,65 @@ object Radio {
         else -> taste.rank(dir.global())
     }
 
-    /** What next/previous flick through: favourites first, then the best of the rest (first run: Vilnius). */
-    private fun buildQueue(): List<Station> {
-        val favs = taste.rank(all().filter { it.id in taste.favourites })
-        val base = if (taste.favourites.isEmpty() && taste.stationScore.isEmpty()) taste.rank(dir.vilnius()) else taste.rank(dir.lithuanian() + dir.global())
-        return (favs + base).distinctBy { it.id }.filter { Taste.isMusic(it) || it.id in taste.favourites }.take(60)
+    // ---------------- Source mode (owner, 2026-12-20) ----------------
+    // Like a player's repeat/shuffle button: one tap = the next source, long press = a menu with each
+    // source's most played stations. Next/previous and the wheel keys flick through the chosen source.
+
+    val SOURCES = listOf("fav" to "Starred", "lt" to "LT", "global" to "Global")
+    val source: String get() = prefs.getString("source", null) ?: if (taste.favourites.isNotEmpty()) "fav" else "lt"
+    /** For the page: [{id, label, count, top}], refreshed on the radio thread (lists are read from disk). */
+    @Volatile var sourcesJson = JSONArray()
+        private set
+
+    private fun sourceList(src: String): List<Station> = when (src) {
+        "fav" -> taste.rank(all().filter { it.id in taste.favourites })
+        "global" -> taste.rank(dir.global()).filter { Taste.isMusic(it) || it.id in taste.favourites }
+        else -> {
+            val first = taste.favourites.isEmpty() && taste.stationScore.isEmpty()
+            (if (first) taste.rank(dir.vilnius()) + taste.rank(dir.lithuanian()) else taste.rank(dir.lithuanian()))
+                .distinctBy { it.id }.filter { Taste.isMusic(it) || it.id in taste.favourites }
+        }
+    }
+
+    /** What next/previous flick through: the chosen source (Starred with no stars yet: LT). */
+    private fun buildQueue(): List<Station> =
+        sourceList(source).take(60).ifEmpty { if (source == "fav") sourceList("lt").take(60) else emptyList() }
+
+    private fun refreshSources() {
+        sourcesJson = JSONArray(SOURCES.map { (id, label) ->
+            val list = runCatching { sourceList(id) }.getOrDefault(emptyList())
+            val top = taste.mostPlayed(list, 3).map { it.name }
+            JSONObject().put("id", id).put("label", label).put("count", list.size)
+                .put("top", if (top.isNotEmpty()) top.joinToString(" · ") else if (list.isEmpty()) (if (id == "fav") "Nothing starred yet: tap ☆ on a station" else "No stations yet (needs signal once)") else "Not played yet · ${list.size} stations")
+        })
+    }
+
+    /** "" = the next source. Starts that source's most played station (else its best ranked). */
+    fun setSource(src: String) = io.post {
+        val ids = SOURCES.map { it.first }
+        val next = if (src.isBlank()) ids[(ids.indexOf(source) + 1) % ids.size] else src.takeIf { it in ids } ?: return@post
+        prefs.edit().putString("source", next).apply()
+        queue = buildQueue()
+        HomeLog.add("RADIO", "source → $next (${queue.size} stations)")
+        refreshSources()
+        val pick = taste.mostPlayed(queue, 1).firstOrNull() ?: queue.firstOrNull() ?: return@post
+        if (pick.id != station?.id || !playing || mode != "online") startLive(pick, user = false)
+    }
+
+    /** The like button: star / unstar what plays now. */
+    fun like() = io.post {
+        val s = station ?: return@post
+        taste.favourite(s, s.id !in taste.favourites)
+        saveTaste()
+        refreshSources()
+    }
+
+    /** Listening time for "most played": counted when the station changes or the radio pauses. */
+    private var countFrom = 0L
+    private fun countListening() {
+        val s = station
+        if (s != null && countFrom > 0 && mode == "online") taste.listened(s, System.currentTimeMillis() - countFrom)
+        countFrom = 0L
     }
 
     // ---------------- Playback ----------------
@@ -266,6 +321,7 @@ object Radio {
     }
 
     private fun pauseNow() {
+        countListening()
         endSegment(skipped = false)
         player?.runCatching { pause() }
         stopReader()
@@ -291,11 +347,13 @@ object Radio {
         ensureService()
         // Changing before 3 minutes = "not this kind" (SPEC §11); the song in progress is dropped.
         station?.let { old -> if (old.id != s.id && stationStartedAt > 0) taste.heard(old, System.currentTimeMillis() - stationStartedAt, skipped = user); saveTaste() }
+        countListening()
         endSegment(skipped = user)
         stopReader()
         mode = "online"
         offlineItem = null
         station = s
+        countFrom = System.currentTimeMillis()
         title = null
         stationStartedAt = System.currentTimeMillis()
         prefs.edit().putString("station", s.toJson().toString()).apply()
@@ -327,6 +385,7 @@ object Radio {
 
     private fun startOffline(item: JSONObject, auto: Boolean) {
         ensureService()
+        countListening()
         endSegment(skipped = false)
         stopReader()
         mode = "offline"
@@ -472,6 +531,7 @@ object Radio {
                 if (now - offlineDownSince > 20_000 && lib.items.isNotEmpty() && !hasInternet()) { offlineDownSince = 0; startOffline(lib.items.shuffled().first(), auto = true) }
             } else offlineDownSince = 0
             backgroundRecorder()
+            if (now - sourcesAt > 60_000L) { sourcesAt = now; runCatching { refreshSources() } }
             io.postDelayed(this, 1000)
         }
     }
@@ -557,6 +617,7 @@ object Radio {
         .put("online", streamOnline).put("why", streamWhy).put("rec", recording)
         .put("quality", station?.takeIf { mode == "online" }?.let { st -> (st.codec.uppercase().ifBlank { "MP3" }) + if (liveBr > 0) " $liveBr kbit/s" else "" } ?: "")
         .put("fav", station?.let { it.id in taste.favourites } ?: false)
+        .put("source", source).put("sources", sourcesJson)
         .put("lib", JSONObject().put("count", lib.items.size).put("mb", lib.totalBytes() / 1_048_576).put("capMb", capBytes / 1_048_576))
         .put("bg", bgStatus)
         .put("keys", JSONArray(synchronized(keysSeen) { keysSeen.toList() }))
