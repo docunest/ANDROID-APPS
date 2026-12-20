@@ -141,13 +141,15 @@ object Drives {
                     ?.let { Triple(day, DriveRules.encode(DriveRules.segments(it)), it.last().t) })
         }
         for ((key, poly, at) in pending) {
+            if (poly.isBlank()) continue // nothing drawable that day (single points only)
             val put = open("PUT", "$base/api/dock/drives")
             put.doOutput = true
             val points = poly.split(' ').sumOf { DriveRules.decode(it).size }
             put.outputStream.use { it.write(JSONObject().put("device", device).put("day", key).put("poly", poly).put("points", points).put("updatedAt", at).toString().toByteArray()) }
-            val code = try { put.responseCode } finally { put.disconnect() }
+            var why = ""
+            val code = try { put.responseCode.also { c -> if (c !in 200..299) why = runCatching { put.errorStream?.bufferedReader()?.readText().orEmpty().take(300) }.getOrDefault("") } } finally { put.disconnect() }
             if (code in 200..299) synchronized(this) { (meta.optJSONObject(key) ?: JSONObject().also { meta.put(key, it) }).put("up", at); saveMeta() }
-            else HomeLog.add("DRIVES", "to MapPal $key: HTTP $code")
+            else HomeLog.add("DRIVES", "to MapPal $key: HTTP $code ${poly.length} chars ${poly.take(40)}… $why")
         }
     }
 
