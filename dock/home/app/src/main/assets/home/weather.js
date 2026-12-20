@@ -78,6 +78,8 @@ var Wx = (function () {
   }
 
   function draw() {
+    // Wide secondary zone: day cards go into a column on the passenger side and the map gets the height.
+    $('wxPage').classList.toggle('wide', $('wxPage').clientWidth > 1000);
     var el = $('wxMap'), c = center();
     if (!c) { el.innerHTML = '<div class="empty">Waiting for the car\'s position…</div>'; return; }
     if (layer === 'radar' && Date.now() - radar.at > 10 * 60000) {

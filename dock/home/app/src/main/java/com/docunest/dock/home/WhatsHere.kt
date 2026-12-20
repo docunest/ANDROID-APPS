@@ -17,7 +17,7 @@ object WhatsHere {
     @Volatile private var last: Triple<Double, Double, String>? = null
 
     fun around(context: Context, lat: Double, lon: Double, ua: String): String {
-        last?.let { (la, lo, json) -> if (Trip.distanceM(la, lo, lat, lon) < 1500) return json }
+        last?.let { (la, lo, json) -> if (Trip.distanceM(la, lo, lat, lon) < 700) return json }
         val file = File(context.filesDir, "whatshere.json")
         val json = runCatching { fetch(lat, lon, ua) }.onFailure { HomeLog.add("HERE", "wikipedia: ${it.javaClass.simpleName}") }.getOrNull()
         if (json != null) {
@@ -37,7 +37,8 @@ object WhatsHere {
         val c = "%.3f|%.3f".format(java.util.Locale.US, lat, lon)
         val url = "https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&generator=geosearch" +
             "&ggscoord=${java.net.URLEncoder.encode(c, "UTF-8")}&ggsradius=10000&ggslimit=20&colimit=20" +
-            "&prop=coordinates%7Cextracts%7Cdescription&exintro=1&explaintext=1&exsentences=2&exlimit=20"
+            "&prop=coordinates%7Cextracts%7Cdescription%7Cpageimages&exintro=1&explaintext=1&exsentences=2&exlimit=20" +
+            "&piprop=thumbnail&pithumbsize=360&pilimit=20"
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.setRequestProperty("User-Agent", ua)
         conn.connectTimeout = 8000
@@ -52,7 +53,7 @@ object WhatsHere {
             if (extract.isEmpty()) continue
             val d = Trip.distanceM(lat, lon, co.getDouble("lat"), co.getDouble("lon"))
             out += JSONObject().put("title", p.optString("title")).put("what", p.optString("description"))
-                .put("text", short(extract)).put("lat", co.getDouble("lat")).put("lon", co.getDouble("lon")).put("m", d.toInt())
+                .put("text", short(extract)).put("img", p.optJSONObject("thumbnail")?.optString("source") ?: "").put("lat", co.getDouble("lat")).put("lon", co.getDouble("lon")).put("m", d.toInt())
         }
         return JSONArray(out.sortedBy { it.getInt("m") }.take(25)).toString()
     }

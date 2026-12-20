@@ -83,6 +83,12 @@ draws and shows "Dock not reachable".
   iDrive; Car home settings → Keyboard switches back. Dock no longer has a keyboard.
 - Trip map: Driven, Left, trip average (stops included) and 15-min average; no current speed (the car shows it).
 
+- What's here: Wikipedia places with photos plus the "cool stuff" from Dock's offline index
+  (factories, power plants, quarries, dams…), numbered on our own map (so none is hidden) above the
+  list; G swaps the map for Google Maps. Live: follows the car, new places every ~700 m. Pause (or
+  picking a place) freezes list and map while you explore.
+- Weather page lays itself out: in a wide secondary zone the day cards go to a passenger-side column.
+
 ## Known gaps
 
 - Navigation voice level and music ducking: once the unit's voice channel is known.

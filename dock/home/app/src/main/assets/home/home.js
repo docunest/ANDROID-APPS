@@ -155,6 +155,7 @@ function layout(send) {
   Object.keys(bg).forEach(function (k) { var r = bg[k], el = $(k); el.style.left = r[0] + 'px'; el.style.top = r[1] + 'px'; el.style.width = (r[2] - r[0]) + 'px'; el.style.height = (r[3] - r[1]) + 'px'; el.style.backgroundPosition = (-r[0]) + 'px ' + (-r[1]) + 'px'; });
   if (send !== false) sendZone();
   if (!mapOnly) drawTravel();
+  if (!mapOnly && S.page === 4 && window.Wx && send !== false) setTimeout(Wx.open, 60); // the map's size changed
 }
 function sendZone() {
   var r = $('priHole').getBoundingClientRect(); // after the page's own scaling

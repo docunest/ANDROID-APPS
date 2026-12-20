@@ -420,6 +420,8 @@ class HomeActivity : Activity() {
                     when (name) {
                         "bookmarks" -> DockLink.call(this@HomeActivity, "places")?.getString("json") ?: "null"
                         "explore" -> loc?.let { DockLink.call(this@HomeActivity, "pois", "${it.latitude} ${it.longitude} 25")?.getString("json") } ?: "null"
+                        // What's here: the "cool stuff" kinds from Dock's offline index, 10 km around.
+                        "whpois" -> loc?.let { DockLink.call(this@HomeActivity, "pois", "${it.latitude} ${it.longitude} 10")?.getString("json") } ?: "null"
                         "whatshere" -> loc?.let { WhatsHere.around(this@HomeActivity, it.latitude, it.longitude, userAgent) } ?: "null"
                         "videoapps" -> videoApps()
                         else -> "null"
