@@ -94,6 +94,13 @@ class HomeActivity : Activity() {
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(view: WebView, request: android.webkit.WebResourceRequest): android.webkit.WebResourceResponse? =
                     TileCache.intercept(request.url.toString())
+
+                // The page's renderer died (low memory, a GPU hang): start Car home again instead of a black screen.
+                override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                    HomeLog.add("HOME", "page renderer gone (crashed ${detail.didCrash()}) — restarting Car home")
+                    main.post { recreate() }
+                    return true
+                }
             }
             if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
             webChromeClient = object : WebChromeClient() {
@@ -319,8 +326,64 @@ class HomeActivity : Activity() {
         override fun run() {
             if (!started) return
             io.post { safePush() }
+            // Is the page's script still running? A frozen page gets reloaded by the health check.
+            if (System.currentTimeMillis() - pageAskedAt > 10_000L) {
+                pageAskedAt = System.currentTimeMillis()
+                web.evaluateJavascript("1") { pageAliveAt = System.currentTimeMillis() }
+            }
             main.postDelayed(this, 1000)
         }
+    }
+
+    // ---------------- Health (owner, 2026-12-20: after a system restart Waze stayed out and menus went black) ----------------
+    @Volatile private var pageAliveAt = System.currentTimeMillis()
+    private var pageAskedAt = 0L
+    private var healthAt = 0L
+    private var dockDownSince = 0L
+    private var dockWokenAt = 0L
+    private var zoneRetries = 0
+    private var memLoggedAt = 0L
+
+    /** io thread, once a second from [push]; the real checks every 15 s. */
+    private fun health(st: Bundle?) {
+        val now = System.currentTimeMillis()
+        // Dock's service (root, logs, updates, remote debugging) not running: wake it the way the car's power-on does.
+        val running = st?.getBoolean("dockRunning") == true
+        if (running) dockDownSince = 0L else if (dockDownSince == 0L) dockDownSince = now
+        if (!running && now - dockDownSince > 15_000L && now - dockWokenAt > 60_000L) {
+            dockWokenAt = now
+            val r = runCatching {
+                sendBroadcast(Intent("android.intent.action.QUICKBOOT_POWERON").setClassName("com.docunest.dock", "com.docunest.dock.BootReceiver"))
+            }
+            HomeLog.add("HEALTH", "Dock ${if (st == null) "not reachable (${DockLink.lastError})" else "service not running"} for ${(now - dockDownSince) / 1000} s → woke it${r.exceptionOrNull()?.let { ": ${it.javaClass.simpleName}" } ?: ""}")
+        }
+        if (now - healthAt < 15_000L || !started) return
+        healthAt = now
+        if (now - memLoggedAt > 10 * 60_000L) {
+            memLoggedAt = now
+            val mi = android.app.ActivityManager.MemoryInfo().also { (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(it) }
+            HomeLog.add("HEALTH", "memory free ${mi.availMem / 1_048_576} MB of ${mi.totalMem / 1_048_576} MB${if (mi.lowMemory) " (LOW)" else ""} · Car home ${Runtime.getRuntime().totalMemory() / 1_048_576} MB")
+        }
+        // The page stopped answering (its script hangs): load it again.
+        if (now - pageAliveAt > 30_000L) {
+            HomeLog.add("HEALTH", "page not answering for ${(now - pageAliveAt) / 1000} s — reloading it")
+            pageAliveAt = now
+            main.post { web.reload() }
+            return
+        }
+        if (!running || restartAt > 0) return // root goes through Dock; a restart of the map moves it on purpose
+        // The first try failed only because Dock or root wasn't ready (Car home starts first after a restart): try again.
+        if (embed.failedTransiently() && zoneRect != null && zoneRetries < 20) {
+            zoneRetries++
+            HomeLog.add("HEALTH", "map area: try again ($zoneRetries) after: ${embed.failed}")
+            main.post { embed.reset(); zoneRect?.let { placeZone(it, embed.pkg ?: zone.pkg) } }
+            return
+        }
+        // Embedded, but Android moved the app away (a system restart, a crash of the app): put it back.
+        if (embed.stillHosted() == false) {
+            HomeLog.add("HEALTH", "${embed.pkg} left the map area — putting it back")
+            main.post { embed.rehost() }
+        } else if (embed.active) zoneRetries = 0
     }
 
     /** [push], but an error there is logged instead of closing Car home. */
@@ -330,6 +393,7 @@ class HomeActivity : Activity() {
     private fun push() {
         val s = JSONObject()
         val st = DockLink.status(this)
+        runCatching { health(st) }.onFailure { HomeLog.add("HEALTH", "${it.javaClass.simpleName} ${it.message}") }
         val dock = JSONObject().put("reachable", st != null).put("running", st?.getBoolean("dockRunning") ?: false)
         if (st == null) dock.put("error", DockLink.lastError ?: "")
         s.put("dock", dock)

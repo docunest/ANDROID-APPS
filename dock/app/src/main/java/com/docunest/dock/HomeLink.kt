@@ -49,6 +49,8 @@ class HomeLink : ContentProvider() {
 
     override fun onCreate() = true
 
+    @Volatile private var serviceKickAt = 0L
+
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         val ctx = context ?: return null
         val app = ctx.applicationContext
@@ -58,6 +60,14 @@ class HomeLink : ContentProvider() {
                 if (arg == "visible") Now.homeSeenAt = android.os.SystemClock.elapsedRealtime()
                 val age = android.os.SystemClock.elapsedRealtime() - Now.at
                 out.putBoolean("dockRunning", Now.at > 0 && age < 5_000)
+                // Car home asks every second. Only the provider woke Dock's process (after a system restart,
+                // or the service died): start the service too, at most once a minute.
+                val now = android.os.SystemClock.elapsedRealtime()
+                if ((Now.at == 0L || age > 30_000) && now - serviceKickAt > 60_000) {
+                    serviceKickAt = now
+                    runCatching { DockService.start(app) }
+                    DebugLog.log("HOME", "Car home is up but Dock's service wasn't running: started it")
+                }
                 Now.gps?.let { out.putString("gps", it.name); out.putString("gpsLabel", it.label) }
                 Now.wifi?.let { out.putString("wifi", it.name); out.putString("wifiLabel", it.label) }
                 Now.gpsAccuracyM?.let { out.putFloat("gpsAccuracyM", it) }
