@@ -122,32 +122,6 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         HomeLog.add("ZONE", "embedding not available: $why")
     }
 
-    /**
-     * The health check's question (every 15 s while Car home is in front): is the app still on our
-     * display? Null when it can't tell (no root right now). Android can drop it after a system restart.
-     */
-    fun stillHosted(): Boolean? {
-        if (!active) return null
-        val p = pkg ?: return null
-        val id = displayId
-        if (id < 0) return null
-        val list = DockLink.root(app, "am stack list") ?: return null
-        return StackList.parse(list).any { it.pkg == p && it.displayId == id }
-    }
-
-    /** The app left our display: bring it back (moved, so a running route stays). */
-    fun rehost() {
-        val p = pkg ?: return
-        hosted = false
-        worker.execute { runCatching { host(p, null) }.onFailure { fail("rehost: ${it.message}") } }
-    }
-
-    /** A failure that may pass by itself (Dock or its root not ready yet after a restart), not Android saying no. */
-    fun failedTransiently(): Boolean {
-        val f = failed ?: return false
-        return !needsRestart && !f.startsWith("Android doesn't allow") && !f.contains("not installed")
-    }
-
     /** Settings' "Try again": forget a failed embedding and host again at the next [place]. */
     fun reset() {
         failed = null

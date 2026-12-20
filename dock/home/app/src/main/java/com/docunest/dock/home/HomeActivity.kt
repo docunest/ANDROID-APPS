@@ -119,14 +119,10 @@ class HomeActivity : Activity() {
         root.addView(web, android.widget.FrameLayout.LayoutParams(-1, -1))
         // Primary zone, phase 2: the app embedded on our own display; else the freeform window.
         embed = Embed(this, root) { _ ->
-            // Only when Android itself refuses other displays does Waze go into a window (or wait for a restart).
-            // Anything else (Dock or root not ready, Waze just restarting) is tried again by the health check:
-            // the window with a title bar was the owner's "wtf is this windowed mode" (2026-12-20).
-            when {
-                embed.needsRestart && !embed.freeformOk -> restartNeeded = true
-                embed.needsRestart -> zoneRect?.let { zone.place(it, embed.pkg ?: zone.pkg) }
-                else -> HomeLog.add("ZONE", "not placed yet (${embed.failed}): trying again shortly, Waze left as it is")
-            }
+            // Android refused other displays this start: freeform needs the same restart unless the unit has it built in.
+            // (Waze handling as in Car home 2.23, which worked: owner, 2026-12-20 "roll back Waze code".)
+            if (embed.needsRestart && !embed.freeformOk) restartNeeded = true
+            else zoneRect?.let { zone.place(it, embed.pkg ?: zone.pkg) }
         }
         setContentView(root)
         immersive()
@@ -138,8 +134,6 @@ class HomeActivity : Activity() {
     override fun onStart() {
         super.onStart()
         started = true
-        // The page wasn't asked while Car home was behind another app: no "not answering" right after coming back.
-        pageAliveAt = System.currentTimeMillis(); pageAskedAt = 0L; healthAt = System.currentTimeMillis()
         // v2 in front: v1's floating button, cards and mini-map go away (DockMode in Dock).
         io.post { DockLink.call(this, "v1", "off") }
         if (!tripStarted) { tripStarted = true; tripWatch.start() }
@@ -336,24 +330,16 @@ class HomeActivity : Activity() {
         override fun run() {
             if (!started) return
             io.post { safePush() }
-            // Is the page's script still running? A frozen page gets reloaded by the health check.
-            if (System.currentTimeMillis() - pageAskedAt > 10_000L) {
-                pageAskedAt = System.currentTimeMillis()
-                web.evaluateJavascript("1") { pageAliveAt = System.currentTimeMillis() }
-            }
             main.postDelayed(this, 1000)
         }
     }
 
-    // ---------------- Health (owner, 2026-12-20: after a system restart Waze stayed out and menus went black) ----------------
-    @Volatile private var pageAliveAt = System.currentTimeMillis()
+    // ---------------- Health: Dock awake, memory in the log. Never touches Waze (owner, 2026-12-20). ----------------
     private var newestId: String? = null
     @Volatile private var newPlace: JSONObject? = null
-    private var pageAskedAt = 0L
     private var healthAt = 0L
     private var dockDownSince = 0L
     private var dockWokenAt = 0L
-    private var zoneRetries = 0
     private var memLoggedAt = 0L
 
     /** io thread, once a second from [push]; the real checks every 15 s. */
@@ -377,24 +363,6 @@ class HomeActivity : Activity() {
             val mi = android.app.ActivityManager.MemoryInfo().also { (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(it) }
             HomeLog.add("HEALTH", "memory free ${mi.availMem / 1_048_576} MB of ${mi.totalMem / 1_048_576} MB${if (mi.lowMemory) " (LOW)" else ""} · Car home ${Runtime.getRuntime().totalMemory() / 1_048_576} MB")
         }
-        // The page stopped answering (its script hangs): load it again.
-        if (now - pageAliveAt > 30_000L) {
-            HomeLog.add("HEALTH", "page not answering for ${(now - pageAliveAt) / 1000} s — reloading it")
-            pageAliveAt = now
-            main.post { web.reload() }
-            return
-        }
-        if (!running || restartAt > 0) return // root goes through Dock; a restart of the map moves it on purpose
-        // The first try failed only because Dock or root wasn't ready (Car home starts first after a restart): try again.
-        if (embed.failedTransiently() && zoneRect != null && zoneRetries < 20) {
-            zoneRetries++
-            HomeLog.add("HEALTH", "map area: try again ($zoneRetries) after: ${embed.failed}")
-            main.post { embed.reset(); zoneRect?.let { placeZone(it, embed.pkg ?: zone.pkg) } }
-            return
-        }
-        // (No more "put it back" here: it restarted Waze by itself. Owner's rule: Car home never starts or
-        // moves Waze on its own except when placing the map area.)
-        if (embed.active) zoneRetries = 0
     }
 
     /** [push], but an error there is logged instead of closing Car home. */
