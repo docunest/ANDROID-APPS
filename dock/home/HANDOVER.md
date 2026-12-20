@@ -54,6 +54,27 @@ into Car home, trip averages, wheel test page, offline OSM tile cache, radio tas
    a first sync with existing taste uploads), wheel test page, Car home as HOME, route restored after
    a cold start (`restoreRoute`, Dock's trip ≤ 6 h old).
 
+## Update 2026-12-20 afternoon (next session: read this first)
+
+- **Waze in the map area works** (owner confirmed). The KSW unit embeds via `am display move-stack`.
+- **Remote debugging** (Dock ≥ 118): queue a root shell command or `#screenshot` on MapPal
+  `POST /api/dock/debug {cmd, wait}` with an agent token (issue one with the MapPal connector's
+  `issue_agent_token`; the public dock token can't queue). Dock polls every 20 s (3 s right after a
+  command), output back in the same answer. Commands not fetched within 10 min expire.
+- **Incident 09:53**: unit froze on the weather page, Android restarted its system process (~10:12,
+  not a real boot). Car home started before Dock had root → first embed failed permanently → Waze
+  out of the zone, menus black. Fixed in Car home 2.25 / Dock 120–122: health check every 15 s
+  (retry transient failures, put Waze back, wake Dock unless the owner stopped it, reload a frozen
+  page, recreate on renderer death), memory logged every 10 min, early log lines buffered.
+  **Cause of the freeze itself unknown**: check `HEALTH memory …` lines and the weather page.
+- **Not verified in the car**: since 10:16 the unit sent nothing (even after a restart with hotspot
+  on); the owner will hard-reboot later. No remote reboots until then (owner).
+- Also shipped today: radio best stream ≤ 192 kbit/s, like + source mode (Starred/LT/Global, hold =
+  menu with most played), map above radio, weather as a full map with floating buttons, no bottom
+  dots bar, honest 15-min average, drive history (`Drives.kt`, MapPal `/api/dock/drives`, colours:
+  light/dark/bright green + blue route; FindPenguins trips imported as `fp:<trip>`), radio pauses for
+  Chrome/video apps and no longer restarts when paused mid-connect.
+
 ## Open bugs / next steps (in order)
 
 1. **Verify the top bug fix in the car** (ask the owner before anything that needs button presses).
