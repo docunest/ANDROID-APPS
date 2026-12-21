@@ -161,15 +161,40 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .wxfoot{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-direction:column;align-items:flex-start;gap:8px;pointer-events:none}
 .wxfoot>*{pointer-events:auto}
 .wxlegend{display:flex;align-items:center;gap:10px;padding:4px 12px;border-radius:12px;background:rgba(6,10,16,0.8);font-size:18px;color:#B6C1CE;white-space:nowrap}
-.wxbar{display:flex;align-items:center;gap:6px;max-width:100%;box-sizing:border-box;padding:6px;border-radius:22px;background:rgba(6,10,16,0.92);border:1px solid rgba(255,255,255,0.12);box-shadow:0 10px 30px rgba(0,0,0,0.45)}
+.wxbar{display:flex;flex-direction:column;gap:6px;max-width:100%;box-sizing:border-box;padding:6px;border-radius:22px;background:rgba(6,10,16,0.92);border:1px solid rgba(255,255,255,0.12);box-shadow:0 10px 30px rgba(0,0,0,0.45)}
 .wxplay{height:68px;padding:0 18px 0 12px;border:none;border-radius:17px;background:rgba(46,139,255,0.22);display:flex;align-items:center;gap:10px;touch-action:none;flex:none}
-.wxplay span{font-family:'Barlow Condensed',sans-serif;font-size:32px;font-weight:600;min-width:122px;text-align:left;white-space:nowrap}
+.wxrow{display:flex;align-items:center;gap:6px}
+.wxtime{display:flex;flex-direction:column;min-width:122px;text-align:left;white-space:nowrap;line-height:1}
+.wxtime span{font-family:'Barlow Condensed',sans-serif;font-size:34px;font-weight:600}
+.wxtime small{font-size:19px;font-weight:600;color:#9CC8FF;height:20px}
+/* One tick per hour of the loop: bright up to the hour shown, a gap every 6 hours, taller where a day starts. */
+.wxticks{display:flex;align-items:flex-end;height:16px;padding:0 4px}
+.wxticks i{flex:1;height:9px;margin-right:3px;border-radius:3px;background:rgba(255,255,255,0.18)}
+.wxticks i.g{margin-left:9px}.wxticks i.d{height:16px}
+.wxticks i.on{background:#2E8BFF}.wxticks i.at{background:#FFFFFF;height:16px}
+/* The forecast in numbers, over the lower part of the map */
+.wxtext{align-self:stretch;box-sizing:border-box;padding:8px 12px 6px 12px;border-radius:22px;background:rgba(6,10,16,0.94);border:1px solid rgba(255,255,255,0.14);box-shadow:0 10px 30px rgba(0,0,0,0.5);flex-direction:column;gap:2px}
+.wxthead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.wxtname{flex:1 1 200px;min-width:0;font-size:26px;font-weight:600;padding-left:6px}.wxtname small{font-size:20px;color:#D8C7A3}.wxtname .u{font-size:17px;font-weight:400;color:#8D9AAB}
+.wxpage.texted .wxlegend,.wxpage.texted .wxzoom,.wxpage.texted .wxhigh{display:none !important}
+.wxcols.nosub .s{display:none}
+.wxtabs{display:flex;gap:4px;flex:none}
+.wxtabs button{height:52px;padding:0 16px;border-radius:15px;border:2px solid transparent;background:transparent;color:#B6C1CE;font-size:21px;font-weight:600}
+.wxtabs button.on{color:#FFFFFF;border-color:#2E8BFF;background:rgba(46,139,255,0.16)}
+.wxcols{display:flex;overflow-x:auto;scrollbar-width:none;touch-action:pan-x}.wxcols::-webkit-scrollbar{display:none}
+.wxcol{flex:1 0 54px;display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 0;border-radius:12px;text-align:center;white-space:nowrap}
+.wxcol.on{background:rgba(46,139,255,0.25)}
+.wxcol.nd{border-left:2px solid rgba(255,255,255,0.18)}
+.wxcol .l{font-size:22px;font-weight:600}.wxcol .s{font-size:17px;color:#8D9AAB;height:20px}
+.wxcol .t{font-family:'Barlow Condensed',sans-serif;font-size:32px;font-weight:600;line-height:1}.wxcol .lo{font-size:22px;color:#8D9AAB;line-height:1}
+.wxcol .r{font-size:21px;font-weight:600;color:#5E6B7A;line-height:1.1}.wxcol .r.wet{color:#6DB1FF}.wxcol .p{font-size:17px;color:#8D9AAB;line-height:1.1}
+.wxcol .w{display:flex;align-items:center;gap:3px;font-size:21px;color:#B6C1CE;line-height:1.1}.wxcol .w.hard{color:#F2C46B;font-weight:700}
 .wxplay.held{background:#2E8BFF}
 .wxlayers{display:flex;gap:4px;min-width:0}
 .wxl{height:68px;min-width:64px;padding:0 14px;border:2px solid transparent;border-radius:17px;background:transparent;color:#B6C1CE;font-size:20px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px}
 .wxl.on{color:#FFFFFF;background:rgba(46,139,255,0.16);border-color:#2E8BFF}
 .wxpage.small .wxl span{display:none}.wxpage.small .wxl{padding:0 10px;min-width:56px}
-.wxslide{position:absolute;left:12px;right:12px;bottom:102px;padding:12px;border-radius:22px;background:rgba(6,10,16,0.95);border:1px solid rgba(255,255,255,0.16);box-shadow:0 18px 50px rgba(0,0,0,0.7);flex-direction:column;gap:10px;z-index:3;touch-action:none}
+.wxslide{position:absolute;left:12px;right:12px;bottom:128px;padding:12px;border-radius:22px;background:rgba(6,10,16,0.95);border:1px solid rgba(255,255,255,0.16);box-shadow:0 18px 50px rgba(0,0,0,0.7);flex-direction:column;gap:10px;z-index:3;touch-action:none}
 .wxsdays{display:flex;gap:6px}
 .wxsdays .day{height:92px;box-sizing:border-box;justify-content:center}
 .wxshours{position:relative;height:84px;border-radius:14px;background:rgba(255,255,255,0.05);overflow:hidden}

@@ -754,6 +754,16 @@ class HomeActivity : Activity() {
             io.post { safePush() }
         }
 
+        /** The weather page's text card for one place (WeatherText). Answered with Wx.onText(key, json). */
+        @JavascriptInterface
+        fun weatherText(lat: Double, lon: Double, key: String) {
+            radioIo.post {
+                val json = runCatching { WeatherText.load(lat, lon, userAgent) }
+                    .getOrElse { HomeLog.add("WX", "text: ${it.javaClass.simpleName} ${it.message}"); if (it is Weather.Busy) "{\"busy\":true}" else "null" }
+                main.post { web.evaluateJavascript("window.Wx && Wx.onText(" + JSONObject.quote(key) + "," + JSONObject.quote(json) + ")", null) }
+            }
+        }
+
         /** The weather page: 7-day grid around a place. Answered with Wx.onData(json). */
         @JavascriptInterface
         fun weatherLoad(lat: Double, lon: Double, spanLat: Double, spanLon: Double, cols: Int, rows: Int, day: Int) {

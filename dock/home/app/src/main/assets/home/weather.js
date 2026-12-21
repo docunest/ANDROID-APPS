@@ -1,7 +1,8 @@
 /* Weather page (owner, 2026-12-22): the map fills the page. 500 km across with the route on it; a tap on the
    car or the destination goes there, 50 km across, another tap back. The next 24 hours play in a loop; hold the
    play button and slide, without lifting, to pick a time (7 days). Layers: Rain (mm/h), Wind (km/h, arrows blow
-   that way), Clouds (with temperatures), live Radar (RainViewer). Forecast: Open-Meteo, a grid over the visible
+   that way), Clouds (with temperatures), live Radar (RainViewer). Text = the forecast in numbers, over the map, for the
+   destination, the car, or a pin (hold the map to drop one, then drag it). Forecast: Open-Meteo, a grid over the visible
    map with each point's height, two days at a time. */
 'use strict';
 var Wx = (function () {
@@ -16,6 +17,9 @@ var Wx = (function () {
     ['cloud', 'Clouds', 'M7 18a4 4 0 1 1 .9-7.9A6 6 0 0 1 19 11a3.5 3.5 0 0 1 0 7H7'],
     ['radar', 'Radar', 'M12 12l6-6 M12 3a9 9 0 1 0 9 9 M12 7.5a4.500 4.500 0 1 0 4.500 4.500']
   ];
+  var TEXTP = 'M5 5h14v14H5z M5 10h14 M10 10v9';
+  var card12 = false, tab = 'h12', sel = '', P = null, X = {}, xAsked = '', xAt = 0; // the text card: open, which span; chosen place; the pin; forecasts by place
+  var TABS = [['h12', '12 h'], ['d3', '3 days'], ['d7', '7 days'], ['d14', '14 days']];
   var PLAYP = 'M7 4v16l13-8z', PAUSEP = 'M6 5h4v14H6z M14 5h4v14h-4z';
 
   // ---- Where ----
@@ -32,6 +36,8 @@ var Wx = (function () {
   function goTo(what) {
     var d = dest(), p = what === 'here' ? H.pos : what === 'dest' ? d && [d.lat, d.lng] : H.height && [H.height.lat, H.height.lng];
     if (!p) return;
+    if (what !== 'high') sel = what;
+    if (card12) { place(); askText(); return; } // with the card open a tap chooses its place, the map stays
     if (focus === what) overview(); else { V = { z: zoomFor(50, p[0]), lat: p[0], lon: p[1] }; focus = what; }
     place(); ask();
   }
@@ -107,6 +113,7 @@ var Wx = (function () {
     if (hi) { var hp = m.p(hi.lat, hi.lng); if (!near(hp, H.pos && m.p(H.pos[0], H.pos[1])) && !near(hp, d && m.p(d.lat, d.lng)) && hp[0] > 0 && hp[0] < w && hp[1] > 130 && hp[1] < h) { s += heightMark(hp[0], hp[1], hi); marks.push({ x: hp[0], y: hp[1] - 25, what: 'high' }); } }
     if (d) s += mark(m.p(d.lat, d.lng), 'dest', w, h);
     if (H.pos) s += mark(m.p(H.pos[0], H.pos[1]), 'here', w, h);
+    if (P) { var pp = m.p(P[0], P[1]); s += pinSvg(pp[0], pp[1]); marks.push({ x: pp[0], y: pp[1] - 35, what: 'pin' }); }
     m.svg.innerHTML = '<g class="hours"></g><g>' + s + '</g>';
     // The grid sits where it was asked for, also under a moved or zoomed map until the new one arrives.
     cv = null; pos = [];
@@ -126,7 +133,7 @@ var Wx = (function () {
   }
   /** The car or the destination, both to tap; at the edge with an arrow when it's outside. */
   function mark(p, what, w, h) {
-    var top = 40, bot = h - 195, x = Math.max(36, Math.min(w - 36, p[0])), y = Math.max(top, Math.min(bot, p[1]));
+    var top = 40, bot = h - foot(), x = Math.max(36, Math.min(w - 36, p[0])), y = Math.max(top, Math.min(bot, p[1]));
     var out = p[0] < 0 || p[0] > w || p[1] < 0 || p[1] > h, s = '';
     if (out && x > w - 110 && y < 250) y = 250; // not under Close and + −
     if (out && x < w - 110 && y < 110 && H.height) y = 110; // nor under the height card
@@ -135,9 +142,80 @@ var Wx = (function () {
     marks.push({ x: x, y: y, what: what });
     if (what === 'here') s += '<circle cx="' + x + '" cy="' + y + '" r="19" fill="#2E8BFF" opacity="0.3"></circle><circle cx="' + x + '" cy="' + y + '" r="10" fill="#FFFFFF" stroke="#2E8BFF" stroke-width="5"></circle>';
     else s += '<circle cx="' + x + '" cy="' + y + '" r="11" fill="#04060A" stroke="#3DDC97" stroke-width="5"></circle>';
+    if (card12 && where() === what) s += '<circle cx="' + x + '" cy="' + y + '" r="27" fill="none" stroke="#FFFFFF" stroke-width="4"></circle>';
     if (focus !== what) s += '<text x="' + Math.max(60, Math.min(w - 60, x)) + '" y="' + (y + 36) + '" fill="' + (what === 'here' ? '#9CC8FF' : '#3DDC97') + '" font-size="20" font-weight="700" text-anchor="middle"' + outline(4) + '>' + (what === 'here' ? 'Here' : 'Destination') + '</text>';
     return s;
   }
+  function pinSvg(x, y) {
+    return '<g class="pin" transform="translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')"><path d="M0 0c-15 -19 -22 -29 -22 -40a22 22 0 0 1 44 0c0 11 -7 21 -22 40z" fill="#B57BFF" stroke="#FFFFFF" stroke-width="' + (card12 && where() === 'pin' ? 5 : 2.5) + '"></path><circle cy="-40" r="8" fill="#FFFFFF"></circle></g>';
+  }
+  /** How much of the map's bottom is covered by the bar, the legend or the text card. */
+  function foot() { return document.querySelector('#wxPage .wxfoot').offsetHeight + 60; }
+  function toLL(x, y) { var el = $('wxMap'); return worldToLatLng(lon2x(V.lon, V.z) - el.clientWidth / 2 + x, lat2y(V.lat, V.z) - el.clientHeight / 2 + y, V.z); }
+  /** The finger has the pin: its tip stays a little above the finger, so it can be seen. */
+  function dragPin(dx, dy) {
+    var moved = false;
+    return {
+      move: function (x, y) { moved = true; P = toLL(x + dx, y + dy); var g = m.svg.querySelector('.pin'); if (g) g.setAttribute('transform', 'translate(' + (x + dx) + ' ' + (y + dy) + ')'); },
+      end: function () { sel = 'pin'; if (!card12) toggleText(); else { place(); askText(); } }
+    };
+  }
+
+  // ---- The forecast in numbers ----
+  /** What the card is about: what was chosen, else the destination, else the car. */
+  function where() { return sel === 'pin' && P ? 'pin' : sel === 'here' ? 'here' : dest() ? 'dest' : 'here'; }
+  function spot() { var w = where(), d = dest(); return w === 'pin' ? P : w === 'dest' ? [d.lat, d.lng] : H.pos; }
+  function spotKey() { var p = spot(); return p ? p[0].toFixed(2) + ',' + p[1].toFixed(2) : ''; }
+  function askText() {
+    if (!card12) return;
+    var k = spotKey(); text(); if (!k || !Host || !Host.weatherText) return;
+    var o = X[k], now = Date.now();
+    if (o && o.h12 && now - o.got < 20 * 60000) return;
+    if (xAsked === k && now - xAt < 15000) return; // asked already, or failed just now
+    xAsked = k; xAt = now;
+    var p = spot(); Host.weatherText(p[0], p[1], k);
+  }
+  function toggleText() {
+    card12 = !card12;
+    $('wxPage').classList.toggle('texted', card12); $('wxText').style.display = card12 ? 'flex' : 'none';
+    if (card12) { $('wxText').innerHTML = ''; text(); }
+    layers(); if (card12) inSight(); place(); ask(); askText();
+  }
+  /** The chosen place goes into the free part of the map if the card would cover it. */
+  function inSight() {
+    var p = spot(); if (!p || !V) return;
+    var h = $('wxMap').clientHeight, y = lat2y(p[0], V.z) - lat2y(V.lat, V.z) + h / 2, free = h - foot() + 30;
+    if (y > 40 && y < free - 40) return;
+    var c = worldToLatLng(lon2x(V.lon, V.z), lat2y(p[0], V.z) - free * 0.55 + h / 2, V.z); V = { z: V.z, lat: c[0], lon: V.lon }; focus = '';
+  }
+  var SNOW = 'M12 3v18 M4.200 7.500l15.600 9 M19.800 7.500l-15.600 9', FOG = 'M4 8h16 M6 12h12 M4 16h16', STORM = 'M7 14a4 4 0 1 1 .9-7.900A6 6 0 0 1 19 8a3.500 3.500 0 0 1 0 6 M13 11l-3 5h4l-3 5';
+  function sign(c) {
+    return c >= 95 ? [STORM, '#F2C46B'] : (c >= 71 && c <= 77) || c === 85 || c === 86 ? [SNOW, '#E6ECF3'] : c >= 51 ? [WX.rain, '#6DB1FF'] : c >= 45 ? [FOG, '#B6C1CE'] : c <= 1 ? [WX.sun, '#FFB27F'] : [WX.cloud, '#B6C1CE'];
+  }
+  function text() {
+    var w = where(), p = spot(), o = X[spotKey()], el = $('wxText'), d = dest();
+    var name = w === 'dest' ? esc(d.title || 'Destination') : w === 'here' ? 'Here' : 'Pin' + (H.pos ? ' · ' + Math.round(kmTo(H.pos, p)) + ' km away' : '');
+    var old = el.querySelector('.wxcols'), left = old && old.getAttribute('data-t') === tab ? old.scrollLeft : 0, cols = o && o[tab];
+    var now = midnight() + T * 3600000;
+    el.innerHTML = '<div class="wxthead"><span class="wxtname ell">' + name + (o && o.h12 ? ' <small>' + o.elev + ' m</small> <small class="u">rain mm · wind km/h' + (P ? '' : ' · hold the map for a pin') + '</small>' : '') + '</span><div class="wxtabs">' +
+      TABS.map(function (t) { return '<button data-tab="' + t[0] + '"' + (t[0] === tab ? ' class="on"' : '') + '>' + t[1] + '</button>'; }).join('') + (w === 'pin' ? '<button data-nopin="1" aria-label="Remove the pin">✕</button>' : '') + '</div></div>' +
+      (!cols ? '<span class="fixtext" style="padding:20px 6px">' + (!p ? 'Waiting for the car\'s position…' : o && o.bad && !o.busy ? 'No forecast (no signal?)' : 'Loading…') + '</span>'
+        : '<div class="wxcols' + (cols.some(function (c) { return c.sub; }) ? '' : ' nosub') + '" data-t="' + tab + '">' + cols.map(function (c, i) {
+          var s = sign(c.code), hard = c.gust >= 50, wet = c.mm >= 0.1, len = tab === 'h12' ? 3600000 : tab === 'd3' ? 21600000 : 86400000;
+          return '<div class="wxcol' + (now >= c.at && now < c.at + len ? ' on' : '') + (i && c.sub && (tab === 'h12' || tab === 'd3') ? ' nd' : '') + '"><span class="l">' + c.label + '</span><span class="s">' + c.sub + '</span>' +
+            svgIcon(s[0], 30, 'fill="none" stroke="' + s[1] + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"') +
+            '<span class="t">' + c.hi + '°</span>' + (c.lo != null ? '<span class="lo">' + c.lo + '°</span>' : '') +
+            '<span class="r' + (wet ? ' wet' : '') + '">' + (wet ? (c.mm < 10 ? c.mm.toFixed(1) : Math.round(c.mm)) : '–') + '</span><span class="p">' + c.pct + '%</span>' +
+            '<span class="w' + (hard ? ' hard' : '') + '"><svg width="16" height="16" viewBox="-8 -8 16 16" aria-hidden="true"><path transform="rotate(' + (c.dir + 180) + ')" d="M0 -7l5 12l-5 -3l-5 3z" fill="currentColor"></path></svg>' + (hard ? c.gust : c.wind) + '</span></div>';
+        }).join('') + '</div>');
+    if (left) el.querySelector('.wxcols').scrollLeft = left;
+    fixGaps(el);
+  }
+  $('wxText').addEventListener('click', function (e) {
+    if (e.target.closest('[data-nopin]')) { P = null; sel = ''; text(); inSight(); place(); askText(); return; }
+    var b = e.target.closest('[data-tab]'); if (b) { tab = b.getAttribute('data-tab'); text(); inSight(); place(); ask(); }
+  });
+
   function frame() {
     if (!m || !V) return;
     var svg = '', i = idx(), ok = has() && layer !== 'radar';
@@ -176,6 +254,19 @@ var Wx = (function () {
     $('wxWhen').style.opacity = has() || layer === 'radar' ? 1 : 0.45; // dimmed until its forecast is there
     $('wxWhen').style.color = arr ? '#3DDC97' : '';
     $('wxPlayPath').setAttribute('d', playing && layer !== 'radar' ? PAUSEP : PLAYP);
+    var n = T - new Date().getHours(), dn = Math.floor(n / 24);
+    $('wxIn3').textContent = layer === 'radar' || !n ? '' : n < 0 ? -n + ' h ago' : 'in ' + (dn ? dn + ' d ' : '') + (n % 24 || !dn ? n % 24 + ' h' : '');
+    ticks();
+    if (card12) Array.prototype.forEach.call($('wxText').querySelectorAll('.wxcol'), function (c, i) {
+      var o = X[spotKey()], a = o && o[tab] && o[tab][i], t = midnight() + T * 3600000, len = tab === 'h12' ? 3600000 : tab === 'd3' ? 21600000 : 86400000;
+      c.classList.toggle('on', !!a && t >= a.at && t < a.at + len);
+    });
+  }
+  /** 24 ticks for the 24 hours that play: bright up to the hour shown — three bright ones after "now" = in 3 hours. */
+  function ticks() {
+    var el = $('wxTicks'), at = T - start; el.style.display = layer === 'radar' ? 'none' : 'flex';
+    if (el.children.length !== LOOP) { var s = ''; for (var i = 0; i < LOOP; i++) s += '<i></i>'; el.innerHTML = s; }
+    Array.prototype.forEach.call(el.children, function (c, i) { c.className = (i <= at && i ? 'on ' : '') + (i === at ? 'at ' : '') + (i && i % 6 === 0 ? 'g ' : '') + ((start + i) % 24 === 0 ? 'd' : ''); });
   }
   function card() {
     var hi = H.height, el = $('wxHigh');
@@ -185,7 +276,8 @@ var Wx = (function () {
     if (el.getAttribute('data-t') !== t) { el.setAttribute('data-t', t); el.innerHTML = t; fixGaps(el); }
   }
   function layers() {
-    $('wxLayers').innerHTML = LAYERS.map(function (l) { return '<button class="wxl' + (layer === l[0] ? ' on' : '') + '" data-l="' + l[0] + '" aria-label="' + l[1] + '">' + svgIcon(l[2], 30, 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"') + '<span>' + l[1] + '</span></button>'; }).join('');
+    $('wxLayers').innerHTML = LAYERS.map(function (l) { return '<button class="wxl' + (layer === l[0] ? ' on' : '') + '" data-l="' + l[0] + '" aria-label="' + l[1] + '">' + svgIcon(l[2], 30, 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"') + '<span>' + l[1] + '</span></button>'; }).join('') +
+      '<button class="wxl' + (card12 ? ' on' : '') + '" data-l="text" aria-label="Forecast in numbers">' + svgIcon(TEXTP, 30, 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"') + '<span>Text</span></button>';
     legend(); fixGaps($('wxPage'));
   }
 
@@ -247,7 +339,7 @@ var Wx = (function () {
   $('wxPlay').addEventListener('pointerup', lift); $('wxPlay').addEventListener('pointercancel', lift);
   $('wxPlay').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); toggle(); } });
 
-  $('wxLayers').addEventListener('click', function (e) { var b = e.target.closest('[data-l]'); if (!b) return; layer = b.getAttribute('data-l'); layers(); place(); ask(); });
+  $('wxLayers').addEventListener('click', function (e) { var b = e.target.closest('[data-l]'); if (!b) return; if (b.getAttribute('data-l') === 'text') { toggleText(); return; } layer = b.getAttribute('data-l'); layers(); place(); ask(); });
   function zoom(d) { if (!V) return; V.z = Math.max(4, Math.min(13, V.z + d)); place(); ask(); }
   $('wxIn').onclick = function () { zoom(1); };
   $('wxOut').onclick = function () { zoom(-1); };
@@ -255,7 +347,10 @@ var Wx = (function () {
   // Drag and pinch; the forecast follows. A tap on the car, the destination or a height goes there, or back.
   mapGestures($('wxMap'), function () { return V ? { z: V.z, cx: lon2x(V.lon, V.z), cy: lat2y(V.lat, V.z) } : null; },
     function (v) { var p = worldToLatLng(v.cx, v.cy, v.z); V = { z: v.z, lat: p[0], lon: p[1] }; focus = ''; place(); ask(); }, 4, 13,
-    { free: true, tap: function (x, y) {
+    { free: true,
+      grab: function (x, y) { if (!P || !m) return null; var q = m.p(P[0], P[1]); return Math.abs(x - q[0]) < 42 && y > q[1] - 85 && y < q[1] + 30 ? dragPin(q[0] - x, q[1] - y) : null; },
+      hold: function (x, y) { if (!V || !m) return null; P = toLL(x, y - 30); place(); return dragPin(0, -30); },
+      tap: function (x, y) {
       var best = null, bd = 60; marks.forEach(function (k) { var d = Math.sqrt((k.x - x) * (k.x - x) + (k.y - y) * (k.y - y)); if (d < bd) { bd = d; best = k; } });
       if (best) goTo(best.what);
     } });
@@ -263,7 +358,7 @@ var Wx = (function () {
   return {
     open: function () {
       T = start = new Date().getHours(); playing = true; rest = 0; V = null;
-      overview(); layers(); place(); ask();
+      overview(); layers(); if (card12) inSight(); place(); ask(); askText();
     },
     resize: function () { if (S.page === 4) { place(); ask(); } },
     /** Once a second while the page is open: the car moved, a first position, a new height warning. */
@@ -271,7 +366,12 @@ var Wx = (function () {
       if (!V && H.pos) { overview(); place(); }
       var k = (H.pos ? H.pos[0].toFixed(3) + H.pos[1].toFixed(3) : '') + route.length + (H.height ? H.height.note : '');
       if (V && k !== drawn) { drawn = k; place(); }
-      ask();
+      ask(); if (card12 && !(X[spotKey()] || {}).h12) askText();
+    },
+    onText: function (key, json) {
+      var o = null; try { o = JSON.parse(json); } catch (e) {}
+      if (o && o.h12) o.got = Date.now(); else o = X[key] && X[key].h12 ? X[key] : { bad: true, busy: !!(o && o.busy) };
+      X[key] = o; if (card12 && S.page === 4) { text(); inSight(); place(); ask(); } // the card is taller now
     },
     onData: function (json) {
       var d = null; try { d = JSON.parse(json); } catch (e) {}

@@ -240,9 +240,11 @@ function drawTiles(el, z, cx, cy, extra) {
  * how many zoom steps to add (whole steps, the tiles come in those).
  *   view(): {z, cx, cy} now (cx/cy = world pixels at zoom z under the middle), or null.
  *   opt.free: any zoom, not only whole steps; opt.tap(x, y): a tap, in the map's own pixels.
+ *   opt.grab(x, y), opt.hold(x, y): something on the map is touched, or empty map held for half a second — return
+ *   {move(x, y), end()} and the finger drags that instead of the map (a pin), or nothing.
  */
 function mapGestures(el, view, done, minZ, maxZ, opt) {
-  var pts = {}, base = { t: [0, 0], s: 1 }, seg = null, T = { t: [0, 0], s: 1 }, moved = false;
+  var pts = {}, base = { t: [0, 0], s: 1 }, seg = null, T = { t: [0, 0], s: 1 }, moved = false, G = null, holdT = 0;
   function local(e) { var r = el.getBoundingClientRect(); return [(e.clientX - r.left) / scale, (e.clientY - r.top) / scale]; }
   function snap() {
     var k = Object.keys(pts), n = k.length; if (!n) return null;
@@ -257,20 +259,27 @@ function mapGestures(el, view, done, minZ, maxZ, opt) {
     try { el.setPointerCapture(e.pointerId); } catch (x) {}
     if (!Object.keys(pts).length) { T = { t: [0, 0], s: 1 }; moved = false; }
     pts[e.pointerId] = local(e); rebase();
+    clearTimeout(holdT);
+    var one = Object.keys(pts).length === 1, q = pts[e.pointerId];
+    if (!one) { if (G) { G.end(); G = null; } return; }
+    G = opt && opt.grab ? opt.grab(q[0], q[1]) : null;
+    if (!G && opt && opt.hold) holdT = setTimeout(function () { if (!moved && Object.keys(pts).length === 1) { G = opt.hold(q[0], q[1]) || null; } }, 500);
   });
   el.addEventListener('pointermove', function (e) {
     if (!pts[e.pointerId] || !seg) return;
     pts[e.pointerId] = local(e);
+    if (G) { G.move(pts[e.pointerId][0], pts[e.pointerId][1]); return; }
     var cur = snap(), k = (seg.n > 1 && cur.n > 1 && seg.d > 10) ? cur.d / seg.d : 1;
     T.s = Math.max(0.12, Math.min(8, base.s * k));
     k = T.s / base.s;
     T.t = [cur.c[0] + k * (base.t[0] - seg.c[0]), cur.c[1] + k * (base.t[1] - seg.c[1])];
-    if (Math.abs(T.t[0]) + Math.abs(T.t[1]) > 8 || Math.abs(T.s - 1) > 0.05) moved = true;
+    if (Math.abs(T.t[0]) + Math.abs(T.t[1]) > 8 || Math.abs(T.s - 1) > 0.05) { moved = true; clearTimeout(holdT); }
     paint();
   });
   function up(e) {
     if (!pts[e.pointerId]) return;
-    delete pts[e.pointerId];
+    delete pts[e.pointerId]; clearTimeout(holdT);
+    if (G) { var g = G; G = null; g.end(); return; }
     if (Object.keys(pts).length) { rebase(); return; }
     var v = view();
     if (!moved || !v) {

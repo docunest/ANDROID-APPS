@@ -105,6 +105,9 @@ draws and shows "Dock not reachable".
 - Weather page (2026-12-22): the map fills the page, 500 km across with the route; a tap on Here / Destination goes
   there (50 km), again = back. The next 24 h play in a loop; hold play and slide without lifting = pick a time
   (days above, hours below). Two days per request, ~90 points (Open-Meteo's free limit counts points: 600/min).
+  24 ticks under the bar = the 24 h that play, bright up to the hour shown (+ "in 3 h"). Text = the forecast in
+  numbers over the map (`WeatherText.kt`): 12 h, 3 days (six-hour parts), 7 and 14 days, for the destination, else the
+  car, or whichever marker is tapped; hold the map to drop a pin, drag it, ✕ removes it.
 - Heights (`HeightWatch.kt`): forecast and height for points on the route ahead (150 km), or 7 and 15 km around.
   300 m or more of difference with worse weather there = amber on the weather pill, the maps and the weather page;
   the same weather = only told on the maps. Close up in hills the map shows temperature + height per spot.
