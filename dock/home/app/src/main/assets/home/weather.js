@@ -8,7 +8,9 @@ var Wx = (function () {
   var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   var LAYERS = [['rain', 'Rain'], ['wind', 'Wind'], ['cloud', 'Clouds'], ['radar', 'Radar']];
 
+  var own = null; // the owner's dragged centre [lat, lng], until Here / Destination is tapped
   function center() {
+    if (own) return own;
     var d = H.trip && H.trip.dest;
     if (where === 'dest' && d) return [d.lat, d.lng];
     return H.pos ? [H.pos[0], H.pos[1]] : null;
@@ -36,10 +38,13 @@ var Wx = (function () {
     $('wxWhere').innerHTML = '<button class="chip" data-w="here" ' + on(where === 'here') + '>Here</button>' + (dest ? '<button class="chip" data-w="dest" ' + on(where === 'dest') + '>Destination</button>' : '');
     $('wxLayers').innerHTML = LAYERS.map(function (l) { return '<button class="chip" data-l="' + l[0] + '" ' + on(layer === l[0]) + '>' + l[1] + '</button>'; }).join('');
   }
-  $('wxWhere').addEventListener('click', function (e) { var b = e.target.closest('[data-w]'); if (!b) return; where = b.getAttribute('data-w'); if (where === 'dest') toArrival(); chips(); draw(); ask(); });
+  $('wxWhere').addEventListener('click', function (e) { var b = e.target.closest('[data-w]'); if (!b) return; where = b.getAttribute('data-w'); own = null; if (where === 'dest') toArrival(); chips(); draw(); ask(); });
   $('wxLayers').addEventListener('click', function (e) { var b = e.target.closest('[data-l]'); if (!b) return; layer = b.getAttribute('data-l'); chips(); draw(); ask(); });
   $('wxIn').onclick = function () { Z = Math.min(10, Z + 1); draw(); ask(); };
   $('wxOut').onclick = function () { Z = Math.max(4, Z - 1); draw(); ask(); };
+  // Drag and pinch the map (owner, 2026-12-21); the forecast grid follows the new view.
+  mapGestures($('wxMap'), function () { var c = center(); return c ? { z: Z, cx: lon2x(c[1], Z), cy: lat2y(c[0], Z) } : null; },
+    function (v) { Z = v.z; own = worldToLatLng(v.cx, v.cy, v.z); draw(); ask(); }, 4, 10);
   function step(d) {
     hour += d;
     if (hour < 0) { if (day === 0) { hour = 0; return draw(); } day--; hour = 23; }
@@ -104,7 +109,7 @@ var Wx = (function () {
         img.data[i * 4] = rgba[0]; img.data[i * 4 + 1] = rgba[1]; img.data[i * 4 + 2] = rgba[2]; img.data[i * 4 + 3] = Math.round(rgba[3] * 255);
       });
       ctx.putImageData(img, 0, 0);
-      el.insertBefore(cv, el.querySelector('svg'));
+      el.querySelector('svg').parentNode.insertBefore(cv, el.querySelector('svg'));
       var cw = el.clientWidth / D.cols, ch = el.clientHeight / D.rows;
       D.cells.forEach(function (cell, i) {
         var col = i % D.cols, row = Math.floor(i / D.cols), x = (col + 0.5) * cw, y = (row + 0.5) * ch;

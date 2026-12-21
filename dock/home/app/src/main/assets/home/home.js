@@ -124,13 +124,7 @@ function activeStop() {
   var best = 0, bd = 1e9; SPLITS.forEach(function (x, i) { var d = Math.abs(x[1] - S.priW); if (d < bd) { bd = d; best = i; } }); return best;
 }
 function clampW(w) { w = Math.max(380, Math.min(1760, Math.round(w))); return w > 1700 ? 1760 : w; }
-function buildStops() {
-  var act = activeStop();
-  var html = SPLITS.map(function (x, i) { return '<button class="stop' + (i === act ? ' on' : '') + '" data-stop="' + i + '" aria-label="Priority: ' + x[0] + '"><span></span></button>'; }).join('');
-  $('stops').innerHTML = html; $('stopsMini').innerHTML = html;
-}
-function onStop(e) { var b = e.target.closest('[data-stop]'); if (!b) return; S.split = +b.getAttribute('data-stop'); S.priW = null; save(); layout(true); }
-$('stops').addEventListener('click', onStop); $('stopsMini').addEventListener('click', onStop);
+// (The priority dots are gone, owner 2026-12-21: the drag handle sizes the map.)
 
 var drag = null;
 $('drag').addEventListener('pointerdown', function (e) { $('drag').setPointerCapture(e.pointerId); drag = { x: e.clientX, w: curW() }; });
@@ -153,7 +147,6 @@ function layout(send) {
   $('second').style.display = mapOnly ? 'none' : 'flex';
   $('mapOnlyBar').style.display = mapOnly ? 'flex' : 'none';
   $('priHole').style.height = mapOnly ? 'calc(100% - 88px)' : '100%';
-  buildStops();
   // The app window: the zone minus the drag strip (and the clock strip in Map only).
   var x0 = 16 + 112 + 16, y0 = 16, x1 = x0 + w - 40, y1 = 720 - 16 - (mapOnly ? 88 : 0);
   var bg = { bgT: [0, 0, 1920, y0], bgB: [0, y1, 1920, 720], bgL: [0, y0, x0, y1], bgR: [x1, y0, 1920, y1] };
@@ -175,28 +168,16 @@ $('priHole').addEventListener('keydown', function (e) { if (e.key === 'Enter' &&
 $('priOpen').addEventListener('click', function () { if (Host) Host.tapPrimary(); });
 
 // ---------- Widget pages ----------
-var NPAGES = 8;
-function buildDots() { var h = ''; for (var i = 0; i < NPAGES; i++) h += '<span' + (i === S.page ? ' class="on"' : '') + '></span>'; $('dots').innerHTML = h; }
-/** Shows page [i] only (the others aren't drawn at all), sliding in from the side it comes from. */
+/** Shows page [i] only (the others aren't drawn at all). No swiping between pages (owner, 2026-12-21):
+    each page opens from its own button and Close goes back. */
 function scrollToPage(i, instant) {
   var pages = $('pages').children, from = S.page;
   i = Math.max(0, Math.min(pages.length - 1, i));
-  for (var k = 0; k < pages.length; k++) { pages[k].classList.remove('cur', 'inL', 'inR'); }
+  for (var k = 0; k < pages.length; k++) pages[k].classList.remove('cur');
   pages[i].classList.add('cur');
-  if (!instant && i !== from) { void pages[i].offsetWidth; pages[i].classList.add(i > from ? 'inR' : 'inL'); }
-  S.page = i; buildDots(); markStatus();
+  S.page = i; markStatus();
   if (i !== from || instant) onPage(i);
 }
-// Swipe sideways for the next / previous page.
-(function () {
-  var sx = null, sy = 0;
-  $('pages').addEventListener('pointerdown', function (e) { sx = e.clientX; sy = e.clientY; });
-  $('pages').addEventListener('pointerup', function (e) {
-    if (sx == null) return; var dx = e.clientX - sx, dy = e.clientY - sy; sx = null;
-    if (Math.abs(dx) > 90 * scale && Math.abs(dx) > Math.abs(dy) * 1.5) scrollToPage(S.page + (dx < 0 ? 1 : -1));
-  });
-  $('pages').addEventListener('pointercancel', function () { sx = null; });
-})();
 /** Status-bar items open their page at the end of the carousel; the same item again goes back (SPEC §2). */
 function toggle(i) { closePanel(); if (S.page === i) scrollToPage(S.back || 0); else { if (S.page < 3) S.back = S.page; scrollToPage(i); onPage(i); } }
 function markStatus() {
@@ -245,9 +226,63 @@ function drawTiles(el, z, cx, cy, extra) {
       if (extra) html += '<img alt="" class="rain" src="' + extra.replace('{z}', z).replace('{x}', wx).replace('{y}', ty) + '" style="left:' + Math.round(tx * 256 - ox) + 'px;top:' + Math.round(ty * 256 - oy) + 'px">';
     }
     html += '<svg width="' + w + '" height="' + h + '"></svg>';
-    el.innerHTML = html;
+    el.innerHTML = '<div class="mv">' + html + '</div>';
   }
   return { svg: el.querySelector('svg'), p: function (lat, lon) { return [lon2x(lon, z) - ox, lat2y(lat, z) - oy]; } };
+}
+
+/**
+ * Drag with one finger, pinch with two (owner, 2026-12-21). While the fingers move the drawn map moves
+ * and scales as a picture; on lift [done] gets the new view: the world pixel at the map's middle and
+ * how many zoom steps to add (whole steps, the tiles come in those).
+ *   view(): {z, cx, cy} now (cx/cy = world pixels at zoom z under the middle), or null.
+ */
+function mapGestures(el, view, done, minZ, maxZ) {
+  var pts = {}, base = { t: [0, 0], s: 1 }, seg = null, T = { t: [0, 0], s: 1 }, moved = false;
+  function local(e) { var r = el.getBoundingClientRect(); return [(e.clientX - r.left) / scale, (e.clientY - r.top) / scale]; }
+  function snap() {
+    var k = Object.keys(pts), n = k.length; if (!n) return null;
+    var x = 0, y = 0; k.forEach(function (i) { x += pts[i][0]; y += pts[i][1]; });
+    var d = n > 1 ? Math.sqrt(Math.pow(pts[k[0]][0] - pts[k[1]][0], 2) + Math.pow(pts[k[0]][1] - pts[k[1]][1], 2)) : 0;
+    return { c: [x / n, y / n], d: d, n: n };
+  }
+  function rebase() { base = { t: T.t.slice(), s: T.s }; seg = snap(); }
+  function paint() { var mv = el.querySelector('.mv'); if (mv) mv.style.transform = 'translate(' + T.t[0] + 'px,' + T.t[1] + 'px) scale(' + T.s + ')'; }
+  el.addEventListener('pointerdown', function (e) {
+    if (e.target.closest('button')) return;
+    try { el.setPointerCapture(e.pointerId); } catch (x) {}
+    if (!Object.keys(pts).length) { T = { t: [0, 0], s: 1 }; moved = false; }
+    pts[e.pointerId] = local(e); rebase();
+  });
+  el.addEventListener('pointermove', function (e) {
+    if (!pts[e.pointerId] || !seg) return;
+    pts[e.pointerId] = local(e);
+    var cur = snap(), k = (seg.n > 1 && cur.n > 1 && seg.d > 10) ? cur.d / seg.d : 1;
+    T.s = Math.max(0.12, Math.min(8, base.s * k));
+    k = T.s / base.s;
+    T.t = [cur.c[0] + k * (base.t[0] - seg.c[0]), cur.c[1] + k * (base.t[1] - seg.c[1])];
+    if (Math.abs(T.t[0]) + Math.abs(T.t[1]) > 8 || Math.abs(T.s - 1) > 0.05) moved = true;
+    paint();
+  });
+  function up(e) {
+    if (!pts[e.pointerId]) return;
+    delete pts[e.pointerId];
+    if (Object.keys(pts).length) { rebase(); return; }
+    var v = view();
+    if (!moved || !v) { T = { t: [0, 0], s: 1 }; paint(); return; }
+    var w = el.clientWidth, h = el.clientHeight;
+    var dz = Math.max(minZ - v.z, Math.min(maxZ - v.z, Math.round(Math.log(T.s) / Math.LN2))), f = Math.pow(2, dz);
+    // The point now in the middle of the picture, in the old map's pixels.
+    var px = (w / 2 - T.t[0]) / T.s, py = (h / 2 - T.t[1]) / T.s;
+    var nv = { z: v.z + dz, cx: (v.cx - w / 2 + px) * f, cy: (v.cy - h / 2 + py) * f };
+    T = { t: [0, 0], s: 1 }; paint();
+    done(nv);
+  }
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+}
+function worldToLatLng(x, y, z) {
+  var n = Math.pow(2, z) * 256, m = Math.PI - 2 * Math.PI * y / n;
+  return [180 / Math.PI * Math.atan(0.5 * (Math.exp(m) - Math.exp(-m))), x / n * 360 - 180];
 }
 
 // ---------- Travel overview: every drive, the car, the route left (owner, 2026-12-20) ----------
@@ -312,11 +347,15 @@ function drawSegs(ctx, segs, m, w, h, color, width) {
   });
   ctx.stroke();
 }
+// The owner's own view (dragged or pinched), kept until "Center": {z, cx, cy} in world pixels; null = framed by itself.
+var TV = null, travelView = null;
+mapGestures($('travelMap'), function () { return travelView; }, function (v) { TV = v; $('travelCenter').style.display = 'flex'; drawTravel(true); }, 4, 18);
+$('travelCenter').addEventListener('click', function () { TV = null; $('travelCenter').style.display = 'none'; drawTravel(true); });
 function drawTravel(force) {
   var el = $('travelMap'); if (!el.clientWidth || !H.pos || S.page !== 0) return;
   loadDrives();
   // Redraw only when something moved (it's on screen all the time).
-  var k = DRV.p + ':' + DRV.t + ':' + route.length + ':' + H.pos[0].toFixed(4) + ':' + H.pos[1].toFixed(4) + ':' + el.clientWidth;
+  var k = DRV.p + ':' + DRV.t + ':' + route.length + ':' + H.pos[0].toFixed(4) + ':' + H.pos[1].toFixed(4) + ':' + el.clientWidth + ':' + (TV ? TV.z + ',' + Math.round(TV.cx) + ',' + Math.round(TV.cy) : '');
   if (!force && k === travelKey) return; travelKey = k;
   // Frame: this start's drive + the route left + the car.
   var pts = [[H.pos[0], H.pos[1]]].concat(route);
@@ -327,12 +366,14 @@ function drawTravel(force) {
   // Margins: the stats card covers the bottom ~100 px.
   while (z > 5 && (lon2x(maxLo, z) - lon2x(minLo, z) > el.clientWidth - 100 || lat2y(minLa, z) - lat2y(maxLa, z) > el.clientHeight - 170)) z--;
   var cx = (lon2x(minLo, z) + lon2x(maxLo, z)) / 2, cy = (lat2y(minLa, z) + lat2y(maxLa, z)) / 2 + 50;
+  if (TV) { z = TV.z; cx = TV.cx; cy = TV.cy; }
+  travelView = { z: z, cx: cx, cy: cy };
   var m = drawTiles(el, z, cx, cy), w = el.clientWidth, h = el.clientHeight;
   var ox = cx - w / 2, oy = cy - h / 2, n = Math.pow(2, z) * 256;
   m.ll = function (px, py) { var lo = (px + ox) / n * 360 - 180, yy = Math.PI - 2 * Math.PI * (py + oy) / n; return [180 / Math.PI * Math.atan(0.5 * (Math.exp(yy) - Math.exp(-yy))), lo]; };
   // History on a canvas under the svg.
   var cv = el.querySelector('canvas.trk');
-  if (!cv) { cv = document.createElement('canvas'); cv.className = 'trk'; el.insertBefore(cv, m.svg); }
+  if (!cv) { cv = document.createElement('canvas'); cv.className = 'trk'; m.svg.parentNode.insertBefore(cv, m.svg); }
   // Only when the tiles were laid again or the history changed (the canvas stays aligned with the tiles).
   var ck = el.getAttribute('data-k') + '|' + DRV.p + ':' + DRV.t;
   if (cv.getAttribute('data-ck') !== ck) {
@@ -535,5 +576,5 @@ window.onDock = function (name, json) {
 };
 
 // ---------- Start ----------
-buildRail(); buildStops(); scrollToPage(0, true); tickClock(); fixGaps(); fit();
+buildRail(); scrollToPage(0, true); tickClock(); fixGaps(); fit();
 setTimeout(function () { layout(true); }, 300); // after fonts and the first real size

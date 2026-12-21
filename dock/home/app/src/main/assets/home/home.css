@@ -55,12 +55,9 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .lit1 .a1,.lit2 .a1,.lit2 .a2,.lit3 .a1,.lit3 .a2,.lit3 .a3{stroke:#3DDC97 !important}
 
 /* Only the current widget page exists on screen (no carousel of 8 live pages): a short slide/fade in. */
-.pages{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:pan-y}
+.pages{flex:1;min-height:0;position:relative;overflow:hidden}
 .page{position:absolute;left:0;top:0;width:100%;height:100%;box-sizing:border-box;min-height:0;min-width:0}
 .page:not(.cur){display:none !important}
-.page.inR{animation:inR .22s ease-out}.page.inL{animation:inL .22s ease-out}
-@keyframes inR{from{opacity:0;transform:translateX(32px)}to{opacity:1;transform:none}}
-@keyframes inL{from{opacity:0;transform:translateX(-32px)}to{opacity:1;transform:none}}
 /* Long press on Home: restarting the primary app */
 .nav.restart{animation:blink .6s steps(2,start) infinite;border-color:#FF8A3D}
 @keyframes blink{50%{background:rgba(255,138,61,0.35)}}
@@ -88,7 +85,10 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .rbtn.play{border:none;background:#2E8BFF;color:#FFFFFF;box-shadow:0 0 28px rgba(46,139,255,0.45)}
 .rbtn.rec{border-color:rgba(255,107,107,0.6);background:rgba(255,107,107,0.12)}
 .travel{position:relative;overflow:hidden;min-height:0}
-.osm{position:relative;overflow:hidden;background:#09101A}
+.osm{position:relative;overflow:hidden;background:#09101A;touch-action:none}
+/* Map content moves as one piece while a finger drags or pinches (mapGestures). */
+.osm .mv{position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:0 0}
+.mapctr{position:absolute;top:12px;left:12px;background:rgba(6,10,16,0.88)}
 .travel .osm{position:absolute;left:0;top:0;right:0;bottom:0}
 .osm img{position:absolute;width:256px;height:256px;filter:brightness(.55) saturate(.6) hue-rotate(180deg) invert(1) brightness(.9) contrast(.9)}
 .osm img.rain{filter:none;opacity:.75}
@@ -114,10 +114,7 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .bar{height:10px;border-radius:5px;background:rgba(255,255,255,0.1)}
 .bar div{height:10px;border-radius:5px;background:#2E8BFF;width:0}
 
-.panel{position:absolute;left:0;right:0;top:96px;bottom:68px;box-sizing:border-box;padding:14px;background:#0B1017;display:none;z-index:2}
-.bottombar{flex:none;height:56px;display:flex;align-items:center;justify-content:space-between}
-.bottombar .hg8 span{width:14px;height:14px;border-radius:7px;background:rgba(255,255,255,0.3)}
-.bottombar .hg8 span.on{background:#E6ECF3}
+.panel{position:absolute;left:0;right:0;top:96px;bottom:0;box-sizing:border-box;padding:14px;background:#0B1017;display:none;z-index:2}
 .stops{display:flex;align-items:center;height:56px;padding:0 6px;border-radius:28px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12)}
 .stop{width:52px;height:56px;border:none;background:transparent;display:flex;align-items:center;justify-content:center;padding:0}
 .stop span{width:12px;height:12px;border-radius:14px;background:rgba(255,255,255,0.4)}

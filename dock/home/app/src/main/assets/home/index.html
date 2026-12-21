@@ -27,7 +27,6 @@
   <button id="drag" class="drag" aria-label="Resize map. Drag sideways, or use left and right arrows"><span></span></button>
   <div id="mapOnlyBar" class="maponly">
     <span class="clock" style="font-family:'Barlow Condensed',sans-serif;font-size:36px;font-weight:600">--:--</span>
-    <div class="stops" id="stopsMini"></div>
   </div>
 </section>
 
@@ -53,6 +52,7 @@
     <div class="page grid2 home0">
       <div class="tile span2 travel">
         <div id="travelMap" class="osm"></div>
+        <button id="travelCenter" class="chip mapctr" style="display:none">Center</button>
         <button id="poiBtn" class="chip poibtn" aria-pressed="false" aria-label="Points of interest"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z M12 6.5a2.5 2.5 0 1 1 0 5a2.5 2.5 0 1 1 0-5"></path></svg></button>
         <div class="stats">
           <div class="stat"><span style="color:#3DDC97">Driven</span><b id="tDriven">0 km</b></div>
@@ -171,10 +171,6 @@
     <div id="panelBody" style="flex:1;min-height:0" class="scrolly"></div>
   </div>
 
-  <div class="bottombar">
-    <div class="hg8" id="dots" style="padding-left:8px;align-items:center" aria-hidden="true"></div>
-    <div class="stops" id="stops" role="group" aria-label="Screen priority"></div>
-  </div>
 </section>
 </div>
 </div>

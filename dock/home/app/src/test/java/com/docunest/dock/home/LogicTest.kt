@@ -258,3 +258,27 @@ class DrivesTest {
         assertEquals(3, DriveRules.encode(segs).split(' ').size)
     }
 }
+
+/** Turning the iDrive knob on the keyboard: key by key along each row, on to the next row, round in a loop. */
+class KnobStepTest {
+    private val g = com.docunest.dock.home.keyboard.KeyGrid
+    private val P = com.docunest.dock.home.keyboard.KeyGrid::Pos
+
+    @Test fun walksTheRowThenTheNext() {
+        val page = g.LETTERS
+        assertEquals(P(0, 1), g.step(page, P(0, 0), true))
+        assertEquals(P(1, 0), g.step(page, P(0, page[0].lastIndex), true)) // end of "1…0" → "q"
+        assertEquals(P(0, page[0].lastIndex), g.step(page, P(1, 0), false)) // back from "q" → "0"
+    }
+
+    @Test fun loopsRound() {
+        val page = g.LETTERS
+        val last = P(page.lastIndex, page.last().lastIndex)
+        assertEquals(P(0, 0), g.step(page, last, true))
+        assertEquals(last, g.step(page, P(0, 0), false))
+        // A full turn visits every key once and comes back.
+        var p = P(0, 0); val seen = mutableSetOf<com.docunest.dock.home.keyboard.KeyGrid.Pos>()
+        repeat(page.sumOf { it.size }) { seen += p; p = g.step(page, p, true) }
+        assertEquals(page.sumOf { it.size }, seen.size); assertEquals(P(0, 0), p)
+    }
+}

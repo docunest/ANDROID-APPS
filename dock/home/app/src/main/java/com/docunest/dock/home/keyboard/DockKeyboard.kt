@@ -76,8 +76,11 @@ class DockKeyboard : InputMethodService() {
     private fun onController(ev: McuKeys.Ev) {
         if (!::keys.isInitialized || !isInputViewShown || minimized || !ev.pressed) return
         val done = when (ev.code) {
-            0x01, 0x07 -> { keys.move(KeyGrid.Dir.UP); true }    // push up / wheel left
-            0x02, 0x06 -> { keys.move(KeyGrid.Dir.DOWN); true }  // push down / wheel right
+            0x01 -> { keys.move(KeyGrid.Dir.UP); true }    // push up
+            0x02 -> { keys.move(KeyGrid.Dir.DOWN); true }  // push down
+            // Turning the knob: key by key along each row, then the next row, round in a loop (owner, 2026-12-21).
+            0x06 -> { keys.step(true); true }               // wheel right
+            0x07 -> { keys.step(false); true }              // wheel left
             0x03 -> { keys.move(KeyGrid.Dir.LEFT); true }
             0x04 -> { keys.move(KeyGrid.Dir.RIGHT); true }
             0x05 -> { keys.focused()?.let { onKey(it) } ?: keys.showFocus(); true }
@@ -244,8 +247,10 @@ class DockKeyboard : InputMethodService() {
         }
         keys.pressAt = event.eventTime
         when (event.keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> keys.move(KeyGrid.Dir.UP)
-            KeyEvent.KEYCODE_DPAD_DOWN -> keys.move(KeyGrid.Dir.DOWN)
+            // The KSW service turns the knob into DPAD up (wheel left) / down (wheel right); pushes come as
+            // PUSH_UP / PUSH_DOWN. Turning walks the keys in reading order, looping (owner, 2026-12-21).
+            KeyEvent.KEYCODE_DPAD_UP -> keys.step(false)
+            KeyEvent.KEYCODE_DPAD_DOWN -> keys.step(true)
             KeyEvent.KEYCODE_DPAD_LEFT -> keys.move(KeyGrid.Dir.LEFT)
             KeyEvent.KEYCODE_DPAD_RIGHT -> keys.move(KeyGrid.Dir.RIGHT)
             KeyEvent.KEYCODE_TAB -> keys.step(!event.isShiftPressed)
