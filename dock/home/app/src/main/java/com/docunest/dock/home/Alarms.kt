@@ -263,8 +263,10 @@ object Ringer {
             addView(button("+5 min", Color.rgb(40, 52, 68)) { Alarms.snooze(c, i.id) }, LinearLayout.LayoutParams(-2, dp(72)).apply { rightMargin = dp(10) })
             addView(button("Stop", Color.rgb(46, 139, 255)) { Alarms.remove(c, i.id) }, LinearLayout.LayoutParams(-2, dp(72)))
         }
+        // Its real width: with "wrap content" Android squeezes a floating window to dialog width and Stop was cut off.
+        box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         val p = WindowManager.LayoutParams(
-            -2, -2, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            minOf(box.measuredWidth, c.resources.displayMetrics.widthPixels), -2, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
             PixelFormat.TRANSLUCENT,
