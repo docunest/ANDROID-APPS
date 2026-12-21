@@ -126,6 +126,19 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         }
     }
 
+    /** After something started the app again (a destination sent to Waze): still on our display? Else move it back. */
+    fun recheck() {
+        val p = pkg ?: return
+        if (failed != null) return
+        worker.execute {
+            val l = StackList.parse(DockLink.root(app, "am stack list").orEmpty())
+            if (l.any { it.pkg == p && it.displayId == displayId }) return@execute
+            HomeLog.add("ZONE", "$p left the map area — putting it back")
+            hosted = false
+            runCatching { host(p, null) }.onFailure { fail("recheck: ${it.message}") }
+        }
+    }
+
     /** Car home really closes: the app goes back to the main screen by itself (no DESTROY flag). */
     fun release() {
         runCatching { display?.release() }

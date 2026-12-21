@@ -552,8 +552,16 @@ class HomeActivity : Activity() {
             else if (q.isNotBlank()) "https://waze.com/ul?q=${android.net.Uri.encode(q)}&ll=$lat,$lng&navigate=yes"
             else "https://waze.com/ul?ll=$lat,$lng&navigate=yes"
             main.post {
-                runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).setPackage(Zone.WAZE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).setPackage(Zone.WAZE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                // Waze in the map area: open the destination there, or Android starts a new Waze window on the
+                // main screen and Waze leaves the map area (2026-12-21, route restored after a start).
+                val inZone = embed.active && embed.pkg == Zone.WAZE && embed.displayId >= 0
+                val opts = if (inZone) android.app.ActivityOptions.makeBasic().setLaunchDisplayId(embed.displayId).toBundle() else null
+                runCatching { startActivity(i, opts) }
+                    .recoverCatching { if (opts != null) startActivity(i) else throw it }
                     .onFailure { HomeLog.add("NAV", "Waze: ${it.message}") }
+                // Whatever Android did with it: Waze back into the map area.
+                if (inZone) main.postDelayed({ embed.recheck() }, 2500)
             }
         }
 
