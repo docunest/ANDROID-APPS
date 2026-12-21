@@ -78,7 +78,9 @@ var RAIL = [
   ['Explore', 'M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18 M15.5 8.5l-2 5-5 2 2-5z'],
   ['Video', 'M3 6h12v12H3z M15 10l6-3v10l-6-3z'],
   ['Apps', 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z'],
-  ["What's here", 'M6 4h3v7 M15 4h3v7 M3 15a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M14 15a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M10 15h4']
+  ["What's here", 'M6 4h3v7 M15 4h3v7 M3 15a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M14 15a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M10 15h4'],
+  // The car's camera (owner, 2026-12-21): same as the KSW launcher's DVR button.
+  ['DVR', 'M3 7h4l2-3h6l2 3h4v12H3z M12 9.5a3.5 3.5 0 1 1 0 7a3.5 3.5 0 1 1 0-7']
 ];
 var WX = { rain: 'M7 15a4 4 0 1 1 .9-7.9A6 6 0 0 1 19 9a3.5 3.5 0 0 1 0 7H7 M8 19l-1 2 M12 19l-1 2 M16 19l-1 2', sun: 'M12 8a4 4 0 1 1 0 8a4 4 0 1 1 0-8 M12 2v2 M12 20v2 M4.9 4.9l1.4 1.4 M17.7 17.7l1.4 1.4 M2 12h2 M20 12h2 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4', cloud: 'M7 18a4 4 0 1 1 .9-7.9A6 6 0 0 1 19 12a3.5 3.5 0 0 1 0 7H7', warn: 'M12 3L2 20h20Z M12 10v4 M12 17v.5' };
 var WXC = { rain: '#9CC8FF', sun: '#FFB27F', cloud: '#B6C1CE', warn: '#FF6B6B' };
@@ -110,6 +112,7 @@ $('rail').addEventListener('click', function (e) {
 function pickRail(name) {
   if (name === 'Home') { closePanel(); return; }
   if (name === 'Video') { openPanel('Video'); return; }
+  if (name === 'DVR') { if (Host && Host.dvr) Host.dvr(); return; }
   openPanel(name);
 }
 

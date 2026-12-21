@@ -36,6 +36,9 @@ object DockLink {
     }
 }
 
+/** Dock's HomeLink.DVR_COMMAND, the same text: the KSW launcher's DVR button (camera video). */
+const val DVR_COMMAND = "service call wits_pms 1 s16 '{\"command\":1,\"subCommand\":609}'"
+
 /** Car home's own short log (newest last), shown on the Wi-Fi/GPS pages and copied to Dock's debug log. */
 object HomeLog {
     private val lines = ArrayDeque<String>()

@@ -470,6 +470,12 @@ class HomeActivity : Activity() {
         }
 
         @JavascriptInterface fun apps(): String = AppList.json(this@HomeActivity)
+
+        /** Menu "DVR": the car's camera video, as the KSW launcher's DVR button does (Dock runs it as root). */
+        @JavascriptInterface
+        fun dvr() {
+            io.post { HomeLog.add("HOME", "DVR: ${if (DockLink.root(this@HomeActivity, DVR_COMMAND) != null) "camera on" else "failed (${DockLink.lastError ?: "Dock refused"})"}") }
+        }
         /** Drive history for the travel map: "past" or "today" (see [Drives.json]). */
         @JavascriptInterface fun drives(part: String): String = runCatching { Drives.json(part) }.getOrDefault("{}")
 

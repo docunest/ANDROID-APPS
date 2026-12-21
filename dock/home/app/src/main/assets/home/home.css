@@ -26,8 +26,8 @@ button:disabled{opacity:.4;cursor:default}
 body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 
 /* Menu strip */
-.rail{width:112px;flex:none;display:flex;flex-direction:column;gap:12px;overflow-y:auto;scrollbar-width:none}.rail::-webkit-scrollbar{display:none}
-.nav{flex:none;height:104px;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#B6C1CE;background:rgba(255,255,255,0.03);border:2px solid rgba(255,255,255,0.06);padding:0}
+.rail{width:112px;flex:none;display:flex;flex-direction:column;gap:10px;overflow-y:auto;scrollbar-width:none}.rail::-webkit-scrollbar{display:none}
+.nav{flex:1 1 0;min-height:0;height:auto;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#B6C1CE;background:rgba(255,255,255,0.03);border:2px solid rgba(255,255,255,0.06);padding:0}
 .nav.on{color:#FFFFFF;background:rgba(46,139,255,0.16);border-color:#2E8BFF;box-shadow:0 0 24px rgba(46,139,255,0.35)}
 .nav span{font-size:18px;font-weight:600;text-align:center;line-height:1.1}
 

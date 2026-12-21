@@ -251,6 +251,8 @@ class HomeLink : ContentProvider() {
     companion object {
         private val main by lazy { Handler(Looper.getMainLooper()) }
         const val HOME_PACKAGE = "com.docunest.dock.home"
+        /** The KSW launcher's DVR button (LauncherViewModel.openDvr, DVR_Type 1): the car's camera video on screen. */
+        const val DVR_COMMAND = "service call wits_pms 1 s16 '{\"command\":1,\"subCommand\":609}'"
 
         private val component = Regex("[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+")
         private val ROOT_ALLOWED = listOf(
@@ -278,6 +280,8 @@ class HomeLink : ContentProvider() {
             // Long press on Car home's Home: restart the primary app (only navigation apps).
             Regex("am force-stop (com\\.waze|com\\.google\\.android\\.apps\\.maps|net\\.osmand|net\\.osmand\\.plus|app\\.organicmaps)"),
             Regex("am stack move-task \\d+ \\d+ (true|false)"),
+            // Car home's DVR button: exactly what the KSW launcher's DVR sends (wits_pms command 1/609, camera video).
+            Regex(Regex.escape(DVR_COMMAND)),
         )
 
         /** Exactly one allowed command: no `;`, pipes or substitutions can sneak through a full match. */

@@ -23,6 +23,7 @@ class HomeLinkTest {
             "am display move-stack 25 7",
             "wm set-fix-to-user-rotation -d 7 enabled",
             "wm set-user-rotation lock -d 7 0",
+            HomeLink.DVR_COMMAND,
             "input -d 7 tap 100 200",
             "input -d 7 swipe 1 2 3 4 300",
             "am force-stop com.waze",
@@ -48,6 +49,8 @@ class HomeLinkTest {
             "am display move-stack 25 7; reboot",
             "wm set-fix-to-user-rotation -d 7 enabled; reboot",
             "wm size 100x100",
+            HomeLink.DVR_COMMAND + "; reboot",
+            "service call wits_pms 1 s16 '{\"command\":1,\"subCommand\":610}'",
             "wm set-user-rotation lock -d 0 1 && reboot",
             "",
         ).forEach { assertFalse(it, HomeLink.rootAllowed(it)) }
