@@ -2,11 +2,7 @@
    Same layout as Apps: the menu strip and the map stay; big rows, nearest first, no typing. */
 'use strict';
 var Panels = (function () {
-  var data = {}, loading = {}, sel = null, exploreKind = 'all', bmKind = 'all', packs = null, packsAsked = 0;
-  // Dock's place kinds (Store.kt Kinds), in its order.
-  var BM = [['camp', '⛺', 'Campsites'], ['grocery', '🛒', 'Grocery'], ['fuel', '⛽', 'Fuel'], ['parking', '🅿️', 'Parking'], ['shopping', '🛍️', 'Shopping'],
-    ['eat', '🍴', 'Eat'], ['services', '🔧', 'Services'], ['sight', '📍', 'Sights'], ['town', '🏘️', 'Towns'], ['other', '❔', 'Other']];
-
+  var data = {}, loading = {}, sel = null, exploreKind = 'all', packs = null, packsAsked = 0;
   function load(name) { if (!Host || loading[name]) return; loading[name] = 1; Host.panelLoad(name); }
   function bodyRect() { return $('panelBody').getBoundingClientRect(); }
   function dist(lat, lng) {
@@ -25,54 +21,164 @@ var Panels = (function () {
   function ago(t) { if (!t) return ''; var m = Math.round((Date.now() - t) / 60000); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; }
   function wait(msg) { return '<div class="empty">' + msg + '</div>'; }
 
-  // ---- Bookmarks: the places sent to the car (Dock's list) ----
-  // Only places on the map: sent web and YouTube links have no location and live in Video/Radio (owner, 2026-12-21).
-  function bmPlaces() { return (data.bookmarks || []).filter(function (p) { return p.lat != null && p.lng != null; }); }
-  function bmTime(p) { return Math.max(p.opened || 0, p.created || 0); }
-  /** The campsite sent or opened last: always first in the list (owner, 2026-12-21). */
-  function lastCamp(list) {
-    var c = null;
-    list.forEach(function (p) { if ((p.category || 'other') === 'camp' && (!c || bmTime(p) > bmTime(c))) c = p; });
-    return c;
+  // ---- Bookmarks (owner, 2026-12-22): big, and only what still matters (BookmarkList.kt picks it) ----
+  // Tap = drive there. Hold = its map over Waze; the finger can slide on to other places, lifting closes it,
+  // sliding onto the map keeps it open. "More" = everything, with a search.
+  var bmAll = false, bmQ = '';
+  function bmPlain(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+  function bmList() {
+    var d = data.bookmarks || {}, all = d.places || [], by = {};
+    all.forEach(function (p) { by[p.id] = p; });
+    if (!bmAll) return (d.short || []).map(function (id) { return by[id]; }).filter(Boolean);
+    var words = bmPlain(bmQ).split(/\s+/).filter(Boolean);
+    return all.filter(function (p) { var t = bmPlain(p.title + ' ' + p.address + ' ' + p.city); return words.every(function (w) { return t.indexOf(w) >= 0; }); })
+      .sort(function (a, b) { return Math.max(b.opened, b.created) - Math.max(a.opened, a.created); });
+  }
+  function bmTown(p) { return [p.city, p.region].filter(Boolean).join(', '); }
+  function bmKm(p) {
+    var m = dist(p.lat, p.lng); if (m == null) return '';
+    var n = m < 950 ? Math.round(m / 50) * 50 : m < 9950 ? (m / 1000).toFixed(1) : Math.round(m / 1000);
+    return '<small>' + bearing(p.lat, p.lng) + '</small> ' + n + ' <small>' + (m < 950 ? 'm' : 'km') + '</small>';
+  }
+  function bmIcon(p) { return p.camp ? '⛺' : String(p.icon || '').split(' ')[0].replace('❔', '📍') || '📍'; }
+  function bmRows(l) {
+    return l.map(function (p) {
+      var fresh = !p.opened && Date.now() - p.created < 86400000;
+      return '<button class="bm' + (p.camp ? ' camp' : '') + (fresh ? ' new' : '') + '" data-bm="' + esc(p.id) + '"><span class="ic">' + bmIcon(p) + '</span><span class="tx"><span class="t ell">' + esc(p.title) + '</span><span class="c ell">' + esc(bmTown(p) || (p.lat == null ? 'exact spot not known' : '')) + '</span></span><span class="km">' + bmKm(p) + '</span></button>';
+    }).join('');
+  }
+  function bmGo(p) {
+    if (!Host || !p) return;
+    Host.navigate(p.title, p.address || '', p.lat == null ? NaN : p.lat, p.lng == null ? NaN : p.lng);
+    if (Host.placeOpened) Host.placeOpened(p.id);
+    closePanel();
   }
   PANELS.Bookmarks = {
     title: 'Bookmarks',
-    enter: function () { loading.bookmarks = 0; delete data.bookmarks; load('bookmarks'); },
-    // Filter by kind, as in Dock's list: only kinds that have places, with how many.
-    tools: function () {
-      var d = bmPlaces(), n = {};
-      d.forEach(function (p) { var k = p.category || 'other'; n[k] = (n[k] || 0) + 1; });
-      var chip = function (k, label) { return '<button class="chip" data-bk="' + k + '" style="border-color:' + (bmKind === k ? '#2E8BFF' : 'rgba(255,255,255,0.14)') + '">' + label + '</button>'; };
-      return chip('all', 'All ' + d.length) + BM.filter(function (b) { return n[b[0]]; }).map(function (b) { return chip(b[0], b[1] + ' ' + b[2] + ' ' + n[b[0]]); }).join('');
-    },
-    onTool: function (e) { var b = e.target.closest('[data-bk]'); if (b) { bmKind = b.getAttribute('data-bk'); renderPanel(); } },
+    enter: function () { bmAll = false; bmQ = ''; loading.bookmarks = 0; delete data.bookmarks; load('bookmarks'); },
+    leave: function () { pvClose(); },
+    tools: function () { return bmAll ? '<button class="chip" data-less="1">◀ Short list</button>' : ''; },
+    onTool: function (e) { if (e.target.closest('[data-less]')) { bmAll = false; bmQ = ''; renderPanel(); $('panelBody').scrollTop = 0; } },
     render: function (body) {
       var d = data.bookmarks;
+      if (PV.p) return; // a place's map is open: the rows under the finger stay
       if (d === undefined) { body.innerHTML = wait('Loading places sent to the car…'); return; }
       if (d === null) { body.innerHTML = wait("Dock isn't answering, so the places can't be read."); return; }
-      d = bmPlaces();
-      var camp = lastCamp(d);
-      var list = d.filter(function (p) { return bmKind === 'all' || (p.category || 'other') === bmKind; }).sort(function (a, b) {
-        if (camp && (a === camp || b === camp)) return a === camp ? -1 : 1;
-        if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-        if (a['new'] !== b['new']) return a['new'] ? -1 : 1;
-        return bmTime(b) - bmTime(a);
-      });
-      if (!list.length) { body.innerHTML = wait(d.length ? 'No places of this kind.' : 'Nothing sent to the car yet. Share a place from the phone to MapPal.'); return; }
-      body.innerHTML = '<div class="vg8">' + list.slice(0, 200).map(function (p, i) {
-        var info = [p.icon, where(p.lat, p.lng), p.address, p['new'] ? 'new' : ago(p.created)].filter(Boolean).join(' · ');
-        return '<div class="row' + (p['new'] ? ' on' : '') + '"><button class="main" data-nav="' + i + '"><span class="t ell">' + (p === camp ? '⛺ Last campsite: ' : p.pinned ? '★ ' : '') + esc(p.title) + '</span><span class="i ell">' + esc(info) + '</span></button>' +
-          (p.lat != null ? '<button class="chip" data-maps="' + i + '">Maps</button>' : '') + '</div>';
-      }).join('') + '</div>';
-      PANELS.Bookmarks.list = list;
+      if (bmAll) {
+        body.innerHTML = '<div class="vg10"><input id="bmQ" class="bmq" type="text" placeholder="Search name or town" autocomplete="off" aria-label="Search places"><div id="bmRows" class="vg10"></div></div>';
+        $('bmQ').value = bmQ;
+        $('bmQ').addEventListener('input', function () { bmQ = this.value; bmFill(); });
+        bmFill(); return;
+      }
+      var l = bmList();
+      body.innerHTML = '<div class="vg10">' + (bmRows(l) || wait('Nothing near or new. Share a place from the phone to MapPal.')) + '<button class="chip bmmore" data-more="1">More</button></div>';
     },
     onClick: function (e) {
-      var b = e.target.closest('button'); if (!b || !Host) return; var list = PANELS.Bookmarks.list || [];
-      var p = list[+(b.getAttribute('data-nav') || b.getAttribute('data-maps'))]; if (!p) return;
-      if (b.hasAttribute('data-nav')) { Host.navigate(p.title, p.address || '', p.lat == null ? NaN : p.lat, p.lng == null ? NaN : p.lng); closePanel(); }
-      else { var r = bodyRect(); Host.mapsBeside(p.title, p.lat, p.lng, r.left, r.top, r.right, r.bottom, window.devicePixelRatio || 1); }
+      if (PV.swallow) { PV.swallow = false; return; }
+      if (e.target.closest('[data-more]')) { bmAll = true; renderPanel(); $('panelBody').scrollTop = 0; return; }
+      var b = e.target.closest('[data-bm]'); if (b) bmGo(bmById(b.getAttribute('data-bm')));
     }
   };
+  function bmFill() { $('bmRows').innerHTML = bmRows(bmList().slice(0, 150)) || wait('Nothing found.'); fixGaps($('bmRows')); }
+  function bmById(id) { return ((data.bookmarks || {}).places || []).filter(function (p) { return p.id === id; })[0]; }
+
+  // The held place on a map, over the primary app ----
+  var PV = { p: null, lock: false, hold: null, V: null, swallow: false, made: false };
+  function pvOpen(p) {
+    var el = $('placeView');
+    if (!PV.made) {
+      PV.made = true;
+      el.innerHTML = '<div id="pvMap" class="osm"></div><div class="pvtop"><span class="t" id="pvT"></span><span class="c" id="pvC"></span><span class="a" id="pvA"></span></div><div class="pvbot" id="pvB"></div>';
+      mapGestures($('pvMap'), function () { return PV.V; }, function (v) { PV.V = v; pvDraw(); }, 3, 18, { free: true });
+      $('pvB').addEventListener('click', function (e) {
+        var b = e.target.closest('[data-pv]'), q = PV.p; if (!b || !q) return; var a = b.getAttribute('data-pv');
+        if (a === 'go') bmGo(q);
+        else if (a === 'close') pvClose();
+        else if (a === 'g') { pvClose(); var r = bodyRect(); Host.mapsBeside(q.title, q.lat, q.lng, r.left, r.top, r.right, r.bottom, window.devicePixelRatio || 1); }
+        else if (a === 'camp') { q.camp = !q.camp; if (Host && Host.placeCamp) Host.placeCamp(q.id, q.camp); PV.dirty = true; pvButtons(); }
+      });
+    }
+    if (!PV.p) {
+      var w = Math.min(curW() - 24, 1736);
+      el.style.left = '144px'; el.style.top = '16px'; el.style.width = w + 'px'; el.style.height = '688px'; el.style.display = 'block';
+      if (Host && Host.overMap) Host.overMap(true); // Waze runs on underneath
+    }
+    if (PV.p === p) return;
+    PV.p = p; PV.V = null;
+    $('pvT').textContent = bmIcon(p) + ' ' + p.title;
+    var m = dist(p.lat, p.lng); $('pvC').textContent = [m == null ? '' : bearing(p.lat, p.lng) + ' ' + km(m), bmTown(p)].filter(Boolean).join(' · ');
+    $('pvA').textContent = p.address || (p.lat == null ? 'No address or exact spot: Waze searches it by name' : 'No address known, only the spot on the map');
+    Array.prototype.forEach.call(document.querySelectorAll('.bm'), function (b) { b.classList.toggle('held', b.getAttribute('data-bm') === p.id); });
+    pvDraw(); pvButtons();
+  }
+  function pvButtons() {
+    $('placeView').classList.toggle('lock', PV.lock);
+    $('pvB').innerHTML = !PV.lock ? '<span class="pvhint">Slide onto the map to keep it open</span>'
+      : '<button class="chip go" data-pv="go">Drive there</button>' + (PV.p.lat != null ? '<button class="chip" data-pv="g">Google Maps</button>' : '') +
+        '<button class="chip" data-pv="camp">' + (PV.p.camp ? 'Not a campsite' : '⛺ It\'s a campsite') + '</button><button class="chip" data-pv="close">Close</button>';
+    fixGaps($('placeView'));
+  }
+  /** The car and the place, both in view, between the texts above and the buttons below. */
+  function pvDraw() {
+    var el = $('pvMap'), p = PV.p, w = el.clientWidth, h = el.clientHeight, pts = [];
+    if (H.pos) pts.push([H.pos[0], H.pos[1]]); if (p.lat != null) pts.push([p.lat, p.lng]);
+    if (!pts.length) { el.innerHTML = ''; el.removeAttribute('data-k'); return; }
+    if (!PV.V) {
+      var a = pts[0], b = pts[pts.length - 1], z = 14.5, padT = 190, padB = 110, sx = Math.abs(lon2x(a[1], 0) - lon2x(b[1], 0)), sy = Math.abs(lat2y(a[0], 0) - lat2y(b[0], 0));
+      if (sx > 0) z = Math.min(z, Math.log((w - 140) / sx) / Math.LN2); if (sy > 0) z = Math.min(z, Math.log((h - padT - padB - 40) / sy) / Math.LN2);
+      z = Math.max(3, z);
+      PV.V = { z: z, cx: (lon2x(a[1], z) + lon2x(b[1], z)) / 2, cy: (lat2y(a[0], z) + lat2y(b[0], z)) / 2 - (padT - padB) / 2 };
+    }
+    var m = drawTiles(el, PV.V.z, PV.V.cx, PV.V.cy), s = '';
+    var c = H.pos && m.p(H.pos[0], H.pos[1]), q = p.lat != null && m.p(p.lat, p.lng);
+    if (c && q) s += '<path d="M' + c[0] + ' ' + c[1] + ' L' + q[0] + ' ' + q[1] + '" stroke="#9CC8FF" stroke-width="4" stroke-dasharray="4 12" stroke-linecap="round"></path>';
+    if (c) s += '<circle cx="' + c[0] + '" cy="' + c[1] + '" r="24" fill="#2E8BFF" opacity="0.3"></circle><circle cx="' + c[0] + '" cy="' + c[1] + '" r="12" fill="#FFFFFF" stroke="#2E8BFF" stroke-width="6"></circle>';
+    if (q) s += '<path transform="translate(' + q[0] + ' ' + q[1] + ')" d="M0 0c-14 -18 -20 -27 -20 -37a20 20 0 0 1 40 0c0 10 -6 19 -20 37z" fill="#FF5A5F" stroke="#FFFFFF" stroke-width="3"></path><circle cx="' + q[0] + '" cy="' + (q[1] - 37) + '" r="7" fill="#FFFFFF"></circle>';
+    m.svg.innerHTML = s;
+  }
+  function pvClose() {
+    if (!PV.p) return;
+    PV.p = null; PV.lock = false; $('placeView').style.display = 'none';
+    if (Host && Host.overMap) Host.overMap(false);
+    Array.prototype.forEach.call(document.querySelectorAll('.bm.held'), function (b) { b.classList.remove('held'); });
+    if (PV.dirty) { PV.dirty = false; loading.bookmarks = 0; setTimeout(function () { load('bookmarks'); }, 400); }
+  }
+  // Holding and sliding. Before the hold (350 ms still) a move is the list's own scrolling.
+  (function () {
+    var body = $('panelBody');
+    function under() {
+      var h = PV.hold, el = document.elementFromPoint(h.x, h.y); if (!el) return;
+      if (el.closest('#placeView')) { if (!PV.lock) { PV.lock = true; pvButtons(); } return; }
+      if (PV.lock) return;
+      var b = el.closest('[data-bm]'); if (b) { var p = bmById(b.getAttribute('data-bm')); if (p) pvOpen(p); }
+    }
+    body.addEventListener('pointerdown', function (e) {
+      PV.swallow = false;
+      var b = S.panel === 'Bookmarks' && e.target.closest('[data-bm]'); if (!b || PV.hold) return;
+      if (PV.p) pvClose(); // a kept map is open: this starts over
+      var id = e.pointerId, h = PV.hold = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, on: false };
+      h.t = setTimeout(function () {
+        if (PV.hold !== h) return; h.on = true;
+        try { body.setPointerCapture(id); } catch (x) {}
+        pvOpen(bmById(b.getAttribute('data-bm')));
+        // At the list's edge it scrolls on under the finger.
+        h.s = setInterval(function () {
+          var r = body.getBoundingClientRect(); if (PV.lock || h.x < r.left) return;
+          var d = h.y > r.bottom - 50 * scale ? 1 : h.y < r.top + 40 * scale ? -1 : 0; if (d) { body.scrollTop += d * 14; under(); }
+        }, 40);
+      }, 350);
+    });
+    body.addEventListener('pointermove', function (e) {
+      var h = PV.hold; if (!h) return; h.x = e.clientX; h.y = e.clientY;
+      if (h.on) under(); else if (Math.abs(h.x - h.x0) + Math.abs(h.y - h.y0) > 14) end(e);
+    });
+    function end(e) {
+      var h = PV.hold; if (!h) return; PV.hold = null; clearTimeout(h.t); clearInterval(h.s);
+      if (h.on) { PV.swallow = true; setTimeout(function () { PV.swallow = false; }, 400); if (!PV.lock) pvClose(); }
+    }
+    body.addEventListener('pointerup', end); body.addEventListener('pointercancel', end);
+    body.addEventListener('touchmove', function (e) { if (PV.hold && PV.hold.on && e.cancelable) e.preventDefault(); }, { passive: false });
+  })();
 
   // ---- Explore: Dock's offline POI index, nearest first; Google Maps side by side ----
   var KINDS = [['all', 'All'], ['fuel', 'Diesel'], ['food', 'Shops & services'], ['camper', 'Camper & WC'], ['kids', 'Kids'], ['cool', 'Cool stuff']];
@@ -219,7 +325,7 @@ var Panels = (function () {
     enter: function () {
       videoSplit = { split: S.split, priW: S.priW };
       S.split = 4; S.priW = null; layout(true);
-      videoOn = null; loading.videoapps = 0; load('videoapps'); loading.bookmarks = 0; load('bookmarks');
+      videoOn = null; loading.videoapps = 0; load('videoapps'); loading.sent = 0; load('sent');
       if (videoPending) { var l = videoPending; videoPending = null; playLink(l); }
     },
     leave: function () {
@@ -232,7 +338,7 @@ var Panels = (function () {
     render: function (body) {
       $('panelTitle').textContent = videoOn ? videoOn.name : 'Video';
       if (videoOn) { body.innerHTML = '<div class="vframe"></div>'; return; }
-      var links = sentLinks(data.bookmarks).slice(0, 30);
+      var links = sentLinks(data.sent).slice(0, 30);
       PANELS.Video.links = links;
       var apps = (data.videoapps || []).filter(function (a) { return a.pkg !== 'com.google.android.youtube'; });
       var tile = function (attr, name, mono, color) {
@@ -399,6 +505,8 @@ var Panels = (function () {
 
   return {
     sentLinks: sentLinks,
+    /** Back key: a held place's map goes first. */
+    closePlace: function () { if (!PV.p) return false; pvClose(); return true; },
     /** From the radio's Videos list: open Video and play it there. */
     playSent: function (l) { if (S.panel === 'Video') playLink(l); else { videoPending = l; openPanel('Video'); } },
     onPacks: function (p) {

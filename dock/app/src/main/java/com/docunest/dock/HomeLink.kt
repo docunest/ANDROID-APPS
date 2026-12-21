@@ -24,6 +24,7 @@ import android.os.Looper
  *  - `trip`, `gps`, `packs`  Dock's trip (Waze destination, route, km left), GPS doctor data (sky,
  *    why, fixing, parked position) and offline-pack state; `unpark`, `park`, `fixGpsStop`,
  *    `packsInstall` do what the same buttons in Dock do.
+ *  - `opened` (arg = id)  driven to: also the trip's destination; `category` (arg "<id> <kind>")  the owner's own kind.
  *  - `log` (arg = one line)  Car home's events in Dock's debug log (uploaded with it).
  *  - `freeform` (arg "<package> <l> <t> <r> <b>")  that app's running task into a freeform window
  *    with these bounds ([RootSplit]), keeping its state (a running route).
@@ -190,6 +191,15 @@ class HomeLink : ContentProvider() {
                 Store.all().firstOrNull { it.id == arg }?.let { i ->
                     if (i.lat != null && i.lng != null) Trip.setDockDestination(app, i.lat, i.lng, i.title)
                     Sync.patch(i.id, org.json.JSONObject().put("opened", true))
+                    out.putBoolean("ok", true)
+                }
+            }
+            // Car home's Bookmarks: "this is a campsite" / "it isn't" — "<id> <category>", kept as the owner's own in MapPal.
+            "category" -> {
+                val (id, cat) = arg.orEmpty().split(' ', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+                Store.init(app)
+                if (cat in Kinds.ORDER && Store.get(id) != null) {
+                    Sync.patch(id, org.json.JSONObject().put("category", cat))
                     out.putBoolean("ok", true)
                 }
             }

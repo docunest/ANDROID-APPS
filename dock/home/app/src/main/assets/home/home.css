@@ -153,12 +153,56 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 #panelTools{min-width:0;overflow-x:auto;scrollbar-width:none;flex:0 1 auto}#panelTools::-webkit-scrollbar{display:none}
 .wxcanvas{position:absolute;left:0;top:0;width:100%;height:100%;image-rendering:auto;pointer-events:none}
 .sw{display:inline-block;width:22px;height:14px;border-radius:4px;vertical-align:middle;margin-right:4px}
-/* Weather: narrow = day cards under the map; wide = day cards in a column on the passenger side, map taller. */
-#wxBody{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}
-#wxMain{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;gap:10px}
-#wxPage.wide #wxBody{flex-direction:row}
-#wxPage.wide #wxDays{flex-direction:column;width:250px;overflow-y:auto;scrollbar-width:none}
-#wxPage.wide .day{flex:1 0 auto;flex-direction:row;justify-content:space-between;align-items:center;padding:4px 12px;min-height:56px}
+/* Weather: a full map, floating controls */
+.wxpage{overflow:hidden;padding:0}
+.wxpage .osm{position:absolute;left:0;top:0;width:100%;height:100%}
+.wxclose{position:absolute;top:12px;right:12px}
+.wxzoom{position:absolute;top:80px;right:12px}.wxzoom .round64{background:rgba(6,10,16,0.88)}
+.wxfoot{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-direction:column;align-items:flex-start;gap:8px;pointer-events:none}
+.wxfoot>*{pointer-events:auto}
+.wxlegend{display:flex;align-items:center;gap:10px;padding:4px 12px;border-radius:12px;background:rgba(6,10,16,0.8);font-size:18px;color:#B6C1CE;white-space:nowrap}
+.wxbar{display:flex;align-items:center;gap:6px;max-width:100%;box-sizing:border-box;padding:6px;border-radius:22px;background:rgba(6,10,16,0.92);border:1px solid rgba(255,255,255,0.12);box-shadow:0 10px 30px rgba(0,0,0,0.45)}
+.wxplay{height:68px;padding:0 18px 0 12px;border:none;border-radius:17px;background:rgba(46,139,255,0.22);display:flex;align-items:center;gap:10px;touch-action:none;flex:none}
+.wxplay span{font-family:'Barlow Condensed',sans-serif;font-size:32px;font-weight:600;min-width:122px;text-align:left;white-space:nowrap}
+.wxplay.held{background:#2E8BFF}
+.wxlayers{display:flex;gap:4px;min-width:0}
+.wxl{height:68px;min-width:64px;padding:0 14px;border:2px solid transparent;border-radius:17px;background:transparent;color:#B6C1CE;font-size:20px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px}
+.wxl.on{color:#FFFFFF;background:rgba(46,139,255,0.16);border-color:#2E8BFF}
+.wxpage.small .wxl span{display:none}.wxpage.small .wxl{padding:0 10px;min-width:56px}
+.wxslide{position:absolute;left:12px;right:12px;bottom:102px;padding:12px;border-radius:22px;background:rgba(6,10,16,0.95);border:1px solid rgba(255,255,255,0.16);box-shadow:0 18px 50px rgba(0,0,0,0.7);flex-direction:column;gap:10px;z-index:3;touch-action:none}
+.wxsdays{display:flex;gap:6px}
+.wxsdays .day{height:92px;box-sizing:border-box;justify-content:center}
+.wxshours{position:relative;height:84px;border-radius:14px;background:rgba(255,255,255,0.05);overflow:hidden}
+.wxshours i{position:absolute;bottom:8px;font-style:normal;font-size:20px;color:#B6C1CE;transform:translateX(-50%)}
+.wxshours u{position:absolute;bottom:34px;width:3%;border-radius:3px 3px 0 0;background:#2E8BFF;text-decoration:none}
+.wxshours b{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:#FFFFFF;border-radius:2px}
+.wxhigh{position:absolute;left:12px;top:12px;max-width:calc(100% - 140px);min-height:56px;box-sizing:border-box;padding:8px 16px;border-radius:18px;background:rgba(6,10,16,0.92);border:2px solid rgba(255,255,255,0.25);font-size:22px;font-weight:600;text-align:left;line-height:1.2;align-items:center;gap:10px}
+.wxhigh.warn{border-color:#F2C46B;color:#F2C46B}
+.pillhigh{align-items:center;gap:6px;font-size:20px;font-weight:700;white-space:nowrap;color:#E6ECF3}
+.pill.warn{border-color:#F2C46B}.pill.warn .pillhigh{color:#F2C46B}
+.pill.warn.tight>svg,.pill.warn.tight>#wxShort{display:none}
+/* Bookmarks: read from the driver's seat */
+.bm{flex:none;display:flex;align-items:center;gap:16px;min-height:104px;box-sizing:border-box;padding:8px 20px 8px 16px;border-radius:18px;border:2px solid rgba(255,255,255,0.08);background:rgba(255,255,255,0.03);text-align:left;width:100%}
+.bm .ic{flex:none;width:52px;font-size:38px;text-align:center}
+.bm .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.bm .t{font-size:32px;font-weight:600;line-height:1.15}
+.bm .c{font-size:24px;color:#B6C1CE}
+.bm .km{flex:none;font-family:'Barlow Condensed',sans-serif;font-size:40px;font-weight:600;text-align:right}
+.bm .km small{font-size:24px;color:#8D9AAB}
+.bm.camp{border-color:rgba(61,220,151,0.5)}
+.bm.new{border-color:#2E8BFF}
+.bm.held{border-color:#FFFFFF;background:rgba(46,139,255,0.25)}
+.bmmore{align-self:center;height:72px;font-size:26px;padding:0 44px;border-radius:36px}
+.bmq{width:100%;box-sizing:border-box;height:76px;flex:none;border-radius:18px;border:2px solid #2E8BFF;background:#0A0F16;color:#E6ECF3;font-family:inherit;font-size:28px;padding:0 20px;outline:none;-webkit-user-select:text;user-select:text}
+/* The held place's map, over Waze */
+.placeview{position:absolute;z-index:6;overflow:hidden;border-radius:20px;background:#0B1017;border:2px solid rgba(255,255,255,0.25);box-sizing:border-box;box-shadow:0 18px 60px rgba(0,0,0,0.8)}
+.placeview.lock{border-color:#2E8BFF}
+.placeview .osm{position:absolute;left:0;top:0;width:100%;height:100%}
+.pvtop{position:absolute;left:12px;right:12px;top:12px;padding:12px 18px;border-radius:18px;background:rgba(6,10,16,0.92);display:flex;flex-direction:column;gap:4px;pointer-events:none}
+.pvtop .t{font-size:36px;font-weight:600;line-height:1.15}.pvtop .c{font-size:26px}.pvtop .a{font-size:22px;color:#B6C1CE}
+.pvbot{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.pvbot .chip{height:68px;font-size:24px;border-radius:34px;background:rgba(6,10,16,0.92)}.pvbot .chip.go{background:#2E8BFF;border-color:#2E8BFF}
+.pvhint{padding:10px 20px;border-radius:24px;background:rgba(6,10,16,0.92);font-size:22px;color:#9CC8FF}
 /* What's here cards with a photo */
 .card.ph{flex-direction:row;gap:14px;align-items:flex-start}
 .card.ph img,.card.ph .noimg{width:132px;height:100px;flex:none;border-radius:12px;object-fit:cover;background:#09101A}

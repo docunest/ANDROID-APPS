@@ -102,6 +102,17 @@ draws and shows "Dock not reachable".
 - Clock page (2026-12-22): Timer and Alarm. The app rings over anything (card with +5 min / Stop, own chime on the
   music channel, radio ducked, silent after 2 min). Kept per boot only: a restart of the unit forgets them.
 
+- Weather page (2026-12-22): the map fills the page, 500 km across with the route; a tap on Here / Destination goes
+  there (50 km), again = back. The next 24 h play in a loop; hold play and slide without lifting = pick a time
+  (days above, hours below). Two days per request, ~90 points (Open-Meteo's free limit counts points: 600/min).
+- Heights (`HeightWatch.kt`): forecast and height for points on the route ahead (150 km), or 7 and 15 km around.
+  300 m or more of difference with worse weather there = amber on the weather pill, the maps and the weather page;
+  the same weather = only told on the maps. Close up in hills the map shows temperature + height per spot.
+- Bookmarks (`BookmarkList.kt`): the campsite used last (navigated to, or parked in), a second only if sent in the
+  last 24 h, other places within 200 km or 7 days, "More" = all with a search. Tap = drive; hold = its map over
+  Waze (the page becomes the upper view, Waze runs on), slide to other rows, slide onto the map to keep it open:
+  Drive, Google Maps, It's a campsite (stored in MapPal as the owner's own).
+
 ## Known gaps
 
 - Navigation voice level and music ducking: once the unit's voice channel is known.

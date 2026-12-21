@@ -52,6 +52,7 @@ class HomeActivity : Activity() {
     /** WebView settings may only be read on the main thread: kept here for background requests. */
     private var userAgent = "DockCarHome/${BuildConfig.VERSION_NAME}"
     private var pathSentSize = -1
+    private var campCheckAt = System.currentTimeMillis() - 13 * 60_000L
     private var drivesSyncAt = System.currentTimeMillis() - 9 * 60_000L // first backup/restore a minute after start
     private var fixing: String? = null
     private var fixingAt = 0L
@@ -271,6 +272,16 @@ class HomeActivity : Activity() {
         }
     }
 
+    /** The campsite the car is parked in counts as used, also when nobody navigated to it: id and when last seen there. */
+    private fun campHere(raw: String, loc: android.location.Location?): Pair<String, Long>? {
+        val sp = getSharedPreferences("home", MODE_PRIVATE)
+        if (loc != null && (!loc.hasSpeed() || loc.speed < 1.5f)) runCatching {
+            val a = JSONArray(raw)
+            BookmarkList.campHere((0 until a.length()).map { BookmarkList.place(a.getJSONObject(it)) }, loc.latitude, loc.longitude)
+        }.getOrNull()?.let { sp.edit().putString("campId", it).putLong("campAt", System.currentTimeMillis()).apply() }
+        return sp.getString("campId", null)?.let { it to sp.getLong("campAt", 0L) }
+    }
+
     /** [push], but an error there is logged instead of closing Car home. */
     private fun safePush() = runCatching { push() }.onFailure { HomeLog.add("HOME", "update failed: ${it.javaClass.simpleName} ${it.message}") }
 
@@ -370,6 +381,14 @@ class HomeActivity : Activity() {
             else null
         (wx ?: loc?.let { l -> Weather.pill(l.latitude, l.longitude, now, now + 3 * 3_600_000L, userAgent)?.let { it to "here" } })?.let { (p, where) ->
             s.put("weather", JSONObject().put("icon", p.icon).put("short", p.short).put("note", p.note).put("where", where))
+        }
+        // Much higher ground ahead (or around) with worse weather: on the weather pill, the maps and the weather page.
+        loc?.let { l -> HeightWatch.tick(l.latitude, l.longitude, if (dest != null) dt?.optJSONArray("route") else null, dt?.optDouble("alongM")?.takeIf { !it.isNaN() }, userAgent) }
+        s.put("height", HeightWatch.alert?.json() ?: JSONObject.NULL)
+        // Which campsite the car stands in (Bookmarks: the one used last), looked at every 15 min.
+        if (loc != null && now - campCheckAt > 15 * 60_000L) {
+            campCheckAt = now
+            DockLink.call(this, "places")?.getString("json")?.let { campHere(it, loc) }
         }
         val zPkg = if (embed.failed == null) embed.pkg ?: zone.pkg else zone.pkg
         val zMethod = if (embed.failed == null && embed.pkg != null) embed.method else zone.method
@@ -480,6 +499,24 @@ class HomeActivity : Activity() {
             }
         }
 
+        /**
+         * The page over Waze (a place's map while a finger scans Bookmarks), Waze running on underneath: the page
+         * is see-through except where it draws, so it only has to be the upper view. False = Waze gets the touches back.
+         */
+        @JavascriptInterface
+        fun overMap(on: Boolean) { main.post { if (on && embed.active) web.bringToFront() else if (!on) embed.view.bringToFront() } }
+
+        /** Driven to from Bookmarks: opened in Dock and MapPal, and the trip's destination. */
+        @JavascriptInterface
+        fun placeOpened(id: String) { io.post { DockLink.call(this@HomeActivity, "opened", id) } }
+
+        /** "This is a campsite" / "not a campsite", the owner's word over MapPal's guess. */
+        @JavascriptInterface
+        fun placeCamp(id: String, camp: Boolean) {
+            HomeLog.add("HOME", "owner: $id is ${if (camp) "" else "not "}a campsite")
+            io.post { DockLink.call(this@HomeActivity, "category", "$id ${if (camp) "camp" else "other"}") }
+        }
+
         @JavascriptInterface fun tapPrimary() { if (!embed.active) zone.bringToFront() }
 
         @JavascriptInterface
@@ -553,7 +590,11 @@ class HomeActivity : Activity() {
                 val loc = tripWatch.last
                 val json = runCatching {
                     when (name) {
-                        "bookmarks" -> DockLink.call(this@HomeActivity, "places")?.getString("json") ?: "null"
+                        // Everything sent, for Video's list of links.
+                        "sent" -> DockLink.call(this@HomeActivity, "places")?.getString("json") ?: "null"
+                        "bookmarks" -> DockLink.call(this@HomeActivity, "places")?.getString("json")?.let { raw ->
+                            BookmarkList.json(raw, loc?.latitude, loc?.longitude, System.currentTimeMillis(), campHere(raw, loc))
+                        } ?: "null"
                         "explore" -> loc?.let { DockLink.call(this@HomeActivity, "pois", "${it.latitude} ${it.longitude} 25")?.getString("json") } ?: "null"
                         // What's here: the "cool stuff" kinds from Dock's offline index, 10 km around.
                         "whpois" -> loc?.let { DockLink.call(this@HomeActivity, "pois", "${it.latitude} ${it.longitude} 10")?.getString("json") } ?: "null"
@@ -718,7 +759,7 @@ class HomeActivity : Activity() {
         fun weatherLoad(lat: Double, lon: Double, spanLat: Double, spanLon: Double, cols: Int, rows: Int, day: Int) {
             radioIo.post {
                 val json = runCatching { Weather.grid(lat, lon, spanLat, spanLon, userAgent, cols.coerceIn(4, 24), rows.coerceIn(3, 16), day.coerceIn(0, 6)) }
-                    .onFailure { HomeLog.add("WX", "grid: ${it.javaClass.simpleName} ${it.message}") }.getOrDefault("null")
+                    .getOrElse { HomeLog.add("WX", "grid: ${it.javaClass.simpleName} ${it.message}"); if (it is Weather.Busy) "{\"busy\":true}" else "null" }
                 main.post { web.evaluateJavascript("window.Wx && Wx.onData(" + JSONObject.quote(json) + ")", null) }
             }
         }

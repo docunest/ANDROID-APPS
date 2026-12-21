@@ -38,11 +38,15 @@ object Weather {
         return WeatherRule.pill(hours)
     }
 
-    private fun get(url: String, ua: String): String {
+    /** Open-Meteo's free limit (600 points a minute): not "no signal", just wait a little. */
+    class Busy : java.io.IOException("too many requests")
+
+    internal fun get(url: String, ua: String): String {
         val c = URL(url).openConnection() as HttpURLConnection
         c.setRequestProperty("User-Agent", ua)
         c.connectTimeout = 10_000
         c.readTimeout = 20_000
+        if (c.responseCode == 429) { c.disconnect(); throw Busy() }
         return try { c.inputStream.bufferedReader().use { it.readText() } } finally { c.disconnect() }
     }
 
@@ -59,9 +63,10 @@ object Weather {
 
     /**
      * The weather page's map data: a [cols]×[rows] grid over the visible map ([spanLat]×[spanLon]
-     * degrees around [lat],[lon]) for one local day ([day] = 0 today … 6), hourly rain (mm), cloud
-     * cover (%), wind (km/h, direction) and temperature — one request for all points. Plus 7 daily
-     * summaries for the centre (cached separately). A day of a dense grid is ~150 KB; cached 30 min.
+     * degrees around [lat],[lon]) for two days from the car's local midnight ([day] = 0 today … 6), so 24 h
+     * can play from any hour: hourly rain (mm), cloud cover (%), wind (km/h, direction), temperature, and
+     * each point's height (m) — one request for all points. Plus 7 daily summaries for the centre (cached
+     * separately). Cached 30 min.
      */
     private val gridCache = object : LinkedHashMap<String, String>(8, 0.75f, true) {
         override fun removeEldestEntry(e: MutableMap.MutableEntry<String, String>?) = size > 6
@@ -72,7 +77,9 @@ object Weather {
         val slot = System.currentTimeMillis() / (30 * 60_000L)
         val key = "${r2(lat)},${r2(lon)},${r2(spanLat)},${r2(spanLon)},$cols,$rows,$day,$slot"
         synchronized(gridCache) { gridCache[key] }?.let { return it }
-        val date = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date(System.currentTimeMillis() + day * 86_400_000L))
+        fun date(d: Int) = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_MONTH, d) }.time)
+        // The car's own time zone for every point: across the Spain–Portugal border "auto" shifts half the map by an hour.
+        val zone = java.net.URLEncoder.encode(java.util.TimeZone.getDefault().id, "UTF-8")
         val lats = ArrayList<Double>(); val lons = ArrayList<Double>()
         for (r in 0 until rows) for (c in 0 until cols) {
             lats += lat + spanLat / 2 - spanLat * (r + 0.5) / rows
@@ -80,18 +87,20 @@ object Weather {
         }
         val r3 = { v: Double -> "%.3f".format(Locale.US, v) }
         val g = JSONArray(get("https://api.open-meteo.com/v1/forecast?latitude=${lats.joinToString(",") { r3(it) }}&longitude=${lons.joinToString(",") { r3(it) }}" +
-            "&hourly=precipitation,cloud_cover,wind_speed_10m,wind_direction_10m,temperature_2m&start_date=$date&end_date=$date&timeformat=unixtime&timezone=auto", ua))
+            "&hourly=precipitation,cloud_cover,wind_speed_10m,wind_direction_10m,temperature_2m&start_date=${date(day)}&end_date=${date(day + 1)}&timeformat=unixtime&timezone=$zone", ua))
         val cells = JSONArray()
         var times: JSONArray? = null
         for (i in 0 until g.length()) {
-            val h = g.getJSONObject(i).getJSONObject("hourly")
+            val o = g.getJSONObject(i)
+            val h = o.getJSONObject("hourly")
             if (times == null) times = h.getJSONArray("time")
             cells.put(JSONObject().put("rain", h.getJSONArray("precipitation")).put("cloud", h.getJSONArray("cloud_cover"))
-                .put("wind", h.getJSONArray("wind_speed_10m")).put("dir", h.getJSONArray("wind_direction_10m")).put("temp", h.getJSONArray("temperature_2m")))
+                .put("wind", h.getJSONArray("wind_speed_10m")).put("dir", h.getJSONArray("wind_direction_10m")).put("temp", h.getJSONArray("temperature_2m"))
+                .put("elev", o.optDouble("elevation", 0.0).let { if (it.isNaN()) 0 else it.toInt() }))
         }
         val dkey = "${r2(lat)},${r2(lon)},$slot"
         val daily = dailyCache?.takeIf { it.first == dkey }?.second ?: JSONObject(get("https://api.open-meteo.com/v1/forecast?latitude=${r2(lat)}&longitude=${r2(lon)}" +
-            "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max&forecast_days=7&timeformat=unixtime&timezone=auto", ua))
+            "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max&forecast_days=7&timeformat=unixtime&timezone=$zone", ua))
             .getJSONObject("daily").also { dailyCache = dkey to it }
         val out = JSONObject().put("lat", lat).put("lon", lon).put("spanLat", spanLat).put("spanLon", spanLon).put("cols", cols).put("rows", rows).put("day", day)
             .put("times", times ?: JSONArray()).put("cells", cells).put("daily", daily)

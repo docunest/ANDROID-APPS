@@ -1,64 +1,59 @@
-/* Weather page: a real forecast map (Open-Meteo, hour by hour, 7 days) here or at the destination.
-   Layers: Rain (mm/h), Wind (km/h, arrows show where it blows), Clouds (with temperatures), and the
-   live Radar (RainViewer). The forecast grid follows the visible map: zooming fetches it again, and
-   it is drawn as smooth shading (a small canvas stretched over the map). */
+/* Weather page (owner, 2026-12-22): the map fills the page. 500 km across with the route on it; a tap on the
+   car or the destination goes there, 50 km across, another tap back. The next 24 hours play in a loop; hold the
+   play button and slide, without lifting, to pick a time (7 days). Layers: Rain (mm/h), Wind (km/h, arrows blow
+   that way), Clouds (with temperatures), live Radar (RainViewer). Forecast: Open-Meteo, a grid over the visible
+   map with each point's height, two days at a time. */
 'use strict';
 var Wx = (function () {
-  var where = 'here', layer = 'rain', day = 0, hour = 0, D = null, asked = '', Z = 7, radar = { url: null, at: 0 }, failed = false;
-  var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  var LAYERS = [['rain', 'Rain'], ['wind', 'Wind'], ['cloud', 'Clouds'], ['radar', 'Radar']];
+  var layer = 'rain', D = null, asked = '', failed = false, failedAt = 0, busy = false, radar = { url: null, at: 0, t: 0 };
+  var V = null, focus = '';                       // the view {z, lat, lon}; what it's focused on: here | dest | high
+  var T = 0, start = 0, playing = true, rest = 0; // hours since today's midnight: shown, where the loop starts
+  var m = null, cv = null, pos = [], marks = [], drawn = '';
+  var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], LAST = 167, LOOP = 24;
+  var LAYERS = [
+    ['rain', 'Rain', 'M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z'],
+    ['wind', 'Wind', 'M3 9h11a3 3 0 1 0-3-3 M3 14h15a3 3 0 1 1-3 3 M3 19h7'],
+    ['cloud', 'Clouds', 'M7 18a4 4 0 1 1 .9-7.9A6 6 0 0 1 19 11a3.5 3.5 0 0 1 0 7H7'],
+    ['radar', 'Radar', 'M12 12l6-6 M12 3a9 9 0 1 0 9 9 M12 7.5a4.500 4.500 0 1 0 4.500 4.500']
+  ];
+  var PLAYP = 'M7 4v16l13-8z', PAUSEP = 'M6 5h4v14H6z M14 5h4v14h-4z';
 
-  var own = null; // the owner's dragged centre [lat, lng], until Here / Destination is tapped
-  function center() {
-    if (own) return own;
-    var d = H.trip && H.trip.dest;
-    if (where === 'dest' && d) return [d.lat, d.lng];
-    return H.pos ? [H.pos[0], H.pos[1]] : null;
+  // ---- Where ----
+  function zoomFor(km, lat) { return Math.log(156543.03 * Math.cos(lat * Math.PI / 180) * $('wxMap').clientWidth / (km * 1000)) / Math.LN2; }
+  function dest() { return H.trip && H.trip.dest; }
+  function kmTo(a, b) { var x = (b[1] - a[1]) * Math.cos((a[0] + b[0]) * Math.PI / 360), y = b[0] - a[0]; return Math.sqrt(x * x + y * y) * 111.2; }
+  /** 500 km across: the car, and the destination too if it fits; else the car with more room on the way there. */
+  function overview() {
+    if (!H.pos) return;
+    var c = [H.pos[0], H.pos[1]], d = dest();
+    if (d) { var km = kmTo(c, [d.lat, d.lng]), f = km < 260 ? 0.5 : 130 / km; c = [c[0] + (d.lat - c[0]) * f, c[1] + (d.lng - c[1]) * f]; }
+    V = { z: zoomFor(500, c[0]), lat: c[0], lon: c[1] }; focus = '';
   }
-  function view() {
-    var c = center(), el = $('wxMap'); if (!c || !el.clientWidth) return null;
-    var n = Math.pow(2, Z) * 256, spanLon = el.clientWidth / n * 360, y = lat2y(c[0], Z);
-    var y2lat = function (py) { var m = Math.PI - 2 * Math.PI * py / n; return 180 / Math.PI * Math.atan(0.5 * (Math.exp(m) - Math.exp(-m))); };
-    return { c: c, spanLon: spanLon, spanLat: y2lat(y - el.clientHeight / 2) - y2lat(y + el.clientHeight / 2),
-      cols: Math.max(6, Math.min(24, Math.round(el.clientWidth / 60))), rows: Math.max(4, Math.min(16, Math.round(el.clientHeight / 60))) };
+  function goTo(what) {
+    var d = dest(), p = what === 'here' ? H.pos : what === 'dest' ? d && [d.lat, d.lng] : H.height && [H.height.lat, H.height.lng];
+    if (!p) return;
+    if (focus === what) overview(); else { V = { z: zoomFor(50, p[0]), lat: p[0], lon: p[1] }; focus = what; }
+    place(); ask();
   }
-  var failedAt = 0;
+  function span() {
+    var el = $('wxMap'), n = Math.pow(2, V.z) * 256, y = lat2y(V.lat, V.z), h = el.clientHeight;
+    var la = function (py) { return worldToLatLng(0, py, V.z)[0]; };
+    var top = la(y - h / 2), bot = la(y + h / 2);
+    return { lat: (top + bot) / 2, spanLat: top - bot, spanLon: el.clientWidth / n * 360, // Every point counts against Open-Meteo's free limits (600 a minute): ~90 are plenty for smooth shading.
+      cols: Math.max(6, Math.min(14, Math.round(el.clientWidth / 78))), rows: Math.max(4, Math.min(10, Math.round(h / 78))) };
+  }
+
+  // ---- The forecast ----
+  function base() { return Math.min(6, Math.floor(start / 24)); }
+  function idx() { return D ? T - D.day * 24 : -1; }
+  function has() { var i = idx(); return !!D && i >= 0 && i < 48 && D.cells && D.cells.length === D.cols * D.rows; }
   function ask() {
-    var v = view(); if (!v || !Host || layer === 'radar') return;
+    if (!V || !Host || layer === 'radar' || !$('wxMap').clientWidth) return;
     if (failed && Date.now() - failedAt < 30000) return; // no signal: try again in 30 s, not every second
-    var key = v.c[0].toFixed(3) + ',' + v.c[1].toFixed(3) + ',' + Z + ',' + day + ',' + v.cols + 'x' + v.rows;
+    var s = span(), key = s.lat.toFixed(3) + ',' + V.lon.toFixed(3) + ',' + V.z.toFixed(2) + ',' + base() + ',' + s.cols + 'x' + s.rows;
     if (key === asked) return;
     asked = key; failed = false;
-    Host.weatherLoad(v.c[0], v.c[1], v.spanLat, v.spanLon, v.cols, v.rows, day);
-  }
-  function nowHour() { return new Date().getHours(); }
-
-  function chips() {
-    var dest = H.trip && H.trip.dest, on = function (x) { return 'style="border-color:' + (x ? '#2E8BFF' : 'rgba(255,255,255,0.14)') + '"'; };
-    $('wxWhere').innerHTML = '<button class="chip" data-w="here" ' + on(where === 'here') + '>Here</button>' + (dest ? '<button class="chip" data-w="dest" ' + on(where === 'dest') + '>Destination</button>' : '');
-    $('wxLayers').innerHTML = LAYERS.map(function (l) { return '<button class="chip" data-l="' + l[0] + '" ' + on(layer === l[0]) + '>' + l[1] + '</button>'; }).join('');
-  }
-  $('wxWhere').addEventListener('click', function (e) { var b = e.target.closest('[data-w]'); if (!b) return; where = b.getAttribute('data-w'); own = null; if (where === 'dest') toArrival(); chips(); draw(); ask(); });
-  $('wxLayers').addEventListener('click', function (e) { var b = e.target.closest('[data-l]'); if (!b) return; layer = b.getAttribute('data-l'); chips(); draw(); ask(); });
-  $('wxIn').onclick = function () { Z = Math.min(10, Z + 1); draw(); ask(); };
-  $('wxOut').onclick = function () { Z = Math.max(4, Z - 1); draw(); ask(); };
-  // Drag and pinch the map (owner, 2026-12-21); the forecast grid follows the new view.
-  mapGestures($('wxMap'), function () { var c = center(); return c ? { z: Z, cx: lon2x(c[1], Z), cy: lat2y(c[0], Z) } : null; },
-    function (v) { Z = v.z; own = worldToLatLng(v.cx, v.cy, v.z); draw(); ask(); }, 4, 10);
-  function step(d) {
-    hour += d;
-    if (hour < 0) { if (day === 0) { hour = 0; return draw(); } day--; hour = 23; }
-    if (hour > 23) { if (day === 6) { hour = 23; return draw(); } day++; hour = 0; }
-    draw(); ask();
-  }
-  $('wxPrev').onclick = function () { step(-1); };
-  $('wxNext').onclick = function () { step(1); };
-  $('wxDays').addEventListener('click', function (e) { var b = e.target.closest('[data-d]'); if (!b) return; day = +b.getAttribute('data-d'); hour = day === 0 ? nowHour() : 12; draw(); ask(); });
-  function toArrival() {
-    var e = H.trip && H.trip.eta; if (!e) return;
-    var d0 = new Date(); d0.setHours(0, 0, 0, 0);
-    var dd = Math.floor((e - d0.getTime()) / 86400000); if (dd < 0 || dd > 6) return;
-    day = dd; hour = new Date(e).getHours();
+    Host.weatherLoad(s.lat, V.lon, s.spanLat, s.spanLon, s.cols, s.rows, base());
   }
 
   // ---- Colours ----
@@ -77,87 +72,212 @@ var Wx = (function () {
   }
   function legend() {
     var sw = function (rgba, label) { return '<span><i class="sw" style="background:rgba(' + rgba.slice(0, 3).map(Math.round).join(',') + ',' + Math.max(0.35, rgba[3]) + ')"></i>' + label + '</span>'; };
-    var h = layer === 'rain' ? sw(mix(RAIN, 0.3), 'light') + sw(mix(RAIN, 1.5), 'rain') + sw(mix(RAIN, 5), 'heavy') + sw(mix(RAIN, 15), 'storm') + '<span>mm/h</span>'
-      : layer === 'wind' ? sw(mix(WIND, 10), '<15') + sw(mix(WIND, 30), '30') + sw(mix(WIND, 50), '50') + sw(mix(WIND, 75), '75+') + '<span>km/h · arrows blow this way</span>'
+    $('wxLegend').innerHTML = layer === 'rain' ? sw(mix(RAIN, 0.3), 'light') + sw(mix(RAIN, 1.5), 'rain') + sw(mix(RAIN, 5), 'heavy') + sw(mix(RAIN, 15), 'storm')
+      : layer === 'wind' ? sw(mix(WIND, 10), '<15') + sw(mix(WIND, 30), '30') + sw(mix(WIND, 50), '50') + sw(mix(WIND, 75), '75+ km/h')
       : layer === 'cloud' ? sw(cloudRGBA(0), 'sunny') + sw(cloudRGBA(55), 'cloudy') + sw(cloudRGBA(100), 'overcast')
-      : '<span>Live rain radar, last 10 min</span>';
-    $('wxLegend').innerHTML = h; fixGaps($('wxLegend'));
+      : '<span>Rain now, seen by radar</span>';
+    fixGaps($('wxLegend'));
   }
 
-  function draw() {
-    // Wide secondary zone: day cards go into a column on the passenger side and the map gets the height.
-    $('wxPage').classList.toggle('wide', $('wxPage').clientWidth > 1000);
-    var el = $('wxMap'), c = center();
-    if (!c) { el.innerHTML = '<div class="empty">Waiting for the car\'s position…</div>'; return; }
-    if (layer === 'radar' && Date.now() - radar.at > 10 * 60000) {
+  // ---- Drawing: place() when the view or the data changes, frame() for every hour ----
+  function outline(s) { return ' stroke="#04060A" stroke-width="' + s + '" paint-order="stroke"'; }
+  function place() {
+    var el = $('wxMap'); $('wxPage').classList.toggle('small', el.clientWidth < 760);
+    if (!V) { el.innerHTML = '<div class="empty">Waiting for the car\'s position…</div>'; el.removeAttribute('data-k'); return; }
+    if (layer === 'radar' && Date.now() - radar.at > 5 * 60000) {
       radar.at = Date.now();
       fetch('https://api.rainviewer.com/public/weather-maps.json').then(function (r) { return r.json(); }).then(function (j) {
-        var f = j.radar.past[j.radar.past.length - 1];
-        radar.url = j.host + f.path + '/256/{z}/{x}/{y}/2/1_1.png'; draw();
-      }).catch(function () { radar.at = Date.now() - 9 * 60000; });
+        var f = j.radar.past[j.radar.past.length - 1]; radar.t = f.time * 1000;
+        radar.url = j.host + f.path + '/256/{z}/{x}/{y}/2/1_1.png'; place();
+      }).catch(function () { radar.at = Date.now() - 4 * 60000; });
     }
-    var m = drawTiles(el, Z, lon2x(c[1], Z), lat2y(c[0], Z), layer === 'radar' ? (radar.url || '') : '');
-    var old = el.querySelector('canvas'); if (old) old.parentNode.removeChild(old);
-    // Only a grid made for this view: after a zoom or a new place the old one would sit in the wrong spot.
-    var v = view(), fits = D && v && Math.abs(D.spanLon - v.spanLon) < v.spanLon * 0.05 && Math.abs(D.lat - v.c[0]) < 0.01 && Math.abs(D.lon - v.c[1]) < 0.01;
-    var svg = '', ok = fits && layer !== 'radar' && D.day === day && D.cells && D.cells.length === D.cols * D.rows;
+    var w = el.clientWidth, h = el.clientHeight;
+    m = drawTiles(el, V.z, lon2x(V.lon, V.z), lat2y(V.lat, V.z), layer === 'radar' && radar.url ? radar.url : '');
+    // Route, places and heights: they stay while the hours play.
+    var s = '', path = '';
+    if (route.length > 1 && dest()) {
+      var lx = -1e9, ly = -1e9;
+      route.forEach(function (p, i) { var q = m.p(p[0], p[1]); if (i && i < route.length - 1 && Math.abs(q[0] - lx) + Math.abs(q[1] - ly) < 3) return; path += (path ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); lx = q[0]; ly = q[1]; });
+      s += '<path d="' + path + '" fill="none" stroke="#04060A" stroke-width="9" stroke-linejoin="round" opacity="0.5"></path><path d="' + path + '" fill="none" stroke="#2E8BFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"></path>';
+    }
+    marks = [];
+    var d = dest(), hi = H.height;
+    // Zoomed out it would sit on the car or the destination: the card above says it already.
+    var near = function (p, q) { return !!q && Math.abs(p[0] - q[0]) < 110 && Math.abs(p[1] - 30 - q[1]) < 60; };
+    if (hi) { var hp = m.p(hi.lat, hi.lng); if (!near(hp, H.pos && m.p(H.pos[0], H.pos[1])) && !near(hp, d && m.p(d.lat, d.lng)) && hp[0] > 0 && hp[0] < w && hp[1] > 130 && hp[1] < h) { s += heightMark(hp[0], hp[1], hi); marks.push({ x: hp[0], y: hp[1] - 25, what: 'high' }); } }
+    if (d) s += mark(m.p(d.lat, d.lng), 'dest', w, h);
+    if (H.pos) s += mark(m.p(H.pos[0], H.pos[1]), 'here', w, h);
+    m.svg.innerHTML = '<g class="hours"></g><g>' + s + '</g>';
+    // The grid sits where it was asked for, also under a moved or zoomed map until the new one arrives.
+    cv = null; pos = [];
+    if (D && D.cells) {
+      var a = m.p(D.lat + D.spanLat / 2, D.lon - D.spanLon / 2), b = m.p(D.lat - D.spanLat / 2, D.lon + D.spanLon / 2);
+      cv = el.querySelector('canvas');
+      if (!cv) { cv = document.createElement('canvas'); cv.className = 'wxcanvas'; m.svg.parentNode.insertBefore(cv, m.svg); }
+      cv.width = D.cols; cv.height = D.rows;
+      cv.style.left = a[0] + 'px'; cv.style.top = a[1] + 'px'; cv.style.width = (b[0] - a[0]) + 'px'; cv.style.height = (b[1] - a[1]) + 'px';
+      var cw = (b[0] - a[0]) / D.cols, ch = (b[1] - a[1]) / D.rows;
+      D.cells.forEach(function (c, i) { var col = i % D.cols, row = Math.floor(i / D.cols); pos.push([a[0] + (col + 0.5) * cw, a[1] + (row + 0.5) * ch, col, row]); });
+      D.cw = cw; D.ch = ch;
+      var es = D.cells.map(function (c) { return c.elev || 0; });
+      D.hilly = D.spanLon * 111 * Math.cos(D.lat * Math.PI / 180) < 160 && Math.max.apply(null, es) - Math.min.apply(null, es) >= 300;
+    } else { var old = el.querySelector('canvas'); if (old) old.parentNode.removeChild(old); }
+    card(); frame();
+  }
+  /** The car or the destination, both to tap; at the edge with an arrow when it's outside. */
+  function mark(p, what, w, h) {
+    var top = 40, bot = h - 195, x = Math.max(36, Math.min(w - 36, p[0])), y = Math.max(top, Math.min(bot, p[1]));
+    var out = p[0] < 0 || p[0] > w || p[1] < 0 || p[1] > h, s = '';
+    if (out && x > w - 110 && y < 250) y = 250; // not under Close and + −
+    if (out && x < w - 110 && y < 110 && H.height) y = 110; // nor under the height card
+    if (!out) { x = p[0]; y = p[1]; }
+    if (out) { var ang = Math.atan2(p[1] - y, p[0] - x) * 180 / Math.PI; s += '<path transform="translate(' + x + ' ' + y + ') rotate(' + ang.toFixed(0) + ')" d="M20 -9l13 9l-13 9z" fill="#E6ECF3"></path>'; }
+    marks.push({ x: x, y: y, what: what });
+    if (what === 'here') s += '<circle cx="' + x + '" cy="' + y + '" r="19" fill="#2E8BFF" opacity="0.3"></circle><circle cx="' + x + '" cy="' + y + '" r="10" fill="#FFFFFF" stroke="#2E8BFF" stroke-width="5"></circle>';
+    else s += '<circle cx="' + x + '" cy="' + y + '" r="11" fill="#04060A" stroke="#3DDC97" stroke-width="5"></circle>';
+    if (focus !== what) s += '<text x="' + Math.max(60, Math.min(w - 60, x)) + '" y="' + (y + 36) + '" fill="' + (what === 'here' ? '#9CC8FF' : '#3DDC97') + '" font-size="20" font-weight="700" text-anchor="middle"' + outline(4) + '>' + (what === 'here' ? 'Here' : 'Destination') + '</text>';
+    return s;
+  }
+  function frame() {
+    if (!m || !V) return;
+    var svg = '', i = idx(), ok = has() && layer !== 'radar';
+    if (cv) cv.style.display = ok ? '' : 'none';
     if (ok) {
-      var cv = document.createElement('canvas'); cv.className = 'wxcanvas'; cv.width = D.cols; cv.height = D.rows;
-      var ctx = cv.getContext('2d'), img = ctx.createImageData(D.cols, D.rows);
-      D.cells.forEach(function (cell, i) {
-        var rgba = layer === 'rain' ? mix(RAIN, cell.rain[hour] || 0) : layer === 'wind' ? mix(WIND, cell.wind[hour] || 0) : cloudRGBA(cell.cloud[hour] || 0);
-        img.data[i * 4] = rgba[0]; img.data[i * 4 + 1] = rgba[1]; img.data[i * 4 + 2] = rgba[2]; img.data[i * 4 + 3] = Math.round(rgba[3] * 255);
-      });
-      ctx.putImageData(img, 0, 0);
-      el.querySelector('svg').parentNode.insertBefore(cv, el.querySelector('svg'));
-      var cw = el.clientWidth / D.cols, ch = el.clientHeight / D.rows;
-      D.cells.forEach(function (cell, i) {
-        var col = i % D.cols, row = Math.floor(i / D.cols), x = (col + 0.5) * cw, y = (row + 0.5) * ch;
+      var ctx = cv.getContext('2d'), img = ctx.createImageData(D.cols, D.rows), cw = D.cw, ch = D.ch;
+      D.cells.forEach(function (c, k) {
+        var a = layer === 'rain' ? mix(RAIN, c.rain[i] || 0) : layer === 'wind' ? mix(WIND, c.wind[i] || 0) : cloudRGBA(c.cloud[i] || 0);
+        img.data[k * 4] = a[0]; img.data[k * 4 + 1] = a[1]; img.data[k * 4 + 2] = a[2]; img.data[k * 4 + 3] = Math.round(a[3] * 255);
+        var x = pos[k][0], y = pos[k][1], alt = pos[k][2] + pos[k][3];
         if (layer === 'wind') {
-          var sp = cell.wind[hour] || 0, to = ((cell.dir[hour] || 0) + 180) * Math.PI / 180, len = Math.min(cw, ch) * 0.35 + Math.min(18, sp * 0.4);
-          var dx = Math.sin(to) * len / 2, dy = -Math.cos(to) * len / 2, ax = x + dx, ay = y + dy, hx = Math.sin(to), hy = -Math.cos(to);
+          var sp = c.wind[i] || 0, to = ((c.dir[i] || 0) + 180) * Math.PI / 180, len = Math.min(cw, ch) * 0.35 + Math.min(18, sp * 0.4);
+          var hx = Math.sin(to), hy = -Math.cos(to), dx = hx * len / 2, dy = hy * len / 2, ax = x + dx, ay = y + dy;
           svg += '<path d="M' + (x - dx).toFixed(1) + ' ' + (y - dy).toFixed(1) + ' L' + ax.toFixed(1) + ' ' + ay.toFixed(1) +
             ' M' + (ax - 8 * hx + 6 * hy).toFixed(1) + ' ' + (ay - 8 * hy - 6 * hx).toFixed(1) + ' L' + ax.toFixed(1) + ' ' + ay.toFixed(1) + ' L' + (ax - 8 * hx - 6 * hy).toFixed(1) + ' ' + (ay - 8 * hy + 6 * hx).toFixed(1) +
             '" fill="none" stroke="#E6ECF3" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"></path>';
-          if ((row + col) % 3 === 0) svg += '<text x="' + x.toFixed(1) + '" y="' + (y + ch * 0.42).toFixed(1) + '" fill="#E6ECF3" font-size="18" text-anchor="middle" stroke="#04060A" stroke-width="3" paint-order="stroke">' + Math.round(sp) + '</text>';
-        } else if (layer === 'cloud' && (row + col) % 2 === 0) {
-          svg += '<text x="' + x.toFixed(1) + '" y="' + (y + 7).toFixed(1) + '" fill="#E6ECF3" font-size="20" font-weight="600" text-anchor="middle" stroke="#04060A" stroke-width="3" paint-order="stroke">' + Math.round(cell.temp[hour]) + '°</text>';
-        } else if (layer === 'rain' && (cell.rain[hour] || 0) >= 0.5 && (row + col) % 2 === 0) {
-          svg += '<text x="' + x.toFixed(1) + '" y="' + (y + 7).toFixed(1) + '" fill="#E6ECF3" font-size="18" text-anchor="middle" stroke="#04060A" stroke-width="3" paint-order="stroke">' + (cell.rain[hour]).toFixed(1) + '</text>';
+          if (alt % 3 === 0) svg += '<text x="' + x.toFixed(1) + '" y="' + (y + ch * 0.42).toFixed(1) + '" fill="#E6ECF3" font-size="18" text-anchor="middle"' + outline(3) + '>' + Math.round(sp) + '</text>';
+        } else if (layer === 'cloud' || D.hilly) {
+          // Among hills the temperature shows on every layer, with the height: that's where 10 km make the difference.
+          if (alt % 2 === 0 && c.temp[i] != null) svg += '<text x="' + x.toFixed(1) + '" y="' + (y + 4).toFixed(1) + '" fill="#E6ECF3" font-size="22" font-weight="700" text-anchor="middle"' + outline(4) + '>' + Math.round(c.temp[i]) + '°</text>' +
+            (D.hilly && c.elev > 5 ? '<text x="' + x.toFixed(1) + '" y="' + (y + 24).toFixed(1) + '" fill="#D8C7A3" font-size="17" text-anchor="middle"' + outline(4) + '>' + c.elev + ' m</text>' : '');
+        } else if ((c.rain[i] || 0) >= 0.5 && alt % 2 === 0) {
+          svg += '<text x="' + x.toFixed(1) + '" y="' + (y + 7).toFixed(1) + '" fill="#E6ECF3" font-size="19" text-anchor="middle"' + outline(3) + '>' + c.rain[i].toFixed(1) + '</text>';
         }
       });
+      ctx.putImageData(img, 0, 0);
     }
-    if (H.pos) { var p = m.p(H.pos[0], H.pos[1]); svg += '<path d="M' + p[0] + ' ' + (p[1] - 12) + ' L' + (p[0] + 10) + ' ' + (p[1] + 12) + ' L' + p[0] + ' ' + (p[1] + 6) + ' L' + (p[0] - 10) + ' ' + (p[1] + 12) + 'Z" fill="#FFFFFF" stroke="#04060A" stroke-width="2"></path>'; }
-    var dest = H.trip && H.trip.dest;
-    if (dest) { var q = m.p(dest.lat, dest.lng); svg += '<circle cx="' + q[0] + '" cy="' + q[1] + '" r="10" fill="#04060A" stroke="#E6ECF3" stroke-width="4"></circle>'; }
-    m.svg.innerHTML = svg;
-    legend();
-    // Time and days
-    var d0 = new Date(); d0.setHours(0, 0, 0, 0);
-    var t = new Date(d0.getTime() + day * 86400000 + hour * 3600000), e = H.trip && H.trip.eta;
-    var arrival = e && Math.abs(e - t.getTime() - 1800000) <= 1800000;
-    $('wxWhen').textContent = layer === 'radar' ? 'Radar · last 10 minutes' : (day === 0 ? 'Today' : DAYS[t.getDay()]) + ' ' + two(hour) + ':00' +
-      (day === 0 && hour === nowHour() ? ' · now' : '') + (arrival ? ' · arrival' : '') + (failed ? ' · no forecast (no signal?)' : (!ok ? ' · loading…' : ''));
-    $('wxBar').firstChild.style.width = Math.round((day * 24 + hour) / (7 * 24 - 1) * 100) + '%';
-    var dl = D && D.daily;
-    $('wxDays').innerHTML = dl ? (dl.time || []).map(function (ds, i) {
-      var dt = new Date(ds * 1000), code = dl.weather_code[i];
-      var icon = code >= 95 ? WX.warn : (code >= 51 && code < 90) ? WX.rain : code <= 2 ? WX.sun : WX.cloud;
-      return '<button class="day' + (i === day ? ' on' : '') + '" data-d="' + i + '"><b>' + (i === 0 ? 'Today' : DAYS[dt.getDay()]) + '</b>' + svgIcon(icon, 26, 'fill="none" stroke="' + (code >= 51 ? '#9CC8FF' : code <= 2 ? '#FFB27F' : '#B6C1CE') + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"') +
-        '<span>' + Math.round(dl.temperature_2m_max[i]) + '° ' + Math.round(dl.temperature_2m_min[i]) + '°</span><span>' + (dl.precipitation_probability_max[i] || 0) + '% · ' + Math.round(dl.wind_speed_10m_max[i] || 0) + '</span></button>';
-    }).join('') : '';
-    fixGaps($('wxPage'));
+    m.svg.querySelector('.hours').innerHTML = svg;
+    clock();
   }
+  function label(t) { var d = Math.floor(t / 24); return (d ? DAYS[new Date(midnight() + d * 86400000 + 43200000).getDay()] + ' ' : '') + two(t % 24) + ':00'; }
+  function midnight() { var d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); }
+  function clock() {
+    var eta = H.trip && H.trip.eta, arr = eta && Math.floor((eta - midnight()) / 3600000) === T;
+    $('wxWhen').textContent = layer === 'radar' ? (radar.t ? 'Live ' + hhmm(radar.t) : 'Live') : !has() && failed && !busy ? 'No signal' : T === new Date().getHours() ? 'Now' : label(T);
+    $('wxWhen').style.opacity = has() || layer === 'radar' ? 1 : 0.45; // dimmed until its forecast is there
+    $('wxWhen').style.color = arr ? '#3DDC97' : '';
+    $('wxPlayPath').setAttribute('d', playing && layer !== 'radar' ? PAUSEP : PLAYP);
+  }
+  function card() {
+    var hi = H.height, el = $('wxHigh');
+    el.style.display = hi ? 'flex' : 'none'; if (!hi) return;
+    el.classList.toggle('warn', hi.level === 2);
+    var t = '<svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor" style="flex:none" aria-hidden="true"><path d="' + PEAK + '"></path></svg><span>' + esc(hi.note) + '</span>';
+    if (el.getAttribute('data-t') !== t) { el.setAttribute('data-t', t); el.innerHTML = t; fixGaps(el); }
+  }
+  function layers() {
+    $('wxLayers').innerHTML = LAYERS.map(function (l) { return '<button class="wxl' + (layer === l[0] ? ' on' : '') + '" data-l="' + l[0] + '" aria-label="' + l[1] + '">' + svgIcon(l[2], 30, 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"') + '<span>' + l[1] + '</span></button>'; }).join('');
+    legend(); fixGaps($('wxPage'));
+  }
+
+  // ---- Playing, and picking a time ----
+  setInterval(function () {
+    if (S.page !== 4 || S.panel || document.hidden || !playing || hold || layer === 'radar' || !has()) return;
+    if (rest > 0) { rest--; return; }
+    if (T >= Math.min(start + LOOP - 1, LAST)) T = start; else T++;
+    if (T === Math.min(start + LOOP - 1, LAST)) rest = 2; // a short stop at the end
+    frame();
+  }, 550);
+  function toggle() { if (layer === 'radar') return; playing = !playing; rest = 0; clock(); }
+
+  var hold = null, askT = 0;
+  function slide(show) {
+    $('wxSlide').style.display = show ? 'flex' : 'none'; $('wxPlay').classList.toggle('held', show);
+    if (!show) return;
+    var dl = D && D.daily;
+    $('wxSDays').innerHTML = [0, 1, 2, 3, 4, 5, 6].map(function (i) {
+      var code = dl ? dl.weather_code[i] : 0, ic = code >= 95 ? WX.warn : (code >= 51 && code < 90) ? WX.rain : code <= 2 ? WX.sun : WX.cloud;
+      return '<div class="day" data-d="' + i + '"><b>' + (i ? DAYS[new Date(midnight() + i * 86400000 + 43200000).getDay()] : 'Today') + '</b>' +
+        (dl ? svgIcon(ic, 24, 'fill="none" stroke="' + (code >= 51 ? '#9CC8FF' : code <= 2 ? '#FFB27F' : '#B6C1CE') + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"') + '<span>' + Math.round(dl.temperature_2m_max[i]) + '° ' + Math.round(dl.temperature_2m_min[i]) + '°</span>' : '') + '</div>';
+    }).join('');
+    fixGaps($('wxSlide')); knob();
+  }
+  function knob() {
+    var day = Math.floor(T / 24), h = T % 24, s = '';
+    Array.prototype.forEach.call($('wxSDays').children, function (c, i) { c.classList.toggle('on', i === day); });
+    // Rain through that day in the middle of the map, once it's loaded.
+    var o = D && D.cells ? (day - D.day) * 24 : -1, c = o >= 0 && o < 48 ? D.cells[Math.floor(D.rows / 2) * D.cols + Math.floor(D.cols / 2)] : null;
+    for (var i = 0; i < 24; i++) {
+      if (c && c.rain[o + i] > 0.05) s += '<u style="left:' + ((i + 0.1) / 24 * 100) + '%;height:' + Math.min(44, 6 + c.rain[o + i] * 12) + 'px"></u>';
+      if (i % 3 === 0 && i) s += '<i style="left:' + (i / 24 * 100) + '%">' + two(i) + '</i>';
+    }
+    $('wxSHours').innerHTML = s + '<b style="left:' + ((h + 0.5) / 24 * 100) + '%"></b>';
+  }
+  function pick(e) {
+    var dr = $('wxSDays').getBoundingClientRect(), hr = $('wxSHours').getBoundingClientRect();
+    var f = Math.max(0, Math.min(0.9999, (e.clientX - hr.left) / hr.width)), day = Math.floor(T / 24), h = T % 24;
+    if (e.clientY < dr.bottom + 4) day = Math.floor(f * 7); else h = Math.floor(f * 24);
+    if (day * 24 + h === T) return;
+    T = start = day * 24 + h; knob(); frame();
+    clearTimeout(askT); askT = setTimeout(ask, 350); // another day is fetched when the finger rests
+  }
+  function openSlide() { if (!hold || hold.open || layer === 'radar') return; hold.open = true; playing = false; slide(true); }
+  $('wxPlay').addEventListener('pointerdown', function (e) {
+    try { this.setPointerCapture(e.pointerId); } catch (x) {}
+    hold = { x: e.clientX, y: e.clientY, open: false, t: setTimeout(openSlide, 280) };
+  });
+  $('wxPlay').addEventListener('pointermove', function (e) {
+    if (!hold) return;
+    if (!hold.open && Math.abs(e.clientX - hold.x) + Math.abs(e.clientY - hold.y) > 16) openSlide();
+    if (hold.open) pick(e);
+  });
+  function lift(e) {
+    if (!hold) return; clearTimeout(hold.t); var was = hold.open; hold = null;
+    if (was) { slide(false); clock(); ask(); } else if (e.type === 'pointerup') toggle();
+  }
+  $('wxPlay').addEventListener('pointerup', lift); $('wxPlay').addEventListener('pointercancel', lift);
+  $('wxPlay').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); toggle(); } });
+
+  $('wxLayers').addEventListener('click', function (e) { var b = e.target.closest('[data-l]'); if (!b) return; layer = b.getAttribute('data-l'); layers(); place(); ask(); });
+  function zoom(d) { if (!V) return; V.z = Math.max(4, Math.min(13, V.z + d)); place(); ask(); }
+  $('wxIn').onclick = function () { zoom(1); };
+  $('wxOut').onclick = function () { zoom(-1); };
+  $('wxHigh').onclick = function () { goTo('high'); };
+  // Drag and pinch; the forecast follows. A tap on the car, the destination or a height goes there, or back.
+  mapGestures($('wxMap'), function () { return V ? { z: V.z, cx: lon2x(V.lon, V.z), cy: lat2y(V.lat, V.z) } : null; },
+    function (v) { var p = worldToLatLng(v.cx, v.cy, v.z); V = { z: v.z, lat: p[0], lon: p[1] }; focus = ''; place(); ask(); }, 4, 13,
+    { free: true, tap: function (x, y) {
+      var best = null, bd = 60; marks.forEach(function (k) { var d = Math.sqrt((k.x - x) * (k.x - x) + (k.y - y) * (k.y - y)); if (d < bd) { bd = d; best = k; } });
+      if (best) goTo(best.what);
+    } });
 
   return {
     open: function () {
-      if (!D && !asked) { where = H.weather && H.weather.where === 'destination' ? 'dest' : 'here'; hour = nowHour(); if (where === 'dest') toArrival(); }
-      chips(); draw(); ask();
+      T = start = new Date().getHours(); playing = true; rest = 0; V = null;
+      overview(); layers(); place(); ask();
+    },
+    resize: function () { if (S.page === 4) { place(); ask(); } },
+    /** Once a second while the page is open: the car moved, a first position, a new height warning. */
+    poll: function () {
+      if (!V && H.pos) { overview(); place(); }
+      var k = (H.pos ? H.pos[0].toFixed(3) + H.pos[1].toFixed(3) : '') + route.length + (H.height ? H.height.note : '');
+      if (V && k !== drawn) { drawn = k; place(); }
+      ask();
     },
     onData: function (json) {
       var d = null; try { d = JSON.parse(json); } catch (e) {}
-      if (!d) { failed = true; failedAt = Date.now(); asked = ''; } else D = d;
-      if (S.page === 4) draw();
+      busy = !!d && !!d.busy; // the free service's limit after much zooming: again in 15 s
+      if (!d || busy) { failed = true; failedAt = Date.now() - (busy ? 15000 : 0); asked = ''; } else { failed = false; D = d; }
+      if (S.page === 4) { place(); if (hold && hold.open) knob(); }
     }
   };
 })();

@@ -185,6 +185,7 @@ object Sync {
                 openedAt = if (body.has("opened")) now else item.openedAt,
                 openCount = item.openCount + if (body.has("opened")) 1 else 0,
                 pinned = if (body.has("pinned")) body.getBoolean("pinned") else item.pinned,
+                category = if (body.has("category")) body.getString("category") else item.category,
             ),
         )
         if (item.pending) return

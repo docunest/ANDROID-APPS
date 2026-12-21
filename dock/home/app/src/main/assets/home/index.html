@@ -36,7 +36,7 @@
     <div class="hg8">
       <button id="wxBtn" class="pill" aria-label="Weather. Tap for rain radar">
         <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#B6C1CE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path id="wxIcon" d="M7 18a4 4 0 1 1 .9-7.9A6 6 0 0 1 19 12a3.5 3.5 0 0 1 0 7H7"></path></svg>
-        <span id="wxShort" style="font-size:20px;font-weight:600;white-space:nowrap">–</span>
+        <span id="wxShort" style="font-size:20px;font-weight:600;white-space:nowrap">–</span><span id="wxPillHigh" class="pillhigh" style="display:none"></span>
       </button>
       <button id="wifiBtn" class="sq" aria-label="Wi-Fi. Tap to open Wi-Fi and start fixing"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" class="wifiIcon"><path d="M2 8.5a15 15 0 0 1 20 0" class="a3"></path><path d="M5.5 12.5a10 10 0 0 1 13 0" class="a2"></path><path d="M9 16.3a5 5 0 0 1 6 0" class="a1"></path><circle cx="12" cy="19.5" r="1.4" fill="#E6ECF3" stroke="none"></circle></svg></button>
       <button id="gpsBtn" class="sq" aria-label="GPS. Tap to open GPS and start fixing"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="gpsIcon"><path d="M9.5 2.5h5v5h-5z M2 4h5.5v3H2z M16.5 4H22v3h-5.5z M7.5 5.5h2 M14.5 5.5h2 M12 7.5v2.5" stroke="#E6ECF3"></path><path d="M9.9 12.1a3 3 0 0 0 4.2 0" class="a1"></path><path d="M7.4 14.6a6.5 6.5 0 0 0 9.2 0" class="a2"></path><path d="M4.9 17.1a10 10 0 0 0 14.2 0" class="a3"></path></svg></button>
@@ -112,19 +112,19 @@
       </div>
     </div>
 
-    <!-- 4 Weather: rain / sun map by hour, 7 days, here or at the destination -->
-    <div class="page tile vg10" id="wxPage" style="padding:14px 16px">
-      <div class="headrow"><div class="hg8" id="wxWhere"></div><div class="hg8" id="wxLayers"></div><button class="chip close">Close</button></div>
-      <div id="wxBody">
-      <div id="wxMain">
-      <div style="flex:1;min-height:0;position:relative">
-        <div id="wxMap" class="osm" style="position:absolute;left:0;top:0;width:100%;height:100%;border-radius:16px"></div>
-        <div class="vg8" style="position:absolute;right:12px;top:12px"><button class="round64" id="wxIn" aria-label="Zoom in" style="background:rgba(6,10,16,0.88)"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14 M12 5v14"></path></svg></button><button class="round64" id="wxOut" aria-label="Zoom out" style="background:rgba(6,10,16,0.88)"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"></path></svg></button></div>
-        <div id="wxLegend" style="position:absolute;left:12px;bottom:12px;padding:6px 12px;border-radius:12px;background:rgba(6,10,16,0.88);display:flex;align-items:center;gap:10px;font-size:18px;color:#B6C1CE"></div>
-      </div>
-      <div class="hg10" style="align-items:center;flex:none"><button class="round64" id="wxPrev" aria-label="One hour earlier"><svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 5v14L9 12z"></path></svg></button><div class="vg8" style="flex:1;min-width:0"><span id="wxWhen" class="ell" style="font-size:22px;font-weight:600">–</span><div class="bar" id="wxBar"><div></div></div></div><button class="round64" id="wxNext" aria-label="One hour later"><svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 5v14l10-7z"></path></svg></button></div>
-      </div>
-      <div class="hg8" id="wxDays" style="flex:none"></div>
+    <!-- 4 Weather: the map fills the page, everything else floats on it (weather.js; owner, 2026-12-22) -->
+    <div class="page tile wxpage" id="wxPage">
+      <div id="wxMap" class="osm"></div>
+      <button id="wxHigh" class="wxhigh" style="display:none"></button>
+      <button class="chip close wxclose">Close</button>
+      <div class="vg8 wxzoom"><button class="round64" id="wxIn" aria-label="Zoom in"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14 M12 5v14"></path></svg></button><button class="round64" id="wxOut" aria-label="Zoom out"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"></path></svg></button></div>
+      <div id="wxSlide" class="wxslide" style="display:none"><div id="wxSDays" class="wxsdays"></div><div id="wxSHours" class="wxshours"></div></div>
+      <div class="wxfoot">
+        <div id="wxLegend" class="wxlegend"></div>
+        <div class="wxbar">
+          <button id="wxPlay" class="wxplay" aria-label="Play or pause. Hold and slide to pick a time"><svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path id="wxPlayPath" d="M6 5h4v14H6z M14 5h4v14h-4z"></path></svg><span id="wxWhen">–</span></button>
+          <div id="wxLayers" class="wxlayers"></div>
+        </div>
       </div>
     </div>
 
@@ -186,6 +186,9 @@
   </div>
 
 </section>
+
+<!-- A place from Bookmarks on a map, over the primary app (panels.js) -->
+<div id="placeView" class="placeview" style="display:none"></div>
 </div>
 </div>
 <script src="home.js"></script>

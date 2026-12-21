@@ -153,7 +153,7 @@ function layout(send) {
   Object.keys(bg).forEach(function (k) { var r = bg[k], el = $(k); el.style.left = r[0] + 'px'; el.style.top = r[1] + 'px'; el.style.width = (r[2] - r[0]) + 'px'; el.style.height = (r[3] - r[1]) + 'px'; el.style.backgroundPosition = (-r[0]) + 'px ' + (-r[1]) + 'px'; });
   if (send !== false) sendZone();
   if (!mapOnly) drawTravel();
-  if (!mapOnly && S.page === 4 && window.Wx && send !== false) setTimeout(Wx.open, 60); // the map's size changed
+  if (!mapOnly && S.page === 4 && window.Wx && send !== false) setTimeout(Wx.resize, 60); // the map's size changed
 }
 function sendZone() {
   var r = $('priHole').getBoundingClientRect(); // after the page's own scaling
@@ -214,15 +214,19 @@ function lat2y(lat, z) { var s = Math.sin(lat * Math.PI / 180); return (0.5 - Ma
 /** Draws tiles centred on [cx, cy] (world px at zoom z) into el; returns a projector to element px. */
 function drawTiles(el, z, cx, cy, extra) {
   var w = el.clientWidth, h = el.clientHeight, ox = cx - w / 2, oy = cy - h / 2;
-  var key = z + ':' + Math.round(ox / 32) + ':' + Math.round(oy / 32) + ':' + w + 'x' + h + (extra || '');
+  // z may be between two tile levels (500 km across, a pinch): the nearest level's tiles, scaled.
+  var zi = Math.max(0, Math.min(19, Math.round(z))), ts = 256 * Math.pow(2, z - zi);
+  var key = z.toFixed(3) + ':' + Math.round(ox / 32) + ':' + Math.round(oy / 32) + ':' + w + 'x' + h + (extra || '');
   if (el.getAttribute('data-k') !== key) {
     el.setAttribute('data-k', key);
-    var html = '', n = Math.pow(2, z);
-    for (var tx = Math.floor(ox / 256); tx * 256 < ox + w; tx++) for (var ty = Math.floor(oy / 256); ty * 256 < oy + h; ty++) {
+    var html = '', n = Math.pow(2, zi);
+    for (var tx = Math.floor(ox / ts); tx * ts < ox + w; tx++) for (var ty = Math.floor(oy / ts); ty * ts < oy + h; ty++) {
       if (ty < 0 || ty >= n) continue;
       var wx = ((tx % n) + n) % n;
-      html += '<img alt="" src="https://tile.openstreetmap.org/' + z + '/' + wx + '/' + ty + '.png" style="left:' + Math.round(tx * 256 - ox) + 'px;top:' + Math.round(ty * 256 - oy) + 'px">';
-      if (extra) html += '<img alt="" class="rain" src="' + extra.replace('{z}', z).replace('{x}', wx).replace('{y}', ty) + '" style="left:' + Math.round(tx * 256 - ox) + 'px;top:' + Math.round(ty * 256 - oy) + 'px">';
+      var l = Math.round(tx * ts - ox), t = Math.round(ty * ts - oy);
+      var at = 'style="left:' + l + 'px;top:' + t + 'px' + (ts === 256 ? '' : ';width:' + (Math.round((tx + 1) * ts - ox) - l) + 'px;height:' + (Math.round((ty + 1) * ts - oy) - t) + 'px') + '">';
+      html += '<img alt="" src="https://tile.openstreetmap.org/' + zi + '/' + wx + '/' + ty + '.png" ' + at;
+      if (extra) html += '<img alt="" class="rain" src="' + extra.replace('{z}', zi).replace('{x}', wx).replace('{y}', ty) + '" ' + at;
     }
     html += '<svg width="' + w + '" height="' + h + '"></svg>';
     el.innerHTML = '<div class="mv">' + html + '</div>';
@@ -235,8 +239,9 @@ function drawTiles(el, z, cx, cy, extra) {
  * and scales as a picture; on lift [done] gets the new view: the world pixel at the map's middle and
  * how many zoom steps to add (whole steps, the tiles come in those).
  *   view(): {z, cx, cy} now (cx/cy = world pixels at zoom z under the middle), or null.
+ *   opt.free: any zoom, not only whole steps; opt.tap(x, y): a tap, in the map's own pixels.
  */
-function mapGestures(el, view, done, minZ, maxZ) {
+function mapGestures(el, view, done, minZ, maxZ, opt) {
   var pts = {}, base = { t: [0, 0], s: 1 }, seg = null, T = { t: [0, 0], s: 1 }, moved = false;
   function local(e) { var r = el.getBoundingClientRect(); return [(e.clientX - r.left) / scale, (e.clientY - r.top) / scale]; }
   function snap() {
@@ -268,9 +273,13 @@ function mapGestures(el, view, done, minZ, maxZ) {
     delete pts[e.pointerId];
     if (Object.keys(pts).length) { rebase(); return; }
     var v = view();
-    if (!moved || !v) { T = { t: [0, 0], s: 1 }; paint(); return; }
+    if (!moved || !v) {
+      T = { t: [0, 0], s: 1 }; paint();
+      if (!moved && opt && opt.tap && e.type === 'pointerup') { var q = local(e); opt.tap(q[0], q[1]); }
+      return;
+    }
     var w = el.clientWidth, h = el.clientHeight;
-    var dz = Math.max(minZ - v.z, Math.min(maxZ - v.z, Math.round(Math.log(T.s) / Math.LN2))), f = Math.pow(2, dz);
+    var dz = Math.max(minZ - v.z, Math.min(maxZ - v.z, opt && opt.free ? Math.log(T.s) / Math.LN2 : Math.round(Math.log(T.s) / Math.LN2))), f = Math.pow(2, dz);
     // The point now in the middle of the picture, in the old map's pixels.
     var px = (w / 2 - T.t[0]) / T.s, py = (h / 2 - T.t[1]) / T.s;
     var nv = { z: v.z + dz, cx: (v.cx - w / 2 + px) * f, cy: (v.cy - h / 2 + py) * f };
@@ -278,6 +287,13 @@ function mapGestures(el, view, done, minZ, maxZ) {
     done(nv);
   }
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+}
+/** Much higher (or lower) ground with its height and temperature (HeightWatch): the same sign on every map. */
+var PEAK = 'M2 19L9 7l4 6 2-3 7 9z';
+function heightMark(x, y, h) {
+  var col = h.level === 2 ? '#F2C46B' : '#E6ECF3', text = h.elev + ' m ' + h.temp + '°', w = 50 + text.length * 11;
+  return '<g transform="translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')"><path d="M0 0l-9 -14h18z" fill="' + col + '"></path><rect x="' + (-w / 2) + '" y="-52" width="' + w + '" height="40" rx="12" fill="#0A0F16" stroke="' + col + '" stroke-width="2.5"></rect>' +
+    '<path transform="translate(' + (-w / 2 + 8) + ' -44) scale(1)" d="' + PEAK + '" fill="' + col + '"></path><text x="' + (-w / 2 + 38) + '" y="-25" fill="' + col + '" font-size="21" font-weight="700">' + text + '</text></g>';
 }
 function worldToLatLng(x, y, z) {
   var n = Math.pow(2, z) * 256, m = Math.PI - 2 * Math.PI * y / n;
@@ -354,7 +370,7 @@ function drawTravel(force) {
   var el = $('travelMap'); if (!el.clientWidth || !H.pos || S.page !== 0) return;
   loadDrives();
   // Redraw only when something moved (it's on screen all the time).
-  var k = DRV.p + ':' + DRV.t + ':' + route.length + ':' + H.pos[0].toFixed(4) + ':' + H.pos[1].toFixed(4) + ':' + el.clientWidth + ':' + (TV ? TV.z + ',' + Math.round(TV.cx) + ',' + Math.round(TV.cy) : '');
+  var k = DRV.p + ':' + DRV.t + ':' + route.length + ':' + H.pos[0].toFixed(4) + ':' + H.pos[1].toFixed(4) + ':' + el.clientWidth + ':' + (H.height ? H.height.short : '') + ':' + (TV ? TV.z + ',' + Math.round(TV.cx) + ',' + Math.round(TV.cy) : '');
   if (!force && k === travelKey) return; travelKey = k;
   // Frame: this start's drive + the route left + the car.
   var pts = [[H.pos[0], H.pos[1]]].concat(route);
@@ -387,10 +403,12 @@ function drawTravel(force) {
   var lastBoot = DRV.boot.length ? DRV.boot[DRV.boot.length - 1].pts : null, tail = lastBoot ? m.p(lastBoot[lastBoot.length - 1][0], lastBoot[lastBoot.length - 1][1]) : null;
   var rd = route.map(function (p, i) { var q = m.p(p[0], p[1]); return (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(' ');
   var dest = H.trip && H.trip.dest, dq = dest ? m.p(dest.lat, dest.lng) : null;
+  var hm = H.height ? m.p(H.height.lat, H.height.lng) : null;
   m.svg.innerHTML = (rd ? '<path d="' + rd + '" fill="none" stroke="#2E8BFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"></path>' : '') +
     // The last few seconds since the history was fetched: bright green up to the car.
     (tail && Math.abs(tail[0] - c[0]) + Math.abs(tail[1] - c[1]) < 400 ? '<path d="M' + tail[0].toFixed(1) + ' ' + tail[1].toFixed(1) + ' L' + c[0].toFixed(1) + ' ' + c[1].toFixed(1) + '" stroke="#39FF6E" stroke-width="7" stroke-linecap="round"></path>' : '') +
     (dq ? '<circle cx="' + dq[0] + '" cy="' + dq[1] + '" r="10" fill="#04060A" stroke="#E6ECF3" stroke-width="4"></circle>' : '') +
+    (hm ? heightMark(hm[0], hm[1], H.height) : '') +
     '<circle cx="' + c[0] + '" cy="' + c[1] + '" r="20" fill="#2E8BFF" opacity="0.25"></circle><circle cx="' + c[0] + '" cy="' + c[1] + '" r="9" fill="#FFFFFF" stroke="#2E8BFF" stroke-width="4"></circle>';
 }
 
@@ -448,7 +466,7 @@ function closePanel() {
 $('panelClose').onclick = closePanel;
 $('panelTools').addEventListener('click', function (e) { var p = PANELS[S.panel]; if (p && p.onTool) p.onTool(e); });
 $('panelBody').addEventListener('click', function (e) { var p = PANELS[S.panel]; if (p && p.onClick) p.onClick(e); });
-window.hostBack = function () { if (S.panel) closePanel(); else if (S.page) scrollToPage(S.back && S.back !== S.page ? S.back : 0); return true; };
+window.hostBack = function () { if (window.Panels && Panels.closePlace && Panels.closePlace()) return true; if (S.panel) closePanel(); else if (S.page) scrollToPage(S.back && S.back !== S.page ? S.back : 0); return true; };
 
 // Apps: every app on the unit, with an edit mode to hide and reorder (SPEC §2, §4).
 var apps = null, appOrder = [], appHidden = [];
@@ -560,7 +578,13 @@ window.onHost = function (json) {
   if (S.page === 6 && window.GpsUI) GpsUI.poll();
   if (window.ClockUI) ClockUI.onHost();
   if (S.page === 5 && window.WifiUI) WifiUI.poll();
+  if (S.page === 4 && window.Wx) Wx.poll();
   if (window.Radio) Radio.onHost(H);
+  // Much higher ground with worse weather ahead: on the pill, instead of the usual when there's no room for both.
+  var hi = H.height, pill = $('wxBtn'), warn = !!hi && hi.level === 2, tight = 1760 - curW() < 860;
+  pill.classList.toggle('warn', warn); pill.classList.toggle('tight', tight);
+  $('wxPillHigh').style.display = warn ? 'flex' : 'none';
+  if (warn) { var ht = '<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' + PEAK + '"></path></svg>' + hi.short; if ($('wxPillHigh').getAttribute('data-t') !== ht) { $('wxPillHigh').setAttribute('data-t', ht); $('wxPillHigh').innerHTML = ht; } }
   if (window.Panels) Panels.onHost(H);
 };
 
