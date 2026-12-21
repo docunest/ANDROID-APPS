@@ -1,6 +1,6 @@
 /* Weather page (owner, 2026-12-22): the map fills the page. 500 km across with the route on it; a tap on the
-   car or the destination goes there, 50 km across, another tap back. The next 24 hours play in a loop; hold the
-   play button and slide, without lifting, to pick a time (7 days). Layers: Rain (mm/h), Wind (km/h, arrows blow
+   car or the destination goes there, 50 km across, another tap back. The next 5 hours play in a loop. The ticks are
+   24 hours: drag the white one to any hour, at the end they move on (14 days); holding play and sliding picks a day. Layers: Rain (mm/h), Wind (km/h, arrows blow
    that way), Clouds (with temperatures), live Radar (RainViewer). Text = the forecast in numbers, over the map, for the
    destination, the car, or a pin (hold the map to drop one, then drag it). Forecast: Open-Meteo, a grid over the visible
    map with each point's height, two days at a time. */
@@ -10,7 +10,8 @@ var Wx = (function () {
   var V = null, focus = '';                       // the view {z, lat, lon}; what it's focused on: here | dest | high
   var T = 0, start = 0, playing = true, rest = 0; // hours since today's midnight: shown, where the loop starts
   var m = null, cv = null, pos = [], marks = [], drawn = '';
-  var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], LAST = 167, LOOP = 24;
+  var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], LAST = 14 * 24 - 1, LOOP = 6, TICKS = 24;
+  var W0 = 0, slid = null; // the hour of the first tick; the finger on the ticks
   var LAYERS = [
     ['rain', 'Rain', 'M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z'],
     ['wind', 'Wind', 'M3 9h11a3 3 0 1 0-3-3 M3 14h15a3 3 0 1 1-3 3 M3 19h7'],
@@ -50,7 +51,7 @@ var Wx = (function () {
   }
 
   // ---- The forecast ----
-  function base() { return Math.min(6, Math.floor(start / 24)); }
+  function base() { return Math.min(13, Math.floor(start / 24)); }
   function idx() { return D ? T - D.day * 24 : -1; }
   function has() { var i = idx(); return !!D && i >= 0 && i < 48 && D.cells && D.cells.length === D.cols * D.rows; }
   function ask() {
@@ -262,11 +263,14 @@ var Wx = (function () {
       c.classList.toggle('on', !!a && t >= a.at && t < a.at + len);
     });
   }
-  /** 24 ticks for the 24 hours that play: bright up to the hour shown — three bright ones after "now" = in 3 hours. */
+  /** The 24 hours the ticks stand for: from now, or further on so that the hour shown is among them. */
+  function window24() { var n = new Date().getHours(); W0 = T >= n && T < n + TICKS ? n : T < n ? T : T >= W0 && T < W0 + TICKS ? W0 : Math.min(T, LAST - TICKS + 1); }
+  /** Bright up to the hour shown: three bright ones after the first = in 3 hours. The hours that play are a bit lighter. */
   function ticks() {
-    var el = $('wxTicks'), at = T - start; el.style.display = layer === 'radar' ? 'none' : 'flex';
-    if (el.children.length !== LOOP) { var s = ''; for (var i = 0; i < LOOP; i++) s += '<i></i>'; el.innerHTML = s; }
-    Array.prototype.forEach.call(el.children, function (c, i) { c.className = (i <= at && i ? 'on ' : '') + (i === at ? 'at ' : '') + (i && i % 6 === 0 ? 'g ' : '') + ((start + i) % 24 === 0 ? 'd' : ''); });
+    if (T >= W0 + TICKS) W0 = T - TICKS + 1; if (T < W0) W0 = T;
+    var el = $('wxTicks'), at = T - W0; el.style.display = layer === 'radar' ? 'none' : 'flex';
+    if (el.children.length !== TICKS) { var s = ''; for (var i = 0; i < TICKS; i++) s += '<i></i>'; el.innerHTML = s; }
+    Array.prototype.forEach.call(el.children, function (c, i) { c.className = (i <= at && i ? 'on ' : W0 + i >= start && W0 + i < start + LOOP ? 'lp ' : '') + (i === at ? 'at ' : '') + (i && i % 6 === 0 ? 'g ' : '') + ((W0 + i) % 24 === 0 ? 'd' : ''); });
   }
   function card() {
     var hi = H.height, el = $('wxHigh');
@@ -283,7 +287,7 @@ var Wx = (function () {
 
   // ---- Playing, and picking a time ----
   setInterval(function () {
-    if (S.page !== 4 || S.panel || document.hidden || !playing || hold || layer === 'radar' || !has()) return;
+    if (S.page !== 4 || S.panel || document.hidden || !playing || hold || slid || layer === 'radar' || !has()) return;
     if (rest > 0) { rest--; return; }
     if (T >= Math.min(start + LOOP - 1, LAST)) T = start; else T++;
     if (T === Math.min(start + LOOP - 1, LAST)) rest = 2; // a short stop at the end
@@ -319,7 +323,7 @@ var Wx = (function () {
     var f = Math.max(0, Math.min(0.9999, (e.clientX - hr.left) / hr.width)), day = Math.floor(T / 24), h = T % 24;
     if (e.clientY < dr.bottom + 4) day = Math.floor(f * 7); else h = Math.floor(f * 24);
     if (day * 24 + h === T) return;
-    T = start = day * 24 + h; knob(); frame();
+    T = start = day * 24 + h; window24(); knob(); frame();
     clearTimeout(askT); askT = setTimeout(ask, 350); // another day is fetched when the finger rests
   }
   function openSlide() { if (!hold || hold.open || layer === 'radar') return; hold.open = true; playing = false; slide(true); }
@@ -337,6 +341,24 @@ var Wx = (function () {
     if (was) { slide(false); clock(); ask(); } else if (e.type === 'pointerup') toggle();
   }
   $('wxPlay').addEventListener('pointerup', lift); $('wxPlay').addEventListener('pointercancel', lift);
+  // The white tick under the finger: any hour. At either end the hours move on by themselves while the finger stays.
+  function tickAt(x) { var r = $('wxTicks').getBoundingClientRect(); return Math.floor((x - r.left) / r.width * TICKS); }
+  function slideTo(t) {
+    t = Math.max(new Date().getHours(), Math.min(LAST, t)); if (t === T) return;
+    T = start = t; frame(); clearTimeout(askT); askT = setTimeout(ask, 350);
+  }
+  $('wxTicks').addEventListener('pointerdown', function (e) {
+    try { this.setPointerCapture(e.pointerId); } catch (x) {}
+    playing = false; this.classList.add('held');
+    slid = { x: e.clientX, t: setInterval(function () {
+      var i = tickAt(slid.x), n = new Date().getHours();
+      if (i >= TICKS - 1 && W0 + TICKS <= LAST) { W0++; slideTo(W0 + TICKS - 1); } else if (i <= 0 && W0 > n) { W0--; slideTo(W0); }
+    }, 160) };
+    slideTo(W0 + Math.max(0, Math.min(TICKS - 1, tickAt(e.clientX)))); clock();
+  });
+  $('wxTicks').addEventListener('pointermove', function (e) { if (!slid) return; slid.x = e.clientX; slideTo(W0 + Math.max(0, Math.min(TICKS - 1, tickAt(e.clientX)))); });
+  function slidEnd() { if (!slid) return; clearInterval(slid.t); slid = null; $('wxTicks').classList.remove('held'); clock(); ask(); }
+  $('wxTicks').addEventListener('pointerup', slidEnd); $('wxTicks').addEventListener('pointercancel', slidEnd);
   $('wxPlay').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); toggle(); } });
 
   $('wxLayers').addEventListener('click', function (e) { var b = e.target.closest('[data-l]'); if (!b) return; if (b.getAttribute('data-l') === 'text') { toggleText(); return; } layer = b.getAttribute('data-l'); layers(); place(); ask(); });
@@ -357,7 +379,7 @@ var Wx = (function () {
 
   return {
     open: function () {
-      T = start = new Date().getHours(); playing = true; rest = 0; V = null;
+      T = start = W0 = new Date().getHours(); playing = true; rest = 0; V = null;
       overview(); layers(); if (card12) inSight(); place(); ask(); askText();
     },
     resize: function () { if (S.page === 4) { place(); ask(); } },

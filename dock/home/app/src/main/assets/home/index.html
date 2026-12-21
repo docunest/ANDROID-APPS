@@ -24,15 +24,15 @@
     <button id="priOpen" class="chip">Open</button>
   </div>
   <div id="priBorder" class="priborder"></div>
-  <button id="drag" class="drag" aria-label="Resize map. Drag sideways, or use left and right arrows"><span></span></button>
   <div id="mapOnlyBar" class="maponly">
+    <button id="gripB" class="grip" aria-label="Resize the map. Drag sideways, or use left and right arrows"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 8l-4 4 4 4 M17 8l4 4-4 4 M12 5v14 M3 12h5 M16 12h5"></path></svg></button>
     <span class="clock" style="font-family:'Barlow Condensed',sans-serif;font-size:36px;font-weight:600">--:--</span>
   </div>
 </section>
 
 <section id="second">
   <div class="statusbar">
-    <button id="sunBtn" class="clockbtn clock" aria-label="Clock. Tap for sunrise and sunset">--:--</button>
+    <div class="hg8" style="align-items:center"><button id="gripA" class="grip" aria-label="Resize the map. Drag sideways, or use left and right arrows"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 8l-4 4 4 4 M17 8l4 4-4 4 M12 5v14 M3 12h5 M16 12h5"></path></svg></button><button id="sunBtn" class="clockbtn clock" aria-label="Clock. Tap for sunrise and sunset, timer and alarm">--:--</button></div>
     <div class="hg8">
       <button id="wxBtn" class="pill" aria-label="Weather. Tap for rain radar">
         <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#B6C1CE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path id="wxIcon" d="M7 18a4 4 0 1 1 .9-7.9A6 6 0 0 1 19 12a3.5 3.5 0 0 1 0 7H7"></path></svg>
@@ -183,7 +183,7 @@
   <!-- Panels over the widget pages (Apps, Video, Bookmarks, …): same layout, rail and map stay. -->
   <div id="panel" class="tile panel vg12">
     <div class="hg10" style="align-items:center"><span id="panelTitle" style="flex:1;font-size:26px;font-weight:600">Apps</span><span id="panelTools" class="hg10"></span><button class="chip" id="panelClose">Close</button></div>
-    <div id="panelBody" style="flex:1;min-height:0" class="scrolly"></div>
+    <div id="panelBody" style="flex:1;min-height:0;position:relative" class="scrolly"></div>
   </div>
 
 </section>

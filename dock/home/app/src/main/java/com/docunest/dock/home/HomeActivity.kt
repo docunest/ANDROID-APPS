@@ -768,7 +768,7 @@ class HomeActivity : Activity() {
         @JavascriptInterface
         fun weatherLoad(lat: Double, lon: Double, spanLat: Double, spanLon: Double, cols: Int, rows: Int, day: Int) {
             radioIo.post {
-                val json = runCatching { Weather.grid(lat, lon, spanLat, spanLon, userAgent, cols.coerceIn(4, 24), rows.coerceIn(3, 16), day.coerceIn(0, 6)) }
+                val json = runCatching { Weather.grid(lat, lon, spanLat, spanLon, userAgent, cols.coerceIn(4, 24), rows.coerceIn(3, 16), day.coerceIn(0, 13)) }
                     .getOrElse { HomeLog.add("WX", "grid: ${it.javaClass.simpleName} ${it.message}"); if (it is Weather.Busy) "{\"busy\":true}" else "null" }
                 main.post { web.evaluateJavascript("window.Wx && Wx.onData(" + JSONObject.quote(json) + ")", null) }
             }

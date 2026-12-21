@@ -33,14 +33,15 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 
 /* Primary zone: see-through where the app's window is */
 #primary{flex:none;width:1160px;border-radius:20px;overflow:hidden}
-.hole{position:absolute;left:0;top:0;width:calc(100% - 40px);height:100%;background:transparent;outline:none}
+.hole{position:absolute;left:0;top:0;width:100%;height:100%;background:transparent;outline:none}
 .priborder{position:absolute;left:0;top:0;right:0;bottom:0;border:1px solid rgba(255,255,255,0.07);border-radius:20px;pointer-events:none}
 .pricard{position:absolute;left:0;top:0;right:0;bottom:0;background:#0B1017;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
 .mono96{width:96px;height:96px;border-radius:22px;background:#33CCFF;display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-size:48px;font-weight:600;color:#04060A;overflow:hidden}
 .mono96 img{width:96px;height:96px}
-.drag{position:absolute;top:0;right:0;height:100%;width:40px;border:none;padding:0;background:#0B1017;cursor:ew-resize;touch-action:none;display:flex;align-items:center;justify-content:center}
-.drag span{width:10px;height:120px;border-radius:5px;background:rgba(230,236,243,0.55);box-shadow:0 0 0 2px rgba(4,6,10,0.6)}
-.maponly{position:absolute;left:0;right:40px;bottom:0;height:88px;box-sizing:border-box;padding:0 20px;display:none;align-items:center;gap:16px;background:#0B1017}
+/* The map's size: this handle by the clock, dragged sideways (no divider between the zones: owner, 2026-12-22). */
+.grip{width:52px;height:64px;flex:none;padding:0;border:none;border-radius:16px;background:rgba(255,255,255,0.07);color:#B6C1CE;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:ew-resize}
+.grip.on{background:#2E8BFF;color:#FFFFFF}
+.maponly{position:absolute;left:0;right:0;bottom:0;height:88px;box-sizing:border-box;padding:0 20px;display:none;align-items:center;gap:16px;background:#0B1017}
 .maponly .stops{background:rgba(255,255,255,0.05);border:none}
 
 /* Secondary zone */
@@ -168,10 +169,11 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .wxtime span{font-family:'Barlow Condensed',sans-serif;font-size:34px;font-weight:600}
 .wxtime small{font-size:19px;font-weight:600;color:#9CC8FF;height:20px}
 /* One tick per hour of the loop: bright up to the hour shown, a gap every 6 hours, taller where a day starts. */
-.wxticks{display:flex;align-items:flex-end;height:16px;padding:0 4px}
+.wxticks{display:flex;align-items:flex-end;height:30px;margin-top:-6px;padding:0 4px 3px 4px;touch-action:none;cursor:ew-resize}
 .wxticks i{flex:1;height:9px;margin-right:3px;border-radius:3px;background:rgba(255,255,255,0.18)}
 .wxticks i.g{margin-left:9px}.wxticks i.d{height:16px}
-.wxticks i.on{background:#2E8BFF}.wxticks i.at{background:#FFFFFF;height:16px}
+.wxticks i.lp{background:rgba(255,255,255,0.42)}.wxticks i.on{background:#2E8BFF}.wxticks i.at{background:#FFFFFF;height:22px;border-radius:6px;box-shadow:0 0 0 3px rgba(4,6,10,0.8)}
+.wxticks.held i.at{height:30px;background:#9CC8FF}
 /* The forecast in numbers, over the lower part of the map */
 .wxtext{align-self:stretch;box-sizing:border-box;padding:8px 12px 6px 12px;border-radius:22px;background:rgba(6,10,16,0.94);border:1px solid rgba(255,255,255,0.14);box-shadow:0 10px 30px rgba(0,0,0,0.5);flex-direction:column;gap:2px}
 .wxthead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
@@ -194,7 +196,7 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .wxl{height:68px;min-width:64px;padding:0 14px;border:2px solid transparent;border-radius:17px;background:transparent;color:#B6C1CE;font-size:20px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px}
 .wxl.on{color:#FFFFFF;background:rgba(46,139,255,0.16);border-color:#2E8BFF}
 .wxpage.small .wxl span{display:none}.wxpage.small .wxl{padding:0 10px;min-width:56px}
-.wxslide{position:absolute;left:12px;right:12px;bottom:128px;padding:12px;border-radius:22px;background:rgba(6,10,16,0.95);border:1px solid rgba(255,255,255,0.16);box-shadow:0 18px 50px rgba(0,0,0,0.7);flex-direction:column;gap:10px;z-index:3;touch-action:none}
+.wxslide{position:absolute;left:12px;right:12px;bottom:136px;padding:12px;border-radius:22px;background:rgba(6,10,16,0.95);border:1px solid rgba(255,255,255,0.16);box-shadow:0 18px 50px rgba(0,0,0,0.7);flex-direction:column;gap:10px;z-index:3;touch-action:none}
 .wxsdays{display:flex;gap:6px}
 .wxsdays .day{height:92px;box-sizing:border-box;justify-content:center}
 .wxshours{position:relative;height:84px;border-radius:14px;background:rgba(255,255,255,0.05);overflow:hidden}
@@ -219,6 +221,13 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .bm.held{border-color:#FFFFFF;background:rgba(46,139,255,0.25)}
 .bmmore{align-self:center;height:72px;font-size:26px;padding:0 44px;border-radius:36px}
 .bmq{width:100%;box-sizing:border-box;height:76px;flex:none;border-radius:18px;border:2px solid #2E8BFF;background:#0A0F16;color:#E6ECF3;font-family:inherit;font-size:28px;padding:0 20px;outline:none;-webkit-user-select:text;user-select:text}
+/* Wide enough: the list and a map of its places side by side */
+.bmsplit{position:absolute;left:0;top:0;right:0;bottom:0;display:flex;gap:14px}
+.bmleft{flex:0 0 46%;min-width:440px;display:flex;flex-direction:column;gap:10px}
+.bmmap{flex:1;min-width:0;position:relative;border-radius:18px;overflow:hidden}
+.bmmap .osm{position:absolute;left:0;top:0;width:100%;height:100%}
+.bmfit{position:absolute;right:10px;top:10px;background:rgba(6,10,16,0.88)}
+.bm.sel{border-color:#FFFFFF;background:rgba(46,139,255,0.25)}
 /* The held place's map, over Waze */
 .placeview{position:absolute;z-index:6;overflow:hidden;border-radius:20px;background:#0B1017;border:2px solid rgba(255,255,255,0.25);box-sizing:border-box;box-shadow:0 18px 60px rgba(0,0,0,0.8)}
 .placeview.lock{border-color:#2E8BFF}

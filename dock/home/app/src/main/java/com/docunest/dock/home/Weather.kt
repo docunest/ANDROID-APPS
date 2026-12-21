@@ -63,7 +63,7 @@ object Weather {
 
     /**
      * The weather page's map data: a [cols]×[rows] grid over the visible map ([spanLat]×[spanLon]
-     * degrees around [lat],[lon]) for two days from the car's local midnight ([day] = 0 today … 6), so 24 h
+     * degrees around [lat],[lon]) for two days from the car's local midnight ([day] = 0 today … 13), so 24 h
      * can play from any hour: hourly rain (mm), cloud cover (%), wind (km/h, direction), temperature, and
      * each point's height (m) — one request for all points. Plus 7 daily summaries for the centre (cached
      * separately). Cached 30 min.

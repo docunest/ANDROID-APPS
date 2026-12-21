@@ -103,9 +103,10 @@ draws and shows "Dock not reachable".
   music channel, radio ducked, silent after 2 min). Kept per boot only: a restart of the unit forgets them.
 
 - Weather page (2026-12-22): the map fills the page, 500 km across with the route; a tap on Here / Destination goes
-  there (50 km), again = back. The next 24 h play in a loop; hold play and slide without lifting = pick a time
+  there (50 km), again = back. The next 5 h play in a loop; hold play and slide without lifting = pick a time
   (days above, hours below). Two days per request, ~90 points (Open-Meteo's free limit counts points: 600/min).
-  24 ticks under the bar = the 24 h that play, bright up to the hour shown (+ "in 3 h"). Text = the forecast in
+  24 ticks under the bar = 24 h from now, bright up to the hour shown (+ "in 3 h"); drag the white one to any hour, held
+  at the end the hours move on (14 days). Text = the forecast in
   numbers over the map (`WeatherText.kt`): 12 h, 3 days (six-hour parts), 7 and 14 days, for the destination, else the
   car, or whichever marker is tapped; hold the map to drop a pin, drag it, ✕ removes it.
 - Heights (`HeightWatch.kt`): forecast and height for points on the route ahead (150 km), or 7 and 15 km around.
@@ -114,7 +115,9 @@ draws and shows "Dock not reachable".
 - Bookmarks (`BookmarkList.kt`): the campsite used last (navigated to, or parked in), a second only if sent in the
   last 24 h, other places within 200 km or 7 days, "More" = all with a search. Tap = drive; hold = its map over
   Waze (the page becomes the upper view, Waze runs on), slide to other rows, slide onto the map to keep it open:
-  Drive, Google Maps, It's a campsite (stored in MapPal as the owner's own).
+  Drive, Google Maps, It's a campsite (stored in MapPal as the owner's own). With room beside the list (Waze small):
+  a map of all its places and the car; a tap on a point finds its row.
+- No divider between Waze and the rest: the ⇔ handle by the clock sizes them (far right = map only).
 
 ## Known gaps
 

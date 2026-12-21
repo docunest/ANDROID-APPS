@@ -53,7 +53,7 @@ document.addEventListener('keydown', function (e) {
   document.body.classList.add('keys');
   if (!d) return;
   var cur = document.activeElement;
-  if (cur && cur.id === 'drag' && d[1] === 0) return; // the resize handle uses left/right itself
+  if (cur && cur.classList.contains('grip') && d[1] === 0) return; // the resize handle uses left/right itself
   var list = Array.prototype.filter.call(document.querySelectorAll('button,[tabindex]'), function (b) {
     if (b.disabled) return false; var r = b.getBoundingClientRect();
     return r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight;
@@ -118,25 +118,33 @@ function pickRail(name) {
 
 // ---------- Priority slider and the drag handle (SPEC §3) ----------
 var SPLITS = [['Map only', 1760], ['Map first', 1160], ['Even', 872], ['Second first', 560], ['Second biggest', 380]];
-function curW() { return S.priW != null ? S.priW : SPLITS[S.split][1]; }
+function curW() { return S.priW != null ? clampW(S.priW) : SPLITS[S.split][1]; }
 function activeStop() {
   if (S.priW == null) return S.split;
   var best = 0, bd = 1e9; SPLITS.forEach(function (x, i) { var d = Math.abs(x[1] - S.priW); if (d < bd) { bd = d; best = i; } }); return best;
 }
-function clampW(w) { w = Math.max(380, Math.min(1760, Math.round(w))); return w > 1700 ? 1760 : w; }
-// (The priority dots are gone, owner 2026-12-21: the drag handle sizes the map.)
+/** Up to 1160 the status bar still fits beside the map; pulled well past that = map only. */
+function clampW(w) { w = Math.round(w); return w > 1400 ? 1760 : Math.max(380, Math.min(1160, w)); }
 
 var drag = null;
-$('drag').addEventListener('pointerdown', function (e) { $('drag').setPointerCapture(e.pointerId); drag = { x: e.clientX, w: curW() }; });
-$('drag').addEventListener('pointermove', function (e) {
-  if (!drag) return; S.priW = clampW(drag.w + (e.clientX - drag.x) / scale);
-  var now = Date.now(), send = now - (drag.sent || 0) > 200; if (send) drag.sent = now;
-  layout(send); // the app's picture follows the finger (stretched); it re-lays itself out when the drag ends
-});
-function dragEnd() { if (!drag) return; drag = null; save(); layout(true); }
-$('drag').addEventListener('pointerup', dragEnd); $('drag').addEventListener('pointercancel', dragEnd);
-$('drag').addEventListener('keydown', function (e) {
-  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); S.priW = clampW(curW() + (e.key === 'ArrowRight' ? 40 : -40)); save(); layout(true); }
+/** The handle by the clock; the one in the map-only bar brings the rest back. */
+['gripA', 'gripB'].forEach(function (id) {
+  var g = $(id);
+  g.addEventListener('pointerdown', function (e) { try { g.setPointerCapture(e.pointerId); } catch (x) {} drag = { x: e.clientX, w: curW(), id: id }; g.classList.add('on'); });
+  g.addEventListener('pointermove', function (e) {
+    if (!drag || drag.id !== id) return; S.priW = clampW(drag.w + (e.clientX - drag.x) / scale);
+    var now = Date.now(), send = now - (drag.sent || 0) > 200; if (send) drag.sent = now;
+    layout(send); // the app's picture follows the finger (stretched); it re-lays itself out when the drag ends
+  });
+  function end() { if (!drag || drag.id !== id) return; drag = null; g.classList.remove('on'); save(); layout(true); }
+  g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+  g.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault(); var w = curW(), left = e.key === 'ArrowLeft';
+      S.priW = w >= 1760 ? (left ? 1160 : 1760) : w >= 1160 && !left ? 1760 : clampW(w + (left ? -40 : 40)); save(); layout(true);
+      $(S.priW >= 1760 ? 'gripB' : 'gripA').focus();
+    }
+  });
 });
 
 /** Sizes the zones, cuts the ground around the app window, and (when [send]) tells the app where its window goes. */
@@ -144,16 +152,18 @@ var lastZone = '';
 function layout(send) {
   var w = curW(), mapOnly = w >= 1760;
   $('primary').style.width = w + 'px';
-  $('second').style.display = mapOnly ? 'none' : 'flex';
-  $('mapOnlyBar').style.display = mapOnly ? 'flex' : 'none';
+  // A handle being dragged stays on screen, or the finger would lose it.
+  $('second').style.display = mapOnly && !(drag && drag.id === 'gripA') ? 'none' : 'flex';
+  $('mapOnlyBar').style.display = mapOnly || (drag && drag.id === 'gripB') ? 'flex' : 'none';
   $('priHole').style.height = mapOnly ? 'calc(100% - 88px)' : '100%';
-  // The app window: the zone minus the drag strip (and the clock strip in Map only).
-  var x0 = 16 + 112 + 16, y0 = 16, x1 = x0 + w - 40, y1 = 720 - 16 - (mapOnly ? 88 : 0);
+  // The app window: the whole zone (minus the clock strip in Map only).
+  var x0 = 16 + 112 + 16, y0 = 16, x1 = x0 + w, y1 = 720 - 16 - (mapOnly ? 88 : 0);
   var bg = { bgT: [0, 0, 1920, y0], bgB: [0, y1, 1920, 720], bgL: [0, y0, x0, y1], bgR: [x1, y0, 1920, y1] };
   Object.keys(bg).forEach(function (k) { var r = bg[k], el = $(k); el.style.left = r[0] + 'px'; el.style.top = r[1] + 'px'; el.style.width = (r[2] - r[0]) + 'px'; el.style.height = (r[3] - r[1]) + 'px'; el.style.backgroundPosition = (-r[0]) + 'px ' + (-r[1]) + 'px'; });
   if (send !== false) sendZone();
   if (!mapOnly) drawTravel();
   if (!mapOnly && S.page === 4 && window.Wx && send !== false) setTimeout(Wx.resize, 60); // the map's size changed
+  if (!mapOnly && window.Panels && send !== false) Panels.resize();
 }
 function sendZone() {
   var r = $('priHole').getBoundingClientRect(); // after the page's own scaling
@@ -590,7 +600,7 @@ window.onHost = function (json) {
   if (S.page === 4 && window.Wx) Wx.poll();
   if (window.Radio) Radio.onHost(H);
   // Much higher ground with worse weather ahead: on the pill, instead of the usual when there's no room for both.
-  var hi = H.height, pill = $('wxBtn'), warn = !!hi && hi.level === 2, tight = 1760 - curW() < 860;
+  var hi = H.height, pill = $('wxBtn'), warn = !!hi && hi.level === 2, tight = 1744 - curW() < 800;
   pill.classList.toggle('warn', warn); pill.classList.toggle('tight', tight);
   $('wxPillHigh').style.display = warn ? 'flex' : 'none';
   if (warn) { var ht = '<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' + PEAK + '"></path></svg>' + hi.short; if ($('wxPillHigh').getAttribute('data-t') !== ht) { $('wxPillHigh').setAttribute('data-t', ht); $('wxPillHigh').innerHTML = ht; } }

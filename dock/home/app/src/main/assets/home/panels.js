@@ -55,32 +55,89 @@ var Panels = (function () {
   }
   PANELS.Bookmarks = {
     title: 'Bookmarks',
-    enter: function () { bmAll = false; bmQ = ''; loading.bookmarks = 0; delete data.bookmarks; load('bookmarks'); },
+    enter: function () { bmAll = false; bmQ = ''; BV.v = null; BV.sel = ''; loading.bookmarks = 0; delete data.bookmarks; load('bookmarks'); },
     leave: function () { pvClose(); },
     tools: function () { return bmAll ? '<button class="chip" data-less="1">◀ Short list</button>' : ''; },
-    onTool: function (e) { if (e.target.closest('[data-less]')) { bmAll = false; bmQ = ''; renderPanel(); $('panelBody').scrollTop = 0; } },
+    onTool: function (e) { if (e.target.closest('[data-less]')) { bmAll = false; bmQ = ''; BV.v = null; renderPanel(); bmScroller().scrollTop = 0; } },
     render: function (body) {
       var d = data.bookmarks;
       if (PV.p) return; // a place's map is open: the rows under the finger stay
       if (d === undefined) { body.innerHTML = wait('Loading places sent to the car…'); return; }
       if (d === null) { body.innerHTML = wait("Dock isn't answering, so the places can't be read."); return; }
       if (bmAll) {
-        body.innerHTML = '<div class="vg10"><input id="bmQ" class="bmq" type="text" placeholder="Search name or town" autocomplete="off" aria-label="Search places"><div id="bmRows" class="vg10"></div></div>';
+        body.innerHTML = bmWrap('<input id="bmQ" class="bmq" type="text" placeholder="Search name or town" autocomplete="off" aria-label="Search places"><div id="bmRows" class="vg10"></div>');
         $('bmQ').value = bmQ;
-        $('bmQ').addEventListener('input', function () { bmQ = this.value; bmFill(); });
-        bmFill(); return;
+        $('bmQ').addEventListener('input', function () { bmQ = this.value; BV.v = null; bmFill(); });
+        bmMapStart(); bmFill(); return;
       }
       var l = bmList();
-      body.innerHTML = '<div class="vg10">' + (bmRows(l) || wait('Nothing near or new. Share a place from the phone to MapPal.')) + '<button class="chip bmmore" data-more="1">More</button></div>';
+      body.innerHTML = bmWrap((bmRows(l) || wait('Nothing near or new. Share a place from the phone to MapPal.')) + '<button class="chip bmmore" data-more="1">More</button>');
+      bmMapStart();
     },
     onClick: function (e) {
       if (PV.swallow) { PV.swallow = false; return; }
-      if (e.target.closest('[data-more]')) { bmAll = true; renderPanel(); $('panelBody').scrollTop = 0; return; }
+      if (e.target.closest('[data-more]')) { bmAll = true; BV.v = null; renderPanel(); bmScroller().scrollTop = 0; return; }
+      if (e.target.closest('[data-fit]')) { BV.v = null; bmDraw(); return; }
       var b = e.target.closest('[data-bm]'); if (b) bmGo(bmById(b.getAttribute('data-bm')));
     }
   };
-  function bmFill() { $('bmRows').innerHTML = bmRows(bmList().slice(0, 150)) || wait('Nothing found.'); fixGaps($('bmRows')); }
+  function bmFill() { $('bmRows').innerHTML = bmRows(bmList().slice(0, 150)) || wait('Nothing found.'); fixGaps($('bmRows')); bmDraw(); }
   function bmById(id) { return ((data.bookmarks || {}).places || []).filter(function (p) { return p.id === id; })[0]; }
+
+  // ---- Beside the list, when there's room: all its places and the car. A tap on one finds it in the list. ----
+  var BV = { v: null, sel: '', marks: [], key: '' };
+  function bmWide() { return $('panelBody').clientWidth >= 860; }
+  function bmWrap(h) {
+    return bmWide() ? '<div class="bmsplit"><div id="bmLeft" class="bmleft scrolly">' + h + '</div><div class="bmmap"><div id="bmMap" class="osm"></div><button class="chip bmfit" data-fit="1">Show all</button></div></div>' : '<div class="vg10">' + h + '</div>';
+  }
+  function bmScroller() { return $('bmLeft') || $('panelBody'); }
+  function bmMapStart() {
+    var el = $('bmMap'); if (!el) return;
+    mapGestures(el, function () { return BV.v; }, function (v) { BV.v = v; bmDraw(); }, 3, 18, { free: true, tap: function (x, y) {
+      var best = null, bd = 50; BV.marks.forEach(function (k) { var d = Math.sqrt((k.x - x) * (k.x - x) + (k.y - y) * (k.y - y)); if (d < bd) { bd = d; best = k; } });
+      if (best) bmFind(best.id); else if (BV.sel) { BV.sel = ''; bmFind(''); }
+    } });
+    bmDraw();
+  }
+  function bmFind(id) {
+    BV.sel = id;
+    Array.prototype.forEach.call(document.querySelectorAll('.bm'), function (b) {
+      var on = b.getAttribute('data-bm') === id; b.classList.toggle('sel', on);
+      if (on) { var s = bmScroller(); s.scrollTop += (b.getBoundingClientRect().top - s.getBoundingClientRect().top) / scale - (s.clientHeight - b.offsetHeight) / 2; }
+    });
+    bmDraw();
+  }
+  /** The view that shows all [pts], with room at the edges. */
+  function fitView(pts, w, h, pad, padT, padB, maxZ) {
+    var x0 = 9, x1 = -9, y0 = 9, y1 = -9;
+    pts.forEach(function (p) { var x = lon2x(p[1], 0) / 256, y = lat2y(p[0], 0) / 256; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); });
+    var z = maxZ, sx = (x1 - x0) * 256, sy = (y1 - y0) * 256;
+    if (sx > 0) z = Math.min(z, Math.log((w - 2 * pad) / sx) / Math.LN2); if (sy > 0) z = Math.min(z, Math.log((h - padT - padB) / sy) / Math.LN2);
+    z = Math.max(2, z); var k = 256 * Math.pow(2, z);
+    return { z: z, cx: (x0 + x1) / 2 * k, cy: (y0 + y1) / 2 * k - (padT - padB) / 2 };
+  }
+  function bmDraw() {
+    var el = $('bmMap'); if (!el || !el.clientWidth) return;
+    var l = bmList().slice(0, 150).filter(function (p) { return p.lat != null; }), pts = l.map(function (p) { return [p.lat, p.lng]; });
+    if (H.pos) pts.push([H.pos[0], H.pos[1]]);
+    if (!pts.length) { el.innerHTML = ''; el.removeAttribute('data-k'); return; }
+    if (!BV.v) BV.v = fitView(pts, el.clientWidth, el.clientHeight, 45, 70, 45, 14.5);
+    var m = drawTiles(el, BV.v.z, BV.v.cx, BV.v.cy), s = '', top = ''; BV.marks = [];
+    // The list's first ones lie on top; the chosen one above all, with its name.
+    l.slice().reverse().forEach(function (p) {
+      var q = m.p(p.lat, p.lng), on = p.id === BV.sel; if (q[0] < -40 || q[1] < -40 || q[0] > el.clientWidth + 40 || q[1] > el.clientHeight + 40) return;
+      BV.marks.push({ id: p.id, x: q[0], y: q[1] });
+      var g = '<g transform="translate(' + q[0].toFixed(1) + ' ' + q[1].toFixed(1) + ')"><circle r="' + (on ? 28 : 21) + '" fill="#0A0F16" stroke="' + (on ? '#FFFFFF' : p.camp ? '#3DDC97' : '#2E8BFF') + '" stroke-width="' + (on ? 5 : 3) + '"></circle><text y="' + (on ? 11 : 8) + '" font-size="' + (on ? 32 : 23) + '" text-anchor="middle">' + bmIcon(p) + '</text></g>';
+      if (!on) { s += g; return; }
+      var name = p.title.length > 26 ? p.title.slice(0, 25) + '…' : p.title, hw = name.length * 6.5, tx = Math.max(hw + 10, Math.min(el.clientWidth - hw - 10, q[0]));
+      top = g + '<text x="' + tx.toFixed(1) + '" y="' + (q[1] + (q[1] > el.clientHeight - 70 ? -42 : 60)).toFixed(1) + '" fill="#FFFFFF" font-size="24" font-weight="700" text-anchor="middle" stroke="#04060A" stroke-width="5" paint-order="stroke">' + esc(name) + '</text>';
+    });
+    var c = H.pos && m.p(H.pos[0], H.pos[1]);
+    if (c) s += '<circle cx="' + c[0] + '" cy="' + c[1] + '" r="20" fill="#2E8BFF" opacity="0.3"></circle><circle cx="' + c[0] + '" cy="' + c[1] + '" r="10" fill="#FFFFFF" stroke="#2E8BFF" stroke-width="5"></circle>';
+    BV.marks.reverse(); m.svg.innerHTML = s + top;
+    BV.key = bmPosKey();
+  }
+  function bmPosKey() { return H.pos ? H.pos[0].toFixed(3) + ',' + H.pos[1].toFixed(3) : ''; }
 
   // The held place on a map, over the primary app ----
   var PV = { p: null, lock: false, hold: null, V: null, swallow: false, made: false };
@@ -99,7 +156,7 @@ var Panels = (function () {
       });
     }
     if (!PV.p) {
-      var w = Math.min(curW() - 24, 1736);
+      var w = curW();
       el.style.left = '144px'; el.style.top = '16px'; el.style.width = w + 'px'; el.style.height = '688px'; el.style.display = 'block';
       if (Host && Host.overMap) Host.overMap(true); // Waze runs on underneath
     }
@@ -124,10 +181,7 @@ var Panels = (function () {
     if (H.pos) pts.push([H.pos[0], H.pos[1]]); if (p.lat != null) pts.push([p.lat, p.lng]);
     if (!pts.length) { el.innerHTML = ''; el.removeAttribute('data-k'); return; }
     if (!PV.V) {
-      var a = pts[0], b = pts[pts.length - 1], z = 14.5, padT = 190, padB = 110, sx = Math.abs(lon2x(a[1], 0) - lon2x(b[1], 0)), sy = Math.abs(lat2y(a[0], 0) - lat2y(b[0], 0));
-      if (sx > 0) z = Math.min(z, Math.log((w - 140) / sx) / Math.LN2); if (sy > 0) z = Math.min(z, Math.log((h - padT - padB - 40) / sy) / Math.LN2);
-      z = Math.max(3, z);
-      PV.V = { z: z, cx: (lon2x(a[1], z) + lon2x(b[1], z)) / 2, cy: (lat2y(a[0], z) + lat2y(b[0], z)) / 2 - (padT - padB) / 2 };
+      PV.V = fitView(pts, w, h, 70, 210, 130, 14.5);
     }
     var m = drawTiles(el, PV.V.z, PV.V.cx, PV.V.cy), s = '';
     var c = H.pos && m.p(H.pos[0], H.pos[1]), q = p.lat != null && m.p(p.lat, p.lng);
@@ -163,8 +217,8 @@ var Panels = (function () {
         pvOpen(bmById(b.getAttribute('data-bm')));
         // At the list's edge it scrolls on under the finger.
         h.s = setInterval(function () {
-          var r = body.getBoundingClientRect(); if (PV.lock || h.x < r.left) return;
-          var d = h.y > r.bottom - 50 * scale ? 1 : h.y < r.top + 40 * scale ? -1 : 0; if (d) { body.scrollTop += d * 14; under(); }
+          var sc = bmScroller(), r = sc.getBoundingClientRect(); if (PV.lock || h.x < r.left || h.x > r.right) return;
+          var d = h.y > r.bottom - 50 * scale ? 1 : h.y < r.top + 40 * scale ? -1 : 0; if (d) { sc.scrollTop += d * 14; under(); }
         }, 40);
       }, 350);
     });
@@ -505,6 +559,8 @@ var Panels = (function () {
 
   return {
     sentLinks: sentLinks,
+    /** The zones changed size: Bookmarks may get or lose its map. */
+    resize: function () { if (S.panel === 'Bookmarks' && !PV.p) { BV.v = null; renderPanel(); } },
     /** Back key: a held place's map goes first. */
     closePlace: function () { if (!PV.p) return false; pvClose(); return true; },
     /** From the radio's Videos list: open Video and play it there. */
@@ -522,6 +578,7 @@ var Panels = (function () {
       if (S.panel) renderPanel();
     },
     onHost: function () {
+      if (S.panel === 'Bookmarks' && $('bmMap') && BV.key !== bmPosKey()) bmDraw();
       if (S.panel === 'Settings' && Date.now() % 3000 < 1000) renderPanel();
       if (S.panel === 'Explore' && data.explore && !data.explore.length) askPacks();
       if (S.panel === "What's here") PANELS["What's here"].tick();
