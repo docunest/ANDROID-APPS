@@ -49,19 +49,7 @@ object HomeLog {
             while (lines.size > 200) lines.removeFirst()
         }
         android.util.Log.i("CarHome", "$tag $msg")
-        context?.let { c -> Thread { send(c, "$tag $msg", line.substringBefore(' ')) }.start() }
-    }
-
-    /** Lines Dock couldn't take yet (Car home starts before Dock after a restart): sent once it answers. */
-    private val pending = ArrayDeque<String>()
-
-    private fun send(c: Context, msg: String, at: String) {
-        if (DockLink.call(c, "log", msg) == null) {
-            synchronized(pending) { pending.addLast("[$at] $msg"); while (pending.size > 300) pending.removeFirst() }
-            return
-        }
-        val late = synchronized(pending) { pending.toList().also { pending.clear() } }
-        late.forEach { DockLink.call(c, "log", it) }
+        context?.let { c -> Thread { DockLink.log(c, "$tag $msg") }.start() }
     }
 
     fun tail(n: Int): List<String> = synchronized(lines) { lines.toList().takeLast(n) }

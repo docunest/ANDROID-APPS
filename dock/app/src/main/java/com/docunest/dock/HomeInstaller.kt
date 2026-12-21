@@ -77,8 +77,7 @@ object HomeInstaller {
                     // Waze in Car home's map area: Android reads these only when it starts, so set them
                     // right away; they work from the next start of the car.
                     "settings put global force_resizable_activities 1",
-                    // Freeform windows off: a floating Waze stays above the home screen (owner, 2026-12-20).
-                    "settings put global enable_freeform_support 0",
+                    "settings put global enable_freeform_support 1",
                 )
             } else {
                 sp.edit().putInt("failedBuild", build).putLong("failedAt", System.currentTimeMillis()).apply()

@@ -26,8 +26,8 @@ button:disabled{opacity:.4;cursor:default}
 body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 
 /* Menu strip */
-.rail{width:112px;flex:none;display:flex;flex-direction:column;gap:10px;overflow-y:auto;scrollbar-width:none}.rail::-webkit-scrollbar{display:none}
-.nav{flex:1 1 0;min-height:0;height:auto;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#B6C1CE;background:rgba(255,255,255,0.03);border:2px solid rgba(255,255,255,0.06);padding:0}
+.rail{width:112px;flex:none;display:flex;flex-direction:column;gap:12px;overflow-y:auto;scrollbar-width:none}.rail::-webkit-scrollbar{display:none}
+.nav{flex:none;height:104px;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#B6C1CE;background:rgba(255,255,255,0.03);border:2px solid rgba(255,255,255,0.06);padding:0}
 .nav.on{color:#FFFFFF;background:rgba(46,139,255,0.16);border-color:#2E8BFF;box-shadow:0 0 24px rgba(46,139,255,0.35)}
 .nav span{font-size:18px;font-weight:600;text-align:center;line-height:1.1}
 
@@ -93,7 +93,6 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .osm img{position:absolute;width:256px;height:256px;filter:brightness(.55) saturate(.6) hue-rotate(180deg) invert(1) brightness(.9) contrast(.9)}
 .osm img.rain{filter:none;opacity:.75}
 .osm svg{position:absolute;left:0;top:0}
-.osm canvas.trk{position:absolute;left:0;top:0;pointer-events:none}
 .poibtn{position:absolute;top:12px;right:12px;width:56px;padding:0;justify-content:center;color:#B6C1CE;display:none}
 .stats{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-wrap:wrap;justify-content:space-between;padding:10px 16px;border-radius:16px;background:rgba(6,10,16,0.88);border:1px solid rgba(255,255,255,0.1)}
 .stat{display:flex;flex-direction:column}
@@ -172,9 +171,3 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .card.ph .noimg{display:flex;align-items:center;justify-content:center;font-size:44px}
 .card.sel{border-color:#2E8BFF;background:rgba(46,139,255,0.12)}
 .card .tx{display:flex;flex-direction:column;gap:6px;min-width:0;flex:1}
-/* New place sent to the car */
-.placecard{position:absolute;left:0;right:0;top:96px;box-sizing:border-box;padding:16px 18px;border-radius:22px;background:rgba(10,15,22,0.97);border:2px solid rgba(61,220,151,0.6);box-shadow:0 18px 50px rgba(0,0,0,0.7);display:none;flex-direction:column;gap:6px;z-index:6}
-.placecard.open{display:flex}
-.placecard .t{font-size:30px;font-weight:600}
-.placecard .i{font-size:20px;color:#B6C1CE}
-.placecard .rbtn{height:72px;font-size:24px;font-weight:700}

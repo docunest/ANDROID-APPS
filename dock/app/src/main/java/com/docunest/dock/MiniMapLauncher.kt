@@ -12,7 +12,6 @@ class MiniMapLauncher : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Prefs(this).miniMap = true
-        DockMode.v1On = true // the mini-map is v1: opening it opens v1
         DockService.start(this, DockService.ACTION_MINIMAP)
         finish()
     }

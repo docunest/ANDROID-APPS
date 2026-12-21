@@ -53,7 +53,6 @@ class HomeActivity : Activity() {
     /** WebView settings may only be read on the main thread: kept here for background requests. */
     private var userAgent = "DockCarHome/${BuildConfig.VERSION_NAME}"
     private var pathSentSize = -1
-    private var drivesSyncAt = System.currentTimeMillis() - 9 * 60_000L // first backup/restore a minute after start
     private var fixing: String? = null
     private var fixingAt = 0L
 
@@ -95,13 +94,6 @@ class HomeActivity : Activity() {
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(view: WebView, request: android.webkit.WebResourceRequest): android.webkit.WebResourceResponse? =
                     TileCache.intercept(request.url.toString())
-
-                // The page's renderer died (low memory, a GPU hang): start Car home again instead of a black screen.
-                override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
-                    HomeLog.add("HOME", "page renderer gone (crashed ${detail.didCrash()}) — restarting Car home")
-                    main.post { recreate() }
-                    return true
-                }
             }
             if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
             webChromeClient = object : WebChromeClient() {
@@ -120,7 +112,6 @@ class HomeActivity : Activity() {
         // Primary zone, phase 2: the app embedded on our own display; else the freeform window.
         embed = Embed(this, root) { _ ->
             // Android refused other displays this start: freeform needs the same restart unless the unit has it built in.
-            // (Waze handling as in Car home 2.23, which worked: owner, 2026-12-20 "roll back Waze code".)
             if (embed.needsRestart && !embed.freeformOk) restartNeeded = true
             else zoneRect?.let { zone.place(it, embed.pkg ?: zone.pkg) }
         }
@@ -129,15 +120,11 @@ class HomeActivity : Activity() {
         io.post { checkWindowing(); hiddenApis(); keyboardOnce(); homeOnce() }
         embed.onStarted = { restoreRoute() }
         HomeLog.add("HOME", "Car home ${BuildConfig.VERSION_NAME} started")
-        FloatButton.start(this) // places one tap away when Waze ends up full screen
     }
 
     override fun onStart() {
         super.onStart()
         started = true
-        FloatButton.homeInFront = true
-        // v2 in front: v1's floating button, cards and mini-map go away (DockMode in Dock).
-        io.post { DockLink.call(this, "v1", "off") }
         if (!tripStarted) { tripStarted = true; tripWatch.start() }
         main.post(tick)
     }
@@ -145,7 +132,6 @@ class HomeActivity : Activity() {
     override fun onStop() {
         android.webkit.CookieManager.getInstance().flush() // the Video browser's logins survive a restart
         started = false
-        FloatButton.homeInFront = false
         main.removeCallbacks(tick)
         tripWatch.save() // keeps counting while another app is in front; stops when Car home closes
         super.onStop()
@@ -258,21 +244,16 @@ class HomeActivity : Activity() {
         val sp = getSharedPreferences("home", MODE_PRIVATE)
         val forceOn = g("force_resizable_activities") == "1"
         val freeOn = g("enable_freeform_support") == "1"
-        if (!forceOn) {
+        if (!forceOn || !freeOn) {
             DockLink.root(this, "settings put global force_resizable_activities 1")
+            DockLink.root(this, "settings put global enable_freeform_support 1")
             sp.edit().putLong("windowingWrittenAt", System.currentTimeMillis()).apply()
-        }
-        // Freeform windows OFF for good (owner, 2026-12-20): a Waze left as a (maximised) floating window stays
-        // above the home screen, so Home "did nothing" until Waze was killed. Embedding doesn't need it.
-        if (freeOn) {
-            DockLink.root(this, "settings put global enable_freeform_support 0")
-            HomeLog.add("ZONE", "freeform windows switched off (from the next start of the unit)")
         }
         val pm = packageManager
         // Just switched on now: certainly not active before a restart. Otherwise Embed's probe tells for sure.
         windowMode = when {
             pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_ACTIVITIES_ON_SECONDARY_DISPLAYS) -> "embed"
-            forceOn -> "embed"
+            forceOn && freeOn -> "embed"
             pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT) -> "freeform"
             else -> "restart"
         }
@@ -342,37 +323,6 @@ class HomeActivity : Activity() {
         }
     }
 
-    // ---------------- Health: Dock awake, memory in the log. Never touches Waze (owner, 2026-12-20). ----------------
-    private var newestId: String? = null
-    @Volatile private var newPlace: JSONObject? = null
-    private var healthAt = 0L
-    private var dockDownSince = 0L
-    private var dockWokenAt = 0L
-    private var memLoggedAt = 0L
-
-    /** io thread, once a second from [push]; the real checks every 15 s. */
-    private fun health(st: Bundle?) {
-        val now = System.currentTimeMillis()
-        // Dock's service (root, logs, updates, remote debugging) not running: wake it the way the car's power-on does.
-        val running = st?.getBoolean("dockRunning") == true
-        if (running) dockDownSince = 0L else if (dockDownSince == 0L) dockDownSince = now
-        // …unless the owner stopped Dock on purpose (Dock settings → Hide button): then leave it off.
-        if (!running && st?.getBoolean("userStopped") != true && now - dockDownSince > 15_000L && now - dockWokenAt > 60_000L) {
-            dockWokenAt = now
-            val r = runCatching {
-                sendBroadcast(Intent("android.intent.action.QUICKBOOT_POWERON").setClassName("com.docunest.dock", "com.docunest.dock.BootReceiver"))
-            }
-            HomeLog.add("HEALTH", "Dock ${if (st == null) "not reachable (${DockLink.lastError})" else "service not running"} for ${(now - dockDownSince) / 1000} s → woke it${r.exceptionOrNull()?.let { ": ${it.javaClass.simpleName}" } ?: ""}")
-        }
-        if (now - healthAt < 15_000L || !started) return
-        healthAt = now
-        if (now - memLoggedAt > 10 * 60_000L) {
-            memLoggedAt = now
-            val mi = android.app.ActivityManager.MemoryInfo().also { (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(it) }
-            HomeLog.add("HEALTH", "memory free ${mi.availMem / 1_048_576} MB of ${mi.totalMem / 1_048_576} MB${if (mi.lowMemory) " (LOW)" else ""} · Car home ${Runtime.getRuntime().totalMemory() / 1_048_576} MB")
-        }
-    }
-
     /** [push], but an error there is logged instead of closing Car home. */
     private fun safePush() = runCatching { push() }.onFailure { HomeLog.add("HOME", "update failed: ${it.javaClass.simpleName} ${it.message}") }
 
@@ -380,23 +330,9 @@ class HomeActivity : Activity() {
     private fun push() {
         val s = JSONObject()
         val st = DockLink.status(this)
-        runCatching { health(st) }.onFailure { HomeLog.add("HEALTH", "${it.javaClass.simpleName} ${it.message}") }
         val dock = JSONObject().put("reachable", st != null).put("running", st?.getBoolean("dockRunning") ?: false)
         if (st == null) dock.put("error", DockLink.lastError ?: "")
         s.put("dock", dock)
-        // A place sent to the car (Dock's inbox) not seen yet: the page shows its card (v1's card is off now).
-        val newest = st?.getString("newest")
-        if (newest != newestId) {
-            newestId = newest
-            newPlace = newest?.let { id ->
-                runCatching { JSONArray(DockLink.call(this, "places")?.getString("json") ?: "[]") }.getOrNull()?.let { a ->
-                    (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.optString("id") == id }
-                }?.let { p -> JSONObject().put("id", id).put("title", p.optString("title")).put("address", p.optString("address"))
-                    .put("lat", p.opt("lat") ?: JSONObject.NULL).put("lng", p.opt("lng") ?: JSONObject.NULL).put("created", p.optLong("created")) }
-            }
-        }
-        s.put("newPlace", newPlace ?: JSONObject.NULL)
-        s.put("v1", st?.getBoolean("v1") ?: false)
         val wifiLevel = st?.getString("wifi")
         val wifiBars = Levels.wifiBars(wifiLevel, st?.getInt("rssi") ?: 0)
         s.put("wifi", JSONObject()
@@ -460,19 +396,6 @@ class HomeActivity : Activity() {
             com.docunest.dock.home.radio.Radio.position = loc.latitude to loc.longitude
             s.put("pos", JSONArray().put(loc.latitude).put(loc.longitude).put(if (loc.hasBearing()) loc.bearing.toDouble() else JSONObject.NULL))
             s.put("sun", sun(loc.latitude, loc.longitude, now))
-        }
-        // Drive history (Drives): the page fetches a part when its version moves.
-        Drives.tick()
-        s.put("drv", JSONObject().put("p", Drives.pastVer).put("t", Drives.todayVer))
-        if (now - drivesSyncAt > 10 * 60_000L && Drives.pastVer > 0) {
-            drivesSyncAt = now
-            Thread {
-                runCatching {
-                    val api = DockLink.call(this, "api") ?: return@Thread
-                    val device = if (android.os.Build.FINGERPRINT.contains("generic") || android.os.Build.PRODUCT.contains("sdk")) "emulator" else "car"
-                    Drives.sync(api.getString("url")?.trimEnd('/') ?: return@Thread, api.getString("token") ?: return@Thread, device)
-                }.onFailure { HomeLog.add("DRIVES", "sync: ${it.javaClass.simpleName} ${it.message}") }
-            }.start()
         }
         if (trip.path.size != pathSentSize) {
             pathSentSize = trip.path.size
@@ -606,29 +529,6 @@ class HomeActivity : Activity() {
 
         @JavascriptInterface fun tapPrimary() { if (!embed.active) zone.bringToFront() }
 
-        /** New-place card: drive there (Car home's own Waze link, with coordinates) and tell Dock it's opened. */
-        @JavascriptInterface
-        fun openPlace(id: String) {
-            val p = newPlace?.takeIf { it.optString("id") == id } ?: return
-            val lat = p.optDouble("lat", Double.NaN); val lng = p.optDouble("lng", Double.NaN)
-            navigate(p.optString("title"), p.optString("address"), lat, lng)
-            HomeLog.add("NAV", "new place → Waze: ${p.optString("title")}")
-            io.post { DockLink.call(this@HomeActivity, "opened", id); newestId = null; newPlace = null; safePush() }
-        }
-
-        /** New-place card: "Later" (stays in Bookmarks, no longer new). */
-        @JavascriptInterface
-        fun placeLater(id: String) {
-            io.post { DockLink.call(this@HomeActivity, "seen", id); newestId = null; newPlace = null; safePush() }
-        }
-
-        /** Rail "Dock v1": v1's floating button, cards and mini-map, over Waze full screen. Home brings v2 back. */
-        @JavascriptInterface
-        fun dockV1() {
-            HomeLog.add("HOME", "owner opened Dock v1")
-            io.post { DockLink.call(this@HomeActivity, "v1", "on"); openPrimaryFull() }
-        }
-
         @JavascriptInterface
         fun setPrimary(pkg: String, l: Double, t: Double, r: Double, b: Double, dpr: Double) {
             val loc = IntArray(2)
@@ -639,8 +539,6 @@ class HomeActivity : Activity() {
         }
 
         @JavascriptInterface fun apps(): String = AppList.json(this@HomeActivity)
-        /** Drive history for the travel map: "past" or "today" (see [Drives.json]). */
-        @JavascriptInterface fun drives(part: String): String = runCatching { Drives.json(part) }.getOrDefault("{}")
 
         /** Any other app: full screen, as usual (Video and embedding come later). */
         @JavascriptInterface
@@ -731,8 +629,6 @@ class HomeActivity : Activity() {
         /** Video: another video app over the widget pages. */
         @JavascriptInterface
         fun appBeside(pkg: String, l: Double, t: Double, r: Double, b: Double, dpr: Double) {
-            // Only Video opens apps beside the map (Chrome, video apps): no radio underneath.
-            com.docunest.dock.home.radio.Radio.pause()
             val rect = rectOf(l, t, r, b, dpr)
             main.post { beside.place(rect, pkg) }
         }

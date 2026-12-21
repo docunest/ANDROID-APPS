@@ -186,8 +186,6 @@ object Updater {
         if (!force && prefs.failedBuild == rel.build && System.currentTimeMillis() - prefs.failedAt < RETRY_FAILED_BUILD_MS) {
             return done("v${rel.build} failed to install — retrying later")
         }
-        // No root yet (right after a start): not a failed install, just too early. Try at the next check.
-        if (Root.via().startsWith("none")) return done("v${rel.build} waits for root (${Root.via()})")
         set(true, "Downloading v${rel.build}…")
         DebugLog.log("UPD", "v${BuildConfig.VERSION_CODE} → v${rel.build}: downloading")
         val file = File(context.cacheDir, "dock-${rel.build}.apk")

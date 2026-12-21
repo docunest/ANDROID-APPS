@@ -152,13 +152,6 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("wifiDot", true)
         set(value) = sp.edit().putBoolean("wifiDot", value).apply()
 
-    /** When the owner stopped Dock ("Hide button" / stop): wake-ups from Car home leave it off for 2 h or until it's opened. */
-    var userStoppedAt: Long
-        get() = sp.getLong("userStoppedAt", 0L)
-        set(value) = sp.edit().putLong("userStoppedAt", value).apply()
-
-    val userStopped: Boolean get() = userStoppedAt > 0 && System.currentTimeMillis() - userStoppedAt < 2 * 3_600_000L
-
     var startOnBoot: Boolean
         get() = sp.getBoolean("startOnBoot", true)
         set(value) = sp.edit().putBoolean("startOnBoot", value).apply()

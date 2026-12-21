@@ -230,31 +230,3 @@ class StreamQualityTest {
         assertFalse(Q.wantsProbe(st("a", "x", "u", "mp3", 192))); assertFalse(Q.wantsProbe(st("a", "x", "u", "aac", 128)))
     }
 }
-
-class DrivesTest {
-    private fun p(t: Long, lat: Double, lon: Double) = Drives.P(t, lat, lon)
-
-    @Test fun polylineRoundTripMatchesGoogle() {
-        // Google's documented example.
-        val pts = listOf(p(0, 38.5, -120.2), p(1, 40.7, -120.95), p(2, 43.252, -126.453))
-        val s = DriveRules.encodeOne(pts)
-        assertEquals("_p~iF~ps|U_ulLnnqC_mqNvxq`@", s)
-        val back = DriveRules.decode(s)
-        assertEquals(3, back.size)
-        assertEquals(43.252, back[2][0], 1e-5); assertEquals(-126.453, back[2][1], 1e-5)
-    }
-
-    @Test fun drivesSplitAtLongStopsAndJumpsNeverJoined() {
-        val pts = ArrayList<Drives.P>()
-        var t = 0L
-        for (i in 0..5) { pts += p(t, 36.70 + i * 0.001, -4.40); t += 10_000 }   // drive 1
-        t += 30 * 60_000L                                                         // 30 min parked
-        for (i in 0..5) { pts += p(t, 36.71 + i * 0.001, -4.40); t += 10_000 }   // drive 2
-        pts += p(t, 37.50, -4.40); t += 10_000                                    // 88 km jump
-        for (i in 1..5) { pts += p(t, 37.50 + i * 0.001, -4.40); t += 10_000 }
-        val segs = DriveRules.segments(pts)
-        assertEquals(3, segs.size)
-        assertEquals(listOf(6, 6, 6), segs.map { it.size })
-        assertEquals(3, DriveRules.encode(segs).split(' ').size)
-    }
-}

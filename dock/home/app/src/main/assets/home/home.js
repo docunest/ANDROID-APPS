@@ -78,9 +78,7 @@ var RAIL = [
   ['Explore', 'M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18 M15.5 8.5l-2 5-5 2 2-5z'],
   ['Video', 'M3 6h12v12H3z M15 10l6-3v10l-6-3z'],
   ['Apps', 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z'],
-  ["What's here", 'M6 4h3v7 M15 4h3v7 M3 15a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M14 15a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M10 15h4'],
-  // v1 only when asked (owner, 2026-12-20): Waze full screen with Dock's floating button; Home comes back.
-  ['Dock v1', 'M4 4h16v12H4z M8 20h8 M12 16v4 M14 8a2 2 0 1 1 0 .1']
+  ["What's here", 'M6 4h3v7 M15 4h3v7 M3 15a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M14 15a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M10 15h4']
 ];
 var WX = { rain: 'M7 15a4 4 0 1 1 .9-7.9A6 6 0 0 1 19 9a3.5 3.5 0 0 1 0 7H7 M8 19l-1 2 M12 19l-1 2 M16 19l-1 2', sun: 'M12 8a4 4 0 1 1 0 8a4 4 0 1 1 0-8 M12 2v2 M12 20v2 M4.9 4.9l1.4 1.4 M17.7 17.7l1.4 1.4 M2 12h2 M20 12h2 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4', cloud: 'M7 18a4 4 0 1 1 .9-7.9A6 6 0 0 1 19 12a3.5 3.5 0 0 1 0 7H7', warn: 'M12 3L2 20h20Z M12 10v4 M12 17v.5' };
 var WXC = { rain: '#9CC8FF', sun: '#FFB27F', cloud: '#B6C1CE', warn: '#FF6B6B' };
@@ -111,7 +109,6 @@ $('rail').addEventListener('click', function (e) {
 });
 function pickRail(name) {
   if (name === 'Home') { closePanel(); return; }
-  if (name === 'Dock v1') { if (Host && Host.dockV1) Host.dockV1(); return; }
   if (name === 'Video') { openPanel('Video'); return; }
   openPanel(name);
 }
@@ -257,107 +254,30 @@ function drawTiles(el, z, cx, cy, extra) {
   return { svg: el.querySelector('svg'), p: function (lat, lon) { return [lon2x(lon, z) - ox, lat2y(lat, z) - oy]; } };
 }
 
-// ---------- Travel overview: every drive, the car, the route left (owner, 2026-12-20) ----------
-// Light green = every other day and the FindPenguins trips, dark green = earlier today, bright green =
-// since this start of the head unit, blue = the route still to drive. Framed on this start's drive and
-// the route ahead (never all of Europe). History is drawn on a canvas, only when the view or the data changes.
+// ---------- Travel overview: whole journey, driven part, the car ----------
 var path = [], route = [];
 var travelKey = '';
-var DRV = { p: -1, t: -1, past: [], before: [], boot: [] };
-function decPoly(s) {
-  var out = [], i = 0, lat = 0, lon = 0;
-  while (i < s.length) {
-    for (var k = 0; k < 2; k++) {
-      var sh = 0, res = 0, b;
-      do { b = s.charCodeAt(i++) - 63; res |= (b & 31) << sh; sh += 5; } while (b >= 32);
-      var d = (res & 1) ? ~(res >> 1) : (res >> 1);
-      if (k === 0) lat += d; else lon += d;
-    }
-    out.push([lat / 1e5, lon / 1e5]);
-  }
-  return out;
-}
-function segsOf(list) {
-  var out = [];
-  (list || []).forEach(function (s) {
-    // A jump of ~20 km between two points is a gap in the tracking (FindPenguins), not a road: no straight line across the map.
-    var cur = [];
-    decPoly(s).forEach(function (p) {
-      var l = cur[cur.length - 1];
-      if (l && Math.abs(p[0] - l[0]) + Math.abs(p[1] - l[1]) > 0.25) { if (cur.length > 1) out.push(cur); cur = []; }
-      cur.push(p);
-    });
-    if (cur.length > 1) out.push(cur);
-  });
-  return out.map(function (pts) {
-    var b = [90, -90, 180, -180];
-    pts.forEach(function (p) { if (p[0] < b[0]) b[0] = p[0]; if (p[0] > b[1]) b[1] = p[0]; if (p[1] < b[2]) b[2] = p[1]; if (p[1] > b[3]) b[3] = p[1]; });
-    return { pts: pts, bb: b };
-  });
-}
-function loadDrives() {
-  var v = H.drv; if (!v || !Host || !Host.drives) return;
-  try {
-    if (v.p !== DRV.p) { var a = JSON.parse(Host.drives('past')); DRV.past = segsOf(a.segs); DRV.p = v.p; travelKey = ''; }
-    if (v.t !== DRV.t) { var b = JSON.parse(Host.drives('today')); DRV.before = segsOf(b.before); DRV.boot = segsOf(b.boot); DRV.t = v.t; travelKey = ''; }
-  } catch (e) { if (Host) Host.log('drives: ' + e.message); }
-}
-function drawSegs(ctx, segs, m, w, h, color, width) {
-  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  var tl = m.ll(0, 0), br = m.ll(w, h); // view bounds in lat/lon (+ margin)
-  var mla = br[0] - 0.05, xla = tl[0] + 0.05, mlo = tl[1] - 0.05, xlo = br[1] + 0.05;
-  ctx.beginPath();
-  segs.forEach(function (sg) {
-    var b = sg.bb; if (b[1] < mla || b[0] > xla || b[3] < mlo || b[2] > xlo) return;
-    var lx = -1e9, ly = -1e9;
-    sg.pts.forEach(function (p, i) {
-      var q = m.p(p[0], p[1]);
-      if (i === 0) { ctx.moveTo(q[0], q[1]); lx = q[0]; ly = q[1]; return; }
-      if (Math.abs(q[0] - lx) + Math.abs(q[1] - ly) < 2 && i < sg.pts.length - 1) return;
-      ctx.lineTo(q[0], q[1]); lx = q[0]; ly = q[1];
-    });
-  });
-  ctx.stroke();
-}
 function drawTravel(force) {
   var el = $('travelMap'); if (!el.clientWidth || !H.pos || S.page !== 0) return;
-  loadDrives();
   // Redraw only when something moved (it's on screen all the time).
-  var k = DRV.p + ':' + DRV.t + ':' + route.length + ':' + H.pos[0].toFixed(4) + ':' + H.pos[1].toFixed(4) + ':' + el.clientWidth;
+  var k = path.length + ':' + route.length + ':' + H.pos[0].toFixed(4) + ':' + H.pos[1].toFixed(4) + ':' + el.clientWidth;
   if (!force && k === travelKey) return; travelKey = k;
-  // Frame: this start's drive + the route left + the car.
-  var pts = [[H.pos[0], H.pos[1]]].concat(route);
-  DRV.boot.forEach(function (sg) { pts.push([sg.bb[0], sg.bb[2]], [sg.bb[1], sg.bb[3]]); });
+  var pts = path.concat(route).concat([[H.pos[0], H.pos[1]]]);
   var minLa = 90, maxLa = -90, minLo = 180, maxLo = -180;
   pts.forEach(function (p) { minLa = Math.min(minLa, p[0]); maxLa = Math.max(maxLa, p[0]); minLo = Math.min(minLo, p[1]); maxLo = Math.max(maxLo, p[1]); });
-  var z = pts.length > 1 ? 15 : 13;
-  // Margins: the stats card covers the bottom ~100 px.
-  while (z > 5 && (lon2x(maxLo, z) - lon2x(minLo, z) > el.clientWidth - 100 || lat2y(minLa, z) - lat2y(maxLa, z) > el.clientHeight - 170)) z--;
-  var cx = (lon2x(minLo, z) + lon2x(maxLo, z)) / 2, cy = (lat2y(minLa, z) + lat2y(maxLa, z)) / 2 + 50;
-  var m = drawTiles(el, z, cx, cy), w = el.clientWidth, h = el.clientHeight;
-  var ox = cx - w / 2, oy = cy - h / 2, n = Math.pow(2, z) * 256;
-  m.ll = function (px, py) { var lo = (px + ox) / n * 360 - 180, yy = Math.PI - 2 * Math.PI * (py + oy) / n; return [180 / Math.PI * Math.atan(0.5 * (Math.exp(yy) - Math.exp(-yy))), lo]; };
-  // History on a canvas under the svg.
-  var cv = el.querySelector('canvas.trk');
-  if (!cv) { cv = document.createElement('canvas'); cv.className = 'trk'; el.insertBefore(cv, m.svg); }
-  // Only when the tiles were laid again or the history changed (the canvas stays aligned with the tiles).
-  var ck = el.getAttribute('data-k') + '|' + DRV.p + ':' + DRV.t;
-  if (cv.getAttribute('data-ck') !== ck) {
-    cv.setAttribute('data-ck', ck);
-    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-    var ctx = cv.getContext('2d'); ctx.clearRect(0, 0, w, h);
-    drawSegs(ctx, DRV.past, m, w, h, 'rgba(170,230,175,0.85)', 4);
-    drawSegs(ctx, DRV.before, m, w, h, '#1FA352', 6);
-    drawSegs(ctx, DRV.boot, m, w, h, '#39FF6E', 7);
-  }
+  var z = 15;
+  while (z > 3 && (lon2x(maxLo, z) - lon2x(minLo, z) > el.clientWidth - 80 || lat2y(minLa, z) - lat2y(maxLa, z) > el.clientHeight - 140)) z--;
+  var cx = (lon2x(minLo, z) + lon2x(maxLo, z)) / 2, cy = (lat2y(minLa, z) + lat2y(maxLa, z)) / 2 + 40;
+  var m = drawTiles(el, z, cx, cy);
+  var d = path.map(function (p, i) { var q = m.p(p[0], p[1]); return (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(' ');
   var c = m.p(H.pos[0], H.pos[1]);
-  var lastBoot = DRV.boot.length ? DRV.boot[DRV.boot.length - 1].pts : null, tail = lastBoot ? m.p(lastBoot[lastBoot.length - 1][0], lastBoot[lastBoot.length - 1][1]) : null;
+  var start = path.length ? m.p(path[0][0], path[0][1]) : null;
   var rd = route.map(function (p, i) { var q = m.p(p[0], p[1]); return (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(' ');
   var dest = H.trip && H.trip.dest, dq = dest ? m.p(dest.lat, dest.lng) : null;
-  m.svg.innerHTML = (rd ? '<path d="' + rd + '" fill="none" stroke="#2E8BFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"></path>' : '') +
-    // The last few seconds since the history was fetched: bright green up to the car.
-    (tail && Math.abs(tail[0] - c[0]) + Math.abs(tail[1] - c[1]) < 400 ? '<path d="M' + tail[0].toFixed(1) + ' ' + tail[1].toFixed(1) + ' L' + c[0].toFixed(1) + ' ' + c[1].toFixed(1) + '" stroke="#39FF6E" stroke-width="7" stroke-linecap="round"></path>' : '') +
+  m.svg.innerHTML = (rd ? '<path d="' + rd + '" fill="none" stroke="#2E8BFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"></path>' : '') +
+    (d ? '<path d="' + d + '" fill="none" stroke="#3DDC97" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"></path>' : '') +
     (dq ? '<circle cx="' + dq[0] + '" cy="' + dq[1] + '" r="10" fill="#04060A" stroke="#E6ECF3" stroke-width="4"></circle>' : '') +
+    (start ? '<circle cx="' + start[0] + '" cy="' + start[1] + '" r="8" fill="#3DDC97" stroke="#04060A" stroke-width="3"></circle>' : '') +
     '<circle cx="' + c[0] + '" cy="' + c[1] + '" r="20" fill="#2E8BFF" opacity="0.25"></circle><circle cx="' + c[0] + '" cy="' + c[1] + '" r="9" fill="#FFFFFF" stroke="#2E8BFF" stroke-width="4"></circle>';
 }
 
@@ -484,34 +404,10 @@ function setPrimary(pkg) {
   if (Host) Host.setPrimary(pkg, r.left, r.top, r.right, r.bottom, window.devicePixelRatio || 1);
 }
 
-// ---------- A place sent to the car (v1's card, now in v2): Go = Waze with coordinates, Later = Bookmarks ----------
-var placeShown = '';
-function placeCard() {
-  var p = H.newPlace, el = $('placeCard');
-  if (!p) { el.classList.remove('open'); placeShown = ''; return; }
-  if (placeShown === p.id) return;
-  placeShown = p.id;
-  var km = '';
-  if (H.pos && p.lat != null && p.lng != null) {
-    var dLa = (p.lat - H.pos[0]) * 111.2, dLo = (p.lng - H.pos[1]) * 111.2 * Math.cos(H.pos[0] * Math.PI / 180), d = Math.sqrt(dLa * dLa + dLo * dLo);
-    km = d < 10 ? d.toFixed(1) + ' km' : Math.round(d) + ' km';
-  }
-  el.innerHTML = '<span style="font-size:18px;color:#3DDC97;font-weight:600">New place sent to the car' + (km ? ' · ' + km + ' away' : '') + '</span>' +
-    '<span class="t ell">' + esc(p.title || 'Place') + '</span><span class="i ell">' + esc(p.address || '') + '</span>' +
-    '<div class="hg10"><button class="rbtn play" data-go="1" style="flex:2">Drive with Waze</button><button class="rbtn" data-later="1" style="flex:1;font-size:22px;font-weight:600">Later</button></div>';
-  el.classList.add('open'); fixGaps(el);
-}
-$('placeCard').addEventListener('click', function (e) {
-  var b = e.target.closest('button'), p = H.newPlace; if (!b || !p || !Host) return;
-  if (b.getAttribute('data-go')) Host.openPlace(p.id); else Host.placeLater(p.id);
-  $('placeCard').classList.remove('open');
-});
-
 // ---------- Live state from the app ----------
 function setBars(el, n) { el.classList.remove('lit1', 'lit2', 'lit3'); if (n > 0) el.classList.add('lit' + n); }
 window.onHost = function (json) {
   try { H = JSON.parse(json); } catch (e) { return; }
-  placeCard();
   if (H.path) path = H.path;
   if (H.route) { route = H.route; travelKey = ''; }
   var w = H.wifi || {}, g = H.gps || {};

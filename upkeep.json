@@ -1,1 +1,1 @@
-{"lastAudit": "2026-12-20T12:30:05Z", "result": "reelbox 4 + reelbox/native 3 moderate, dev-only, need majors (vite-plugin-pwa, expo); no new advisories; AGP 8.7.3 / Kotlin 2.0.21 unchanged"}
+{"lastAudit": "2026-12-19T10:30:15Z", "result": "reelbox: 4 moderate left (glob/minimatch via vite-plugin-pwa, needs major); reelbox/native: 3 moderate (minimatch via expo, needs major); ponas/camper Gradle unchanged"}

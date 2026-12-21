@@ -66,7 +66,7 @@ class SettingsActivity : Activity() {
             },
         )
         row(
-            bigButton("Show button", Palette.GMAPS, 15f) { DockService.start(this, DockService.ACTION_V1_ON) },
+            bigButton("Show button", Palette.GMAPS, 15f) { DockService.start(this) },
             bigButton("Hide button", Palette.CARD_HI, 15f) { DockService.stop(this) },
         )
         switch("Start by itself when the car starts", prefs.startOnBoot) { prefs.startOnBoot = it }

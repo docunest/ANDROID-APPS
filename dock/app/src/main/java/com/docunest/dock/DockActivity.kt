@@ -100,8 +100,6 @@ class DockActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
-        // Opening Dock's own screen = the owner wants v1 (its floating button and cards too).
-        DockService.start(this, DockService.ACTION_V1_ON)
         OsmConfig.getInstance().apply {
             load(this@DockActivity, getSharedPreferences("osmdroid", MODE_PRIVATE))
             userAgentValue = packageName

@@ -65,7 +65,7 @@ class Zone(context: Context, private val raise: Boolean = false) {
         }
         if (!freeformAsked) {
             freeformAsked = true
-            // (Freeform windows stay off: see HomeActivity.checkWindowing. Without them the app opens full screen.)
+            DockLink.root(app, "settings put global enable_freeform_support 1")
             DockLink.root(app, "settings put global force_resizable_activities 1")
         }
         val bounds = "${r.left} ${r.top} ${r.right} ${r.bottom}"

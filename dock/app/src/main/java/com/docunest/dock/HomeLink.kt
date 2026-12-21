@@ -25,9 +25,6 @@ import android.os.Looper
  *  - `reboot` (arg "confirmed")  restart the head unit, only when the owner tapped Car home's button.
  *  - `api`  MapPal's URL and the dock token (Car home syncs its radio taste there).
  *  - `home` (arg on|off)  Car home as the HOME screen, or back to the launcher before it ([HomeScreen]).
- *  - `v1` (arg on|off)  v1's own screens (floating button, cards, mini-map) for the owner / away ([DockMode]).
- *  - `opened` / `seen` (arg = place id)  Car home's new-place card: navigated (also the trip's destination) / later.
- *  - status also has `v1` (v1 screens showing) and `newest` (id of the newest place not seen yet).
  *  - `log` (arg = one line)  Car home's events in Dock's debug log (uploaded with it).
  *  - `freeform` (arg "<package> <l> <t> <r> <b>")  that app's running task into a freeform window
  *    with these bounds ([RootSplit]), keeping its state (a running route).
@@ -52,8 +49,6 @@ class HomeLink : ContentProvider() {
 
     override fun onCreate() = true
 
-    @Volatile private var serviceKickAt = 0L
-
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         val ctx = context ?: return null
         val app = ctx.applicationContext
@@ -63,16 +58,6 @@ class HomeLink : ContentProvider() {
                 if (arg == "visible") Now.homeSeenAt = android.os.SystemClock.elapsedRealtime()
                 val age = android.os.SystemClock.elapsedRealtime() - Now.at
                 out.putBoolean("dockRunning", Now.at > 0 && age < 5_000)
-                // Car home asks every second. Only the provider woke Dock's process (after a system restart,
-                // or the service died): start the service too, at most once a minute.
-                val now = android.os.SystemClock.elapsedRealtime()
-                val stopped = Prefs(app).userStopped
-                out.putBoolean("userStopped", stopped)
-                if (!stopped && (Now.at == 0L || age > 30_000) && now - serviceKickAt > 60_000) {
-                    serviceKickAt = now
-                    runCatching { DockService.start(app, DockService.ACTION_KICK) }
-                    DebugLog.log("HOME", "Car home is up but Dock's service wasn't running: started it")
-                }
                 Now.gps?.let { out.putString("gps", it.name); out.putString("gpsLabel", it.label) }
                 Now.wifi?.let { out.putString("wifi", it.name); out.putString("wifiLabel", it.label) }
                 Now.gpsAccuracyM?.let { out.putFloat("gpsAccuracyM", it) }
@@ -88,11 +73,6 @@ class HomeLink : ContentProvider() {
                 out.putString("gpsSummary", GpsDoctor.summary)
                 out.putString("rootVia", Root.via())
                 out.putInt("dockVersion", BuildConfig.VERSION_CODE)
-                out.putBoolean("v1", DockMode.ui(app))
-                // New places sent to the car: Car home (v2) shows them, v1's card stays off.
-                runCatching { Store.init(app); Store.all().filter { it.isNew }.maxByOrNull { it.createdAt } }.getOrNull()?.let {
-                    out.putString("newest", it.id)
-                }
             }
             "fixGps" -> main.post {
                 DebugLog.log("HOME", "Car home asked: fix GPS")
@@ -209,25 +189,6 @@ class HomeLink : ContentProvider() {
                 AdbShell.init(app)
                 out.putBoolean("ok", HomeScreen.set(app, arg == "on"))
                 out.putString("before", HomeScreen.before(app))
-            }
-            // Car home's "Dock v1" button (on) / Car home back in front (off): v1's own screens.
-            "v1" -> {
-                DockService.start(app, if (arg == "on") DockService.ACTION_V1_ON else DockService.ACTION_V1_OFF)
-                out.putBoolean("ok", true)
-            }
-            // Car home's new-place card was dismissed ("Later"): no longer new.
-            "seen" -> {
-                Store.init(app)
-                if (Store.get(arg.orEmpty()) != null) { Sync.patch(arg!!, org.json.JSONObject().put("seen", true)); out.putBoolean("ok", true) }
-            }
-            // Car home navigated to a sent place: opened (MapPal), and it's the trip's destination.
-            "opened" -> {
-                Store.init(app)
-                Store.all().firstOrNull { it.id == arg }?.let { i ->
-                    if (i.lat != null && i.lng != null) Trip.setDockDestination(app, i.lat, i.lng, i.title)
-                    Sync.patch(i.id, org.json.JSONObject().put("opened", true))
-                    out.putBoolean("ok", true)
-                }
             }
             // Car home's own events (which way the primary app was placed, …) in Dock's debug log.
             "log" -> DebugLog.log("HOME", arg.orEmpty().take(500))
