@@ -164,7 +164,17 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         // The previous app goes back to the main screen.
         if (old != null && old != p) stackOf(old, id)?.let { DockLink.root(app, "am display move-stack ${it.stackId} 0") }
         lockRotation(id)
-        val list = DockLink.root(app, "am stack list") ?: return fail("Dock can't read the window list (no root?)")
+        // Right after a start of the car Dock may not have root yet: wait for it (up to 2 min) rather than
+        // giving up on the map area for good (2026-12-21: "no root?" → floating window until a restart).
+        var list = DockLink.root(app, "am stack list")
+        var waitedRoot = 0
+        while (list == null && waitedRoot < 120_000) {
+            if (waitedRoot == 0) HomeLog.add("EMBED", "no root via Dock yet — waiting for it")
+            Thread.sleep(3000); waitedRoot += 3000
+            list = DockLink.root(app, "am stack list")
+        }
+        if (list == null) return fail("Dock can't read the window list (no root?)")
+        if (waitedRoot > 0) { HomeLog.add("EMBED", "root there after ${waitedRoot / 1000} s"); lockedDisplay = -1; lockRotation(id) }
         val onUs = StackList.parse(list).firstOrNull { it.pkg == p && it.displayId == id }
         if (onUs != null) {
             if (onUs.mode != "fullscreen") DockLink.call(app, "fullscreen", p)

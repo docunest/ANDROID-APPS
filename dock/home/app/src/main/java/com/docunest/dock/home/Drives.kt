@@ -117,8 +117,10 @@ object Drives {
             requestMethod = method; connectTimeout = 10_000; readTimeout = 30_000
             setRequestProperty("Authorization", "Bearer $token"); setRequestProperty("Content-Type", "application/json")
         }
-        // Pull: days and imports this unit doesn't have, or has older.
-        val c = open("GET", "$base/api/dock/drives?device=$device")
+        // Pull: days and imports this unit doesn't have, or has older. The travel history is the car's
+        // (its drives and the FindPenguins imports are stored as "car"): every unit reads that one, also
+        // the emulator, which still writes its own drives as "emulator" only.
+        val c = open("GET", "$base/api/dock/drives?device=car")
         val body = try { if (c.responseCode == 200) c.inputStream.bufferedReader().readText() else null } finally { c.disconnect() } ?: return
         val days = JSONObject(body).optJSONArray("days") ?: return
         var got = 0
