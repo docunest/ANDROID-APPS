@@ -200,9 +200,13 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
     private fun stackOf(p: String, displayId: Int) =
         DockLink.root(app, "am stack list")?.let { l -> StackList.parse(l).firstOrNull { it.pkg == p && it.displayId == displayId } }
 
+    /** The app was started fresh on our display (not moved): e.g. right after the car was switched on. */
+    @Volatile var onStarted: (() -> Unit)? = null
+
     private fun ok(how: String) {
         hosted = true
         method = how
+        if (how.contains("started")) onStarted?.invoke()
         HomeLog.add("ZONE", "$pkg: $how on display $displayId")
     }
 

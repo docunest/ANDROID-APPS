@@ -28,6 +28,7 @@ class TripWatch(private val context: Context) : LocationListener {
     @SuppressLint("MissingPermission")
     fun start() {
         load()
+        Drives.init(context, trip.path.toList())
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         runCatching { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this, Looper.getMainLooper()) }
             .onFailure { HomeLog.add("GPS", "no GPS updates: ${it.message}") }
@@ -39,18 +40,36 @@ class TripWatch(private val context: Context) : LocationListener {
         save()
     }
 
+    fun save() { saveNow() }
+
     override fun onLocationChanged(l: Location) {
         // Dock's parked position after a cold start is a mock fix: show it, never count it as driving.
         last = l
         if (l.isFromMockProvider) return
-        trip.add(Trip.Fix(l.time, l.latitude, l.longitude, if (l.hasSpeed()) l.speed else null, if (l.hasAccuracy()) l.accuracy else null))
+        // The averages compare with this unit's clock: a fix whose own time is off by more than a minute
+        // (GPS time vs a clock not yet set) is stamped with the arrival time instead.
+        val now = System.currentTimeMillis()
+        val t = if (kotlin.math.abs(l.time - now) > 60_000L) now else l.time
+        trip.add(Trip.Fix(t, l.latitude, l.longitude, if (l.hasSpeed()) l.speed else null, if (l.hasAccuracy()) l.accuracy else null))
+        // Every drive, kept for good (the travel map's green history).
+        if (!l.hasAccuracy() || l.accuracy <= Trip.MAX_ACC_M) Drives.record(t, l.latitude, l.longitude)
+        // Saved every minute (not only when Car home closes): after an update or a crash the restored
+        // path ends where the car really was.
+        if (now - savedAt > 60_000L) { savedAt = now; saveNow() }
+        if (now - loggedAt > 5 * 60_000L && trip.path.size > 1) {
+            loggedAt = now
+            HomeLog.add("TRIP", "speed %.0f · avg15 %.0f · avg %.0f km/h · driven %.1f km · %d points".format(java.util.Locale.US,
+                trip.speedKmh, trip.avg15Kmh(now), trip.avgKmh(now), trip.drivenM / 1000, trip.path.size))
+        }
     }
+    private var savedAt = 0L
+    private var loggedAt = 0L
 
     @Deprecated("old API") override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
     override fun onProviderEnabled(p: String) {}
     override fun onProviderDisabled(p: String) {}
 
-    private fun save() = runCatching {
+    private fun saveNow() = runCatching {
         val arr = JSONArray()
         trip.path.forEach { arr.put(JSONArray().put(it.t).put(it.lat).put(it.lon)) }
         file.writeText(JSONObject().put("path", arr).toString())

@@ -38,7 +38,9 @@ function fixGaps(root) {
     var kids = el.children, first = true;
     for (var k = 0; k < kids.length; k++) {
       if (getComputedStyle(kids[k]).position === 'absolute') continue;
-      if (!first) kids[k].style[col ? 'marginTop' : 'marginLeft'] = g + 'px';
+      // Both margins every time: a box that switches between row and column must not keep the old one.
+      kids[k].style[col ? 'marginTop' : 'marginLeft'] = first ? '' : g + 'px';
+      kids[k].style[col ? 'marginLeft' : 'marginTop'] = '';
       first = false;
     }
   }
@@ -245,30 +247,107 @@ function drawTiles(el, z, cx, cy, extra) {
   return { svg: el.querySelector('svg'), p: function (lat, lon) { return [lon2x(lon, z) - ox, lat2y(lat, z) - oy]; } };
 }
 
-// ---------- Travel overview: whole journey, driven part, the car ----------
+// ---------- Travel overview: every drive, the car, the route left (owner, 2026-12-20) ----------
+// Light green = every other day and the FindPenguins trips, dark green = earlier today, bright green =
+// since this start of the head unit, blue = the route still to drive. Framed on this start's drive and
+// the route ahead (never all of Europe). History is drawn on a canvas, only when the view or the data changes.
 var path = [], route = [];
 var travelKey = '';
+var DRV = { p: -1, t: -1, past: [], before: [], boot: [] };
+function decPoly(s) {
+  var out = [], i = 0, lat = 0, lon = 0;
+  while (i < s.length) {
+    for (var k = 0; k < 2; k++) {
+      var sh = 0, res = 0, b;
+      do { b = s.charCodeAt(i++) - 63; res |= (b & 31) << sh; sh += 5; } while (b >= 32);
+      var d = (res & 1) ? ~(res >> 1) : (res >> 1);
+      if (k === 0) lat += d; else lon += d;
+    }
+    out.push([lat / 1e5, lon / 1e5]);
+  }
+  return out;
+}
+function segsOf(list) {
+  var out = [];
+  (list || []).forEach(function (s) {
+    // A jump of ~20 km between two points is a gap in the tracking (FindPenguins), not a road: no straight line across the map.
+    var cur = [];
+    decPoly(s).forEach(function (p) {
+      var l = cur[cur.length - 1];
+      if (l && Math.abs(p[0] - l[0]) + Math.abs(p[1] - l[1]) > 0.25) { if (cur.length > 1) out.push(cur); cur = []; }
+      cur.push(p);
+    });
+    if (cur.length > 1) out.push(cur);
+  });
+  return out.map(function (pts) {
+    var b = [90, -90, 180, -180];
+    pts.forEach(function (p) { if (p[0] < b[0]) b[0] = p[0]; if (p[0] > b[1]) b[1] = p[0]; if (p[1] < b[2]) b[2] = p[1]; if (p[1] > b[3]) b[3] = p[1]; });
+    return { pts: pts, bb: b };
+  });
+}
+function loadDrives() {
+  var v = H.drv; if (!v || !Host || !Host.drives) return;
+  try {
+    if (v.p !== DRV.p) { var a = JSON.parse(Host.drives('past')); DRV.past = segsOf(a.segs); DRV.p = v.p; travelKey = ''; }
+    if (v.t !== DRV.t) { var b = JSON.parse(Host.drives('today')); DRV.before = segsOf(b.before); DRV.boot = segsOf(b.boot); DRV.t = v.t; travelKey = ''; }
+  } catch (e) { if (Host) Host.log('drives: ' + e.message); }
+}
+function drawSegs(ctx, segs, m, w, h, color, width) {
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  var tl = m.ll(0, 0), br = m.ll(w, h); // view bounds in lat/lon (+ margin)
+  var mla = br[0] - 0.05, xla = tl[0] + 0.05, mlo = tl[1] - 0.05, xlo = br[1] + 0.05;
+  ctx.beginPath();
+  segs.forEach(function (sg) {
+    var b = sg.bb; if (b[1] < mla || b[0] > xla || b[3] < mlo || b[2] > xlo) return;
+    var lx = -1e9, ly = -1e9;
+    sg.pts.forEach(function (p, i) {
+      var q = m.p(p[0], p[1]);
+      if (i === 0) { ctx.moveTo(q[0], q[1]); lx = q[0]; ly = q[1]; return; }
+      if (Math.abs(q[0] - lx) + Math.abs(q[1] - ly) < 2 && i < sg.pts.length - 1) return;
+      ctx.lineTo(q[0], q[1]); lx = q[0]; ly = q[1];
+    });
+  });
+  ctx.stroke();
+}
 function drawTravel(force) {
   var el = $('travelMap'); if (!el.clientWidth || !H.pos || S.page !== 0) return;
+  loadDrives();
   // Redraw only when something moved (it's on screen all the time).
-  var k = path.length + ':' + route.length + ':' + H.pos[0].toFixed(4) + ':' + H.pos[1].toFixed(4) + ':' + el.clientWidth;
+  var k = DRV.p + ':' + DRV.t + ':' + route.length + ':' + H.pos[0].toFixed(4) + ':' + H.pos[1].toFixed(4) + ':' + el.clientWidth;
   if (!force && k === travelKey) return; travelKey = k;
-  var pts = path.concat(route).concat([[H.pos[0], H.pos[1]]]);
+  // Frame: this start's drive + the route left + the car.
+  var pts = [[H.pos[0], H.pos[1]]].concat(route);
+  DRV.boot.forEach(function (sg) { pts.push([sg.bb[0], sg.bb[2]], [sg.bb[1], sg.bb[3]]); });
   var minLa = 90, maxLa = -90, minLo = 180, maxLo = -180;
   pts.forEach(function (p) { minLa = Math.min(minLa, p[0]); maxLa = Math.max(maxLa, p[0]); minLo = Math.min(minLo, p[1]); maxLo = Math.max(maxLo, p[1]); });
-  var z = 15;
-  while (z > 3 && (lon2x(maxLo, z) - lon2x(minLo, z) > el.clientWidth - 80 || lat2y(minLa, z) - lat2y(maxLa, z) > el.clientHeight - 140)) z--;
-  var cx = (lon2x(minLo, z) + lon2x(maxLo, z)) / 2, cy = (lat2y(minLa, z) + lat2y(maxLa, z)) / 2 + 40;
-  var m = drawTiles(el, z, cx, cy);
-  var d = path.map(function (p, i) { var q = m.p(p[0], p[1]); return (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(' ');
+  var z = pts.length > 1 ? 15 : 13;
+  // Margins: the stats card covers the bottom ~100 px.
+  while (z > 5 && (lon2x(maxLo, z) - lon2x(minLo, z) > el.clientWidth - 100 || lat2y(minLa, z) - lat2y(maxLa, z) > el.clientHeight - 170)) z--;
+  var cx = (lon2x(minLo, z) + lon2x(maxLo, z)) / 2, cy = (lat2y(minLa, z) + lat2y(maxLa, z)) / 2 + 50;
+  var m = drawTiles(el, z, cx, cy), w = el.clientWidth, h = el.clientHeight;
+  var ox = cx - w / 2, oy = cy - h / 2, n = Math.pow(2, z) * 256;
+  m.ll = function (px, py) { var lo = (px + ox) / n * 360 - 180, yy = Math.PI - 2 * Math.PI * (py + oy) / n; return [180 / Math.PI * Math.atan(0.5 * (Math.exp(yy) - Math.exp(-yy))), lo]; };
+  // History on a canvas under the svg.
+  var cv = el.querySelector('canvas.trk');
+  if (!cv) { cv = document.createElement('canvas'); cv.className = 'trk'; el.insertBefore(cv, m.svg); }
+  // Only when the tiles were laid again or the history changed (the canvas stays aligned with the tiles).
+  var ck = el.getAttribute('data-k') + '|' + DRV.p + ':' + DRV.t;
+  if (cv.getAttribute('data-ck') !== ck) {
+    cv.setAttribute('data-ck', ck);
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    var ctx = cv.getContext('2d'); ctx.clearRect(0, 0, w, h);
+    drawSegs(ctx, DRV.past, m, w, h, 'rgba(170,230,175,0.85)', 4);
+    drawSegs(ctx, DRV.before, m, w, h, '#1FA352', 6);
+    drawSegs(ctx, DRV.boot, m, w, h, '#39FF6E', 7);
+  }
   var c = m.p(H.pos[0], H.pos[1]);
-  var start = path.length ? m.p(path[0][0], path[0][1]) : null;
+  var lastBoot = DRV.boot.length ? DRV.boot[DRV.boot.length - 1].pts : null, tail = lastBoot ? m.p(lastBoot[lastBoot.length - 1][0], lastBoot[lastBoot.length - 1][1]) : null;
   var rd = route.map(function (p, i) { var q = m.p(p[0], p[1]); return (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(' ');
   var dest = H.trip && H.trip.dest, dq = dest ? m.p(dest.lat, dest.lng) : null;
-  m.svg.innerHTML = (rd ? '<path d="' + rd + '" fill="none" stroke="#2E8BFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"></path>' : '') +
-    (d ? '<path d="' + d + '" fill="none" stroke="#3DDC97" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"></path>' : '') +
+  m.svg.innerHTML = (rd ? '<path d="' + rd + '" fill="none" stroke="#2E8BFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"></path>' : '') +
+    // The last few seconds since the history was fetched: bright green up to the car.
+    (tail && Math.abs(tail[0] - c[0]) + Math.abs(tail[1] - c[1]) < 400 ? '<path d="M' + tail[0].toFixed(1) + ' ' + tail[1].toFixed(1) + ' L' + c[0].toFixed(1) + ' ' + c[1].toFixed(1) + '" stroke="#39FF6E" stroke-width="7" stroke-linecap="round"></path>' : '') +
     (dq ? '<circle cx="' + dq[0] + '" cy="' + dq[1] + '" r="10" fill="#04060A" stroke="#E6ECF3" stroke-width="4"></circle>' : '') +
-    (start ? '<circle cx="' + start[0] + '" cy="' + start[1] + '" r="8" fill="#3DDC97" stroke="#04060A" stroke-width="3"></circle>' : '') +
     '<circle cx="' + c[0] + '" cy="' + c[1] + '" r="20" fill="#2E8BFF" opacity="0.25"></circle><circle cx="' + c[0] + '" cy="' + c[1] + '" r="9" fill="#FFFFFF" stroke="#2E8BFF" stroke-width="4"></circle>';
 }
 

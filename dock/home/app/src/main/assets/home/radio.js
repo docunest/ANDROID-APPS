@@ -13,6 +13,28 @@ var RadioUI = (function () {
   $('prevBtn').onclick = function () { act('prev'); };
   $('nextBtn').onclick = function () { act('next'); };
   $('recBtn').onclick = function () { act('rec', R.rec ? 'off' : 'on'); };
+  $('likeBtn').onclick = function () { R.fav = !R.fav; widget(); act('like'); };
+
+  // Mode: tap = next source (Starred → LT → Global), hold = the menu with each source's most played.
+  var holdT = null, held = false;
+  $('modeBtn').addEventListener('pointerdown', function () { held = false; clearTimeout(holdT); holdT = setTimeout(function () { held = true; openMenu(); }, 600); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { $('modeBtn').addEventListener(ev, function () { clearTimeout(holdT); }); });
+  $('modeBtn').addEventListener('click', function () { if (held) { held = false; return; } act('source', ''); });
+  $('modeBtn').addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  var menuT = null;
+  function openMenu() {
+    var list = R.sources || [];
+    if (!list.length) list = [{ id: 'fav', label: 'Starred', top: '' }, { id: 'lt', label: 'LT', top: '' }, { id: 'global', label: 'Global', top: '' }];
+    $('srcMenu').innerHTML = list.map(function (x) {
+      return '<button class="srcrow' + (x.id === R.source ? ' on' : '') + '" data-src="' + esc(x.id) + '"><span class="t">' + esc(x.label) + (x.count ? ' <span style="font-size:18px;color:#8D9AAB;font-weight:400">· ' + x.count + '</span>' : '') + '</span><span class="i ell">' + esc(x.top || '') + '</span></button>';
+    }).join('');
+    $('srcMenu').classList.add('open'); fixGaps($('srcMenu'));
+    clearTimeout(menuT); menuT = setTimeout(closeMenu, 10000);
+  }
+  function closeMenu() { $('srcMenu').classList.remove('open'); clearTimeout(menuT); }
+  $('srcMenu').addEventListener('click', function (e) { var b = e.target.closest('[data-src]'); if (b) act('source', b.getAttribute('data-src')); closeMenu(); });
+  document.addEventListener('pointerdown', function (e) { if ($('srcMenu').classList.contains('open') && !e.target.closest('#srcMenu') && !e.target.closest('#modeBtn')) closeMenu(); }, true);
+  var LABELS = { fav: 'Starred', lt: 'LT', global: 'Global' };
 
   function widget() {
     var playing = !!R.playing;
@@ -24,6 +46,10 @@ var RadioUI = (function () {
     $('recBtn').classList.toggle('rec', !!R.rec);
     $('recDot').setAttribute('fill', R.rec ? '#FF6B6B' : 'none');
     $('recBtn').setAttribute('aria-label', R.rec ? 'Recording. Tap to stop' : 'Not recording. Tap to record');
+    $('likePath').setAttribute('fill', R.fav ? '#F2C46B' : 'none');
+    $('likeBtn').classList.toggle('liked', !!R.fav);
+    $('likeBtn').setAttribute('aria-label', R.fav ? 'Starred. Tap to unstar this station' : 'Star this station');
+    $('modeLab').textContent = LABELS[R.source] || 'LT';
   }
 
   function kindsFor(r) {
@@ -57,7 +83,7 @@ var RadioUI = (function () {
       return h;
     }).join('');
     var lib = R.lib || {};
-    var foot = '<span style="font-size:18px;color:' + (R.mode === 'offline' ? '#FFB27F' : (R.online ? '#3DDC97' : '#8D9AAB')) + '">' + (R.mode === 'offline' ? 'Offline · saved songs' : (R.online ? 'Online' : (R.playing ? 'Connecting… ' + esc(R.why || '') : 'Online when playing'))) + '</span>' +
+    var foot = '<span style="font-size:18px;color:' + (R.mode === 'offline' ? '#FFB27F' : (R.online ? '#3DDC97' : '#8D9AAB')) + '">' + (R.mode === 'offline' ? 'Offline · saved songs' : (R.online ? 'Online' + (R.quality ? ' · ' + esc(R.quality) : '') : (R.playing ? 'Connecting… ' + esc(R.why || '') : 'Online when playing'))) + '</span>' +
       '<span style="font-size:18px;color:#8D9AAB">Saved ' + (lib.count || 0) + ' songs · ' + (lib.mb || 0) + ' MB of ' + Math.round((lib.capMb || 4096) / 1024 * 10) / 10 + ' GB</span>' +
       '<button class="chip" data-cap="-1024">−1 GB</button><button class="chip" data-cap="1024">+1 GB</button>';
     (R.kinds || []).forEach(function (k) { foot += '<button class="chip" data-unkind="' + esc(k) + '">Blocked: ' + esc(k.replace('lang:', '').replace('cc:', 'from ')) + ' ✕</button>'; });

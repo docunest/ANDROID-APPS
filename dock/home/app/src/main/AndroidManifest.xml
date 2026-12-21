@@ -9,6 +9,9 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Bring the primary zone's app to the front. -->
     <uses-permission android:name="android.permission.REORDER_TASKS" />
+    <!-- Floating button while Waze is full screen (FloatButton): which app is in front (granted via Dock's root). -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- The Apps panel lists every launchable app. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <!-- Radio keeps playing while other apps are in front. -->

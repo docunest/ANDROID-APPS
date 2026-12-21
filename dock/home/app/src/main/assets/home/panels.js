@@ -25,13 +25,22 @@ var Panels = (function () {
   function ago(t) { if (!t) return ''; var m = Math.round((Date.now() - t) / 60000); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; }
   function wait(msg) { return '<div class="empty">' + msg + '</div>'; }
 
-  // ---- Bookmarks: everything sent to the car (Dock's list) ----
+  // ---- Bookmarks: the places sent to the car (Dock's list) ----
+  // Only places on the map: sent web and YouTube links have no location and live in Video/Radio (owner, 2026-12-21).
+  function bmPlaces() { return (data.bookmarks || []).filter(function (p) { return p.lat != null && p.lng != null; }); }
+  function bmTime(p) { return Math.max(p.opened || 0, p.created || 0); }
+  /** The campsite sent or opened last: always first in the list (owner, 2026-12-21). */
+  function lastCamp(list) {
+    var c = null;
+    list.forEach(function (p) { if ((p.category || 'other') === 'camp' && (!c || bmTime(p) > bmTime(c))) c = p; });
+    return c;
+  }
   PANELS.Bookmarks = {
     title: 'Bookmarks',
     enter: function () { loading.bookmarks = 0; delete data.bookmarks; load('bookmarks'); },
     // Filter by kind, as in Dock's list: only kinds that have places, with how many.
     tools: function () {
-      var d = data.bookmarks || [], n = {};
+      var d = bmPlaces(), n = {};
       d.forEach(function (p) { var k = p.category || 'other'; n[k] = (n[k] || 0) + 1; });
       var chip = function (k, label) { return '<button class="chip" data-bk="' + k + '" style="border-color:' + (bmKind === k ? '#2E8BFF' : 'rgba(255,255,255,0.14)') + '">' + label + '</button>'; };
       return chip('all', 'All ' + d.length) + BM.filter(function (b) { return n[b[0]]; }).map(function (b) { return chip(b[0], b[1] + ' ' + b[2] + ' ' + n[b[0]]); }).join('');
@@ -41,15 +50,18 @@ var Panels = (function () {
       var d = data.bookmarks;
       if (d === undefined) { body.innerHTML = wait('Loading places sent to the car…'); return; }
       if (d === null) { body.innerHTML = wait("Dock isn't answering, so the places can't be read."); return; }
+      d = bmPlaces();
+      var camp = lastCamp(d);
       var list = d.filter(function (p) { return bmKind === 'all' || (p.category || 'other') === bmKind; }).sort(function (a, b) {
+        if (camp && (a === camp || b === camp)) return a === camp ? -1 : 1;
         if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
         if (a['new'] !== b['new']) return a['new'] ? -1 : 1;
-        return Math.max(b.opened, b.created) - Math.max(a.opened, a.created);
+        return bmTime(b) - bmTime(a);
       });
       if (!list.length) { body.innerHTML = wait(d.length ? 'No places of this kind.' : 'Nothing sent to the car yet. Share a place from the phone to MapPal.'); return; }
       body.innerHTML = '<div class="vg8">' + list.slice(0, 200).map(function (p, i) {
         var info = [p.icon, where(p.lat, p.lng), p.address, p['new'] ? 'new' : ago(p.created)].filter(Boolean).join(' · ');
-        return '<div class="row' + (p['new'] ? ' on' : '') + '"><button class="main" data-nav="' + i + '"><span class="t ell">' + (p.pinned ? '★ ' : '') + esc(p.title) + '</span><span class="i ell">' + esc(info) + '</span></button>' +
+        return '<div class="row' + (p['new'] ? ' on' : '') + '"><button class="main" data-nav="' + i + '"><span class="t ell">' + (p === camp ? '⛺ Last campsite: ' : p.pinned ? '★ ' : '') + esc(p.title) + '</span><span class="i ell">' + esc(info) + '</span></button>' +
           (p.lat != null ? '<button class="chip" data-maps="' + i + '">Maps</button>' : '') + '</div>';
       }).join('') + '</div>';
       PANELS.Bookmarks.list = list;
@@ -212,6 +224,7 @@ var Panels = (function () {
     },
     leave: function () {
       videoStop();
+      if (Host) Host.videoDone(); // the radio comes back if the video paused it
       if (videoSplit) { S.split = videoSplit.split; S.priW = videoSplit.priW; videoSplit = null; layout(true); }
     },
     tools: function () { return videoOn ? '<button class="chip" data-pick="1" style="border-color:#2E8BFF">◀ My videos</button>' : ''; },
@@ -299,6 +312,7 @@ var Panels = (function () {
   }
   function whList() {
     var el = $('whList'); if (!el) return;
+    var keep = el.scrollTop; // live refreshes must not throw you back to the top of the list
     if (data.whatshere === undefined && !wh.list.length) { el.innerHTML = wait('Looking around…'); return; }
     if (!wh.list.length) { el.innerHTML = wait('Nothing special found around here (or no signal yet).'); return; }
     el.innerHTML = '<div class="vg10">' + wh.list.map(function (p, i) {
@@ -307,6 +321,7 @@ var Panels = (function () {
         '<div class="tx"><span class="t ell">' + (i + 1) + '. ' + esc(p.title) + '</span><span class="d ell">' + esc([p.what, where(p.lat, p.lng)].filter(Boolean).join(' · ')) + '</span><span class="i">' + esc(p.text) + '</span></div>' +
         '<button class="chip" data-go="' + i + '" style="flex:none">Go</button></div>';
     }).join('') + '</div>';
+    el.scrollTop = keep;
   }
   function whShowGoogle(p) {
     var el = $('whMap'); if (!el || !Host) return; var r = el.getBoundingClientRect();

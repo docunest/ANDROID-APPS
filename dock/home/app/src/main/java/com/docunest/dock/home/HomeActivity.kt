@@ -44,6 +44,7 @@ class HomeActivity : Activity() {
     private val radioIo = Handler(HandlerThread("home-radio-dir").apply { start() }.looper)
     private var started = false
     private var pushCount = 0
+    private var tripStarted = false
     @Volatile private var dockTrip: JSONObject? = null
     private var routeKey = ""
     @Volatile private var restartAt = 0L
@@ -51,6 +52,7 @@ class HomeActivity : Activity() {
     /** WebView settings may only be read on the main thread: kept here for background requests. */
     private var userAgent = "DockCarHome/${BuildConfig.VERSION_NAME}"
     private var pathSentSize = -1
+    private var drivesSyncAt = System.currentTimeMillis() - 9 * 60_000L // first backup/restore a minute after start
     private var fixing: String? = null
     private var fixingAt = 0L
 
@@ -80,12 +82,19 @@ class HomeActivity : Activity() {
             // OpenStreetMap asks apps to say who they are.
             settings.userAgentString = settings.userAgentString + " DockCarHome/${BuildConfig.VERSION_NAME} (+https://github.com/docunest/ANDROID-APPS)"
             userAgent = settings.userAgentString
+            TileCache.init(this@HomeActivity, userAgent)
+            // Once: the WebView's own cache may hold OSM "Access blocked" pictures from before.
+            getSharedPreferences("home", MODE_PRIVATE).let { sp -> if (!sp.getBoolean("webCacheCleared1", false)) { clearCache(true); sp.edit().putBoolean("webCacheCleared1", true).apply() } }
             // Long press is the page's own (Home = restart the map): no text selection menu.
             setOnLongClickListener { true }
             isHapticFeedbackEnabled = false
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
-            webViewClient = WebViewClient()
+            // Map tiles come from the unit's own store when there's no signal (TileCache).
+            webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(view: WebView, request: android.webkit.WebResourceRequest): android.webkit.WebResourceResponse? =
+                    TileCache.intercept(request.url.toString())
+            }
             if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
             webChromeClient = object : WebChromeClient() {
                 override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
@@ -105,25 +114,32 @@ class HomeActivity : Activity() {
         setContentView(root)
         immersive()
         io.post { hiddenApis(); keyboardOnce() }
+        embed.onStarted = { restoreRoute() }
         HomeLog.add("HOME", "Car home ${BuildConfig.VERSION_NAME} started")
+        FloatButton.start(this) // places one tap away when Waze ends up full screen
     }
 
     override fun onStart() {
         super.onStart()
         started = true
-        tripWatch.start()
+        FloatButton.homeInFront = true
+        if (!tripStarted) { tripStarted = true; tripWatch.start() }
         main.post(tick)
     }
 
     override fun onStop() {
         android.webkit.CookieManager.getInstance().flush() // the Video browser's logins survive a restart
         started = false
+        FloatButton.homeInFront = false
         main.removeCallbacks(tick)
-        tripWatch.stop()
+        tripWatch.save() // keeps counting while another app is in front; stops when Car home closes
         super.onStop()
     }
 
     override fun onDestroy() {
+        tripWatch.stop()
+        tripStarted = false
+        videoKeys(false) // the wheel goes back to the radio
         if (isFinishing) embed.release() // the app moves back to the main screen by itself
         super.onDestroy()
     }
@@ -144,6 +160,24 @@ class HomeActivity : Activity() {
         val pi = android.app.PendingIntent.getActivity(this, 1, Intent(this, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), android.app.PendingIntent.FLAG_IMMUTABLE)
         (getSystemService(ALARM_SERVICE) as android.app.AlarmManager).set(android.app.AlarmManager.RTC, System.currentTimeMillis() + 800, pi)
         main.post { finishAndRemoveTask(); android.os.Process.killProcess(android.os.Process.myPid()) }
+    }
+
+    /**
+     * After a cold start (car switched on) Waze comes up without its route: if Dock knows where the
+     * trip was going (Waze's own destination, under 6 h old and not reached), send Waze there again.
+     */
+    private var routeRestored = false
+    private fun restoreRoute() {
+        if (routeRestored) return
+        routeRestored = true
+        io.postDelayed({
+            val t = DockLink.call(this, "trip")?.getString("json")?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return@postDelayed
+            val d = t.optJSONObject("dest") ?: return@postDelayed
+            if (System.currentTimeMillis() - d.optLong("at") > 6 * 3_600_000L) return@postDelayed
+            if (t.has("leftM") && t.optDouble("leftM") < 300) return@postDelayed
+            HomeLog.add("HOME", "Waze started fresh: back to ${d.optString("title")}")
+            Bridge().navigate(d.optString("title"), "", d.getDouble("lat"), d.getDouble("lng"))
+        }, 6000)
     }
 
     private val kbId by lazy { android.content.ComponentName(this, com.docunest.dock.home.keyboard.DockKeyboard::class.java).flattenToShortString() }
@@ -211,10 +245,13 @@ class HomeActivity : Activity() {
     private val tick = object : Runnable {
         override fun run() {
             if (!started) return
-            io.post { push() }
+            io.post { safePush() }
             main.postDelayed(this, 1000)
         }
     }
+
+    /** [push], but an error there is logged instead of closing Car home. */
+    private fun safePush() = runCatching { push() }.onFailure { HomeLog.add("HOME", "update failed: ${it.javaClass.simpleName} ${it.message}") }
 
     /** Builds the live state (on the io thread: HomeLink is a call into Dock) and hands it to the page. */
     private fun push() {
@@ -287,6 +324,19 @@ class HomeActivity : Activity() {
             s.put("pos", JSONArray().put(loc.latitude).put(loc.longitude).put(if (loc.hasBearing()) loc.bearing.toDouble() else JSONObject.NULL))
             s.put("sun", sun(loc.latitude, loc.longitude, now))
         }
+        // Drive history (Drives): the page fetches a part when its version moves.
+        Drives.tick()
+        s.put("drv", JSONObject().put("p", Drives.pastVer).put("t", Drives.todayVer))
+        if (now - drivesSyncAt > 10 * 60_000L && Drives.pastVer > 0) {
+            drivesSyncAt = now
+            Thread {
+                runCatching {
+                    val api = DockLink.call(this, "api") ?: return@Thread
+                    val device = if (android.os.Build.FINGERPRINT.contains("generic") || android.os.Build.PRODUCT.contains("sdk")) "emulator" else "car"
+                    Drives.sync(api.getString("url")?.trimEnd('/') ?: return@Thread, api.getString("token") ?: return@Thread, device)
+                }.onFailure { HomeLog.add("DRIVES", "sync: ${it.javaClass.simpleName} ${it.message}") }
+            }.start()
+        }
         if (trip.path.size != pathSentSize) {
             pathSentSize = trip.path.size
             val step = maxOf(1, trip.path.size / 300)
@@ -305,6 +355,10 @@ class HomeActivity : Activity() {
         s.put("zone", JSONObject().put("pkg", zPkg).put("method", zMethod).put("embedded", embed.active)
             .put("name", runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(zPkg, 0)).toString() }.getOrDefault(zPkg)))
         s.put("log", JSONArray(HomeLog.tail(12)))
+        if (dest != null) dt?.optJSONArray("route")?.let { r ->
+            val pts = (0 until r.length()).map { r.getJSONArray(it).let { p -> p.getDouble(0) to p.getDouble(1) } }
+            TileCache.prefetchTrip(this, pts, dest.getDouble("lat") to dest.getDouble("lng"))
+        }
         s.put("kb", JSONObject().put("ours", currentKeyboard() == kbId).put("current", currentKeyboard())
             .put("canGoBack", getSharedPreferences("home", MODE_PRIVATE).getString("previousKeyboard", "").orEmpty().isNotEmpty()))
         s.put("version", BuildConfig.VERSION_NAME)
@@ -416,6 +470,8 @@ class HomeActivity : Activity() {
         }
 
         @JavascriptInterface fun apps(): String = AppList.json(this@HomeActivity)
+        /** Drive history for the travel map: "past" or "today" (see [Drives.json]). */
+        @JavascriptInterface fun drives(part: String): String = runCatching { Drives.json(part) }.getOrDefault("{}")
 
         /** Any other app: full screen, as usual (Video and embedding come later). */
         @JavascriptInterface
@@ -450,7 +506,7 @@ class HomeActivity : Activity() {
             val am = getSystemService(AUDIO_SERVICE) as AudioManager
             val v = (am.getStreamVolume(AudioManager.STREAM_MUSIC) + delta).coerceIn(0, am.getStreamMaxVolume(AudioManager.STREAM_MUSIC))
             am.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0)
-            io.post { push() }
+            io.post { safePush() }
         }
 
         @JavascriptInterface fun log(msg: String) = HomeLog.add("PAGE", msg.take(300))
@@ -506,6 +562,8 @@ class HomeActivity : Activity() {
         /** Video: another video app over the widget pages. */
         @JavascriptInterface
         fun appBeside(pkg: String, l: Double, t: Double, r: Double, b: Double, dpr: Double) {
+            // Only Video opens apps beside the map (Chrome, video apps): no radio underneath.
+            com.docunest.dock.home.radio.Radio.pause()
             val rect = rectOf(l, t, r, b, dpr)
             main.post { beside.place(rect, pkg) }
         }
@@ -633,6 +691,9 @@ class HomeActivity : Activity() {
             }
         }
 
+        /** Video closed: the radio comes back if the video paused it. */
+        @JavascriptInterface fun videoDone() { com.docunest.dock.home.radio.Radio.resumeAfterVideo() }
+
         /** Settings: "ours" = the Car home keyboard, "previous" = the one before it. */
         @JavascriptInterface
         fun keyboard(which: String) { io.post { useKeyboard(which == "ours"); push() } }
@@ -654,8 +715,10 @@ class HomeActivity : Activity() {
                 "unblockKind" -> r.unblockKind(arg)
                 "rec" -> r.setRecording(arg == "on")
                 "cap" -> arg.toLongOrNull()?.let { r.setCapMb(it) }
+                "like" -> r.like()
+                "source" -> r.setSource(arg)
             }
-            io.post { push() }
+            io.post { safePush() }
         }
 
         /** A directory section (Favourites, Lithuanian, Local, Global, Saved): fetched off the page's thread, answered with Radio.onSection(). */

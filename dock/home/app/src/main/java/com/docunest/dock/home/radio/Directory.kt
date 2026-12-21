@@ -17,6 +17,8 @@ import java.net.URLEncoder
  */
 class Directory(private val context: Context, private val userAgent: String) {
     private val dir = File(context.filesDir, "radio/dir").apply { mkdirs() }
+    /** Stream URLs that failed as an upgrade: never picked as "best" again ([Quality.upgradeStreams]). */
+    @Volatile var bad: () -> Set<String> = { emptySet() }
     private val servers = listOf("de1.api.radio-browser.info", "fi1.api.radio-browser.info", "at1.api.radio-browser.info", "nl1.api.radio-browser.info")
 
     fun lithuanian(): List<Station> = cached("lt", DAY) { query("countrycode=LT&hidebroken=true&order=clickcount&reverse=true&limit=300") }
@@ -51,13 +53,16 @@ class Directory(private val context: Context, private val userAgent: String) {
 
     private fun cached(key: String, maxAgeMs: Long, fetch: () -> List<Station>): List<Station> {
         val f = File(dir, "$key.json")
-        if (f.exists() && System.currentTimeMillis() - f.lastModified() < maxAgeMs) return read(f)
-        return runCatching { fetch() }.onFailure { HomeLog.add("RADIO", "directory $key: ${it.javaClass.simpleName} ${it.message}") }
+        if (f.exists() && System.currentTimeMillis() - f.lastModified() < maxAgeMs) return best(read(f))
+        return best(runCatching { fetch() }.onFailure { HomeLog.add("RADIO", "directory $key: ${it.javaClass.simpleName} ${it.message}") }
             .getOrNull()?.takeIf { it.isNotEmpty() }?.also { list -> f.writeText(JSONArray(list.map { it.toJson() }).toString()) }
-            ?: read(f)
+            ?: read(f))
     }
 
-    private fun cachedOnly(key: String) = read(File(dir, "$key.json"))
+    private fun cachedOnly(key: String) = best(read(File(dir, "$key.json")))
+
+    /** Each entry plays the best stream listed for the same station (owner: good quality). */
+    private fun best(list: List<Station>) = Quality.upgradeStreams(list, bad())
 
     private fun read(f: File): List<Station> = runCatching {
         val a = JSONArray(f.readText()); (0 until a.length()).map { Station.fromJson(a.getJSONObject(it)) }

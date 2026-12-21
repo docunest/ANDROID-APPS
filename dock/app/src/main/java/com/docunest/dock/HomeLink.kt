@@ -170,6 +170,21 @@ class HomeLink : ContentProvider() {
                 }
             }
             // Car home's own events (which way the primary app was placed, …) in Dock's debug log.
+            // MapPal's address and the car's dock token: Car home syncs its radio taste and drives with MapPal.
+            "api" -> {
+                val p = Prefs(app)
+                out.putString("url", p.serverUrl)
+                out.putString("token", p.token)
+            }
+            // Car home's floating button navigated to a sent place: opened (MapPal), and it's the trip's destination.
+            "opened" -> {
+                Store.init(app)
+                Store.all().firstOrNull { it.id == arg }?.let { i ->
+                    if (i.lat != null && i.lng != null) Trip.setDockDestination(app, i.lat, i.lng, i.title)
+                    Sync.patch(i.id, org.json.JSONObject().put("opened", true))
+                    out.putBoolean("ok", true)
+                }
+            }
             "log" -> DebugLog.log("HOME", arg.orEmpty().take(500))
             "openDoctor" -> {
                 val cls = when (arg) {

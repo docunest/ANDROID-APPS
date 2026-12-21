@@ -20,8 +20,10 @@ var Wx = (function () {
     return { c: c, spanLon: spanLon, spanLat: y2lat(y - el.clientHeight / 2) - y2lat(y + el.clientHeight / 2),
       cols: Math.max(6, Math.min(24, Math.round(el.clientWidth / 60))), rows: Math.max(4, Math.min(16, Math.round(el.clientHeight / 60))) };
   }
+  var failedAt = 0;
   function ask() {
     var v = view(); if (!v || !Host || layer === 'radar') return;
+    if (failed && Date.now() - failedAt < 30000) return; // no signal: try again in 30 s, not every second
     var key = v.c[0].toFixed(3) + ',' + v.c[1].toFixed(3) + ',' + Z + ',' + day + ',' + v.cols + 'x' + v.rows;
     if (key === asked) return;
     asked = key; failed = false;
@@ -91,7 +93,9 @@ var Wx = (function () {
     }
     var m = drawTiles(el, Z, lon2x(c[1], Z), lat2y(c[0], Z), layer === 'radar' ? (radar.url || '') : '');
     var old = el.querySelector('canvas'); if (old) old.parentNode.removeChild(old);
-    var svg = '', ok = D && layer !== 'radar' && D.day === day && D.cells && D.cells.length === D.cols * D.rows;
+    // Only a grid made for this view: after a zoom or a new place the old one would sit in the wrong spot.
+    var v = view(), fits = D && v && Math.abs(D.spanLon - v.spanLon) < v.spanLon * 0.05 && Math.abs(D.lat - v.c[0]) < 0.01 && Math.abs(D.lon - v.c[1]) < 0.01;
+    var svg = '', ok = fits && layer !== 'radar' && D.day === day && D.cells && D.cells.length === D.cols * D.rows;
     if (ok) {
       var cv = document.createElement('canvas'); cv.className = 'wxcanvas'; cv.width = D.cols; cv.height = D.rows;
       var ctx = cv.getContext('2d'), img = ctx.createImageData(D.cols, D.rows);
@@ -147,7 +151,7 @@ var Wx = (function () {
     },
     onData: function (json) {
       var d = null; try { d = JSON.parse(json); } catch (e) {}
-      if (!d) { failed = true; asked = ''; } else D = d;
+      if (!d) { failed = true; failedAt = Date.now(); asked = ''; } else D = d;
       if (S.page === 4) draw();
     }
   };

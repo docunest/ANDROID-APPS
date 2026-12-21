@@ -18,10 +18,12 @@ data class Station(
     val clicks: Int,
     val lat: Double?,
     val lon: Double?,
+    /** The stream listed for this entry when a better one plays instead ([Quality]); used if the better one fails. */
+    val alt: String = "",
 ) {
     fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("url", url).put("cc", countryCode).put("state", state)
         .put("lang", language).put("tags", JSONArray(tags)).put("codec", codec).put("br", bitrate).put("votes", votes).put("clicks", clicks)
-        .put("lat", lat ?: JSONObject.NULL).put("lon", lon ?: JSONObject.NULL)
+        .put("lat", lat ?: JSONObject.NULL).put("lon", lon ?: JSONObject.NULL).put("alt", alt)
 
     /** One short line for the list: genre · town. */
     fun info(): String = listOf(tags.take(2).joinToString(" · ") { it.replaceFirstChar(Char::uppercase) }, state.ifBlank { countryCode })
@@ -32,6 +34,7 @@ data class Station(
             o.getString("id"), o.getString("name"), o.getString("url"), o.optString("cc"), o.optString("state"), o.optString("lang"),
             o.optJSONArray("tags")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(), o.optString("codec"), o.optInt("br"),
             o.optInt("votes"), o.optInt("clicks"), if (o.isNull("lat")) null else o.optDouble("lat"), if (o.isNull("lon")) null else o.optDouble("lon"),
+            o.optString("alt"),
         )
 
         /** radio-browser.info's own JSON. */
@@ -57,12 +60,15 @@ data class Station(
  */
 class Taste {
     /** Learned points per tag and per station id (+ kept/favourite, − skipped). */
-    val tagScore = HashMap<String, Double>()
-    val stationScore = HashMap<String, Double>()
-    val favourites = LinkedHashSet<String>()
-    val blockedStations = HashSet<String>()
+    // Changed on the radio's thread, read by the page's once a second: concurrent collections (no crash mid-change).
+    val tagScore: MutableMap<String, Double> = java.util.concurrent.ConcurrentHashMap()
+    val stationScore: MutableMap<String, Double> = java.util.concurrent.ConcurrentHashMap()
+    val favourites: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    val blockedStations: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    /** Minutes listened per station id: "most played" in the radio's source menu. */
+    val listenMin: MutableMap<String, Double> = java.util.concurrent.ConcurrentHashMap()
     /** Whole kinds: "lang:russian", "cc:RU". */
-    val blockedKinds = LinkedHashSet<String>()
+    val blockedKinds: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     fun isBlocked(s: Station): Boolean =
         s.id in blockedStations || "cc:${s.countryCode}" in blockedKinds ||
@@ -88,6 +94,15 @@ class Taste {
         }
     }
 
+    fun listened(s: Station, ms: Long) {
+        if (ms <= 0 || ms > 12 * 3_600_000L) return
+        listenMin[s.id] = (listenMin[s.id] ?: 0.0) + ms / 60_000.0
+    }
+
+    /** The most listened of [list], most first (only stations heard for a minute or more). */
+    fun mostPlayed(list: List<Station>, n: Int): List<Station> =
+        list.filter { (listenMin[it.id] ?: 0.0) >= 1.0 }.distinctBy { it.id }.sortedByDescending { listenMin[it.id] ?: 0.0 }.take(n)
+
     fun favourite(s: Station, on: Boolean) {
         if (on) { favourites += s.id; bump(s, 2.0) } else favourites -= s.id
     }
@@ -108,6 +123,7 @@ class Taste {
     fun toJson(): JSONObject = JSONObject()
         .put("tags", JSONObject(tagScore as Map<*, *>)).put("stations", JSONObject(stationScore as Map<*, *>))
         .put("favs", JSONArray(favourites.toList())).put("blocked", JSONArray(blockedStations.toList())).put("kinds", JSONArray(blockedKinds.toList()))
+        .put("listen", JSONObject(listenMin as Map<*, *>))
 
     companion object {
         const val KEEP_MS = 3 * 60_000L
@@ -125,6 +141,7 @@ class Taste {
             o.optJSONArray("favs")?.let { a -> (0 until a.length()).forEach { favourites += a.getString(it) } }
             o.optJSONArray("blocked")?.let { a -> (0 until a.length()).forEach { blockedStations += a.getString(it) } }
             o.optJSONArray("kinds")?.let { a -> (0 until a.length()).forEach { blockedKinds += a.getString(it) } }
+            o.optJSONObject("listen")?.let { t -> t.keys().forEach { listenMin[it] = t.optDouble(it) } }
         }
     }
 }

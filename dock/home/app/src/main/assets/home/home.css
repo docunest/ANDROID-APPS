@@ -72,6 +72,15 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .sattab b{color:#E6ECF3;font-weight:600;min-width:92px}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto minmax(0,1fr);grid-gap:12px;gap:12px}
 .span2{grid-column:span 2}
+.home0{grid-template-rows:minmax(0,1fr) auto}
+.rbtn.mode{font-size:20px;font-weight:700;color:#9CC8FF;padding:0 4px;min-width:0}
+.rbtn.liked{border-color:rgba(242,196,107,0.7);background:rgba(242,196,107,0.12)}
+.srcmenu{position:absolute;right:0;bottom:12px;width:100%;max-width:560px;box-sizing:border-box;padding:10px;border-radius:22px;background:rgba(10,15,22,0.97);border:1px solid rgba(255,255,255,0.16);box-shadow:0 18px 50px rgba(0,0,0,0.7);display:none;flex-direction:column;gap:8px;z-index:5}
+.srcmenu.open{display:flex}
+.srcrow{min-height:84px;border-radius:16px;border:2px solid rgba(255,255,255,0.08);background:rgba(255,255,255,0.03);display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:6px 16px;text-align:left;min-width:0}
+.srcrow.on{border-color:#2E8BFF;background:rgba(46,139,255,0.14)}
+.srcrow .t{font-size:24px;font-weight:600}
+.srcrow .i{font-size:19px;color:#B6C1CE;max-width:100%}
 .radio{box-sizing:border-box;padding:12px 14px;display:flex;flex-direction:column;gap:10px;min-height:0}
 .radiotop{height:56px;border-radius:16px;border:none;background:transparent;display:flex;align-items:center;gap:10px;padding:0 6px;text-align:left;min-width:0}
 .dot12{width:12px;height:12px;flex:none;border-radius:6px;background:#8D9AAB}
@@ -84,6 +93,7 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .osm img{position:absolute;width:256px;height:256px;filter:brightness(.55) saturate(.6) hue-rotate(180deg) invert(1) brightness(.9) contrast(.9)}
 .osm img.rain{filter:none;opacity:.75}
 .osm svg{position:absolute;left:0;top:0}
+.osm canvas.trk{position:absolute;left:0;top:0;pointer-events:none}
 .poibtn{position:absolute;top:12px;right:12px;width:56px;padding:0;justify-content:center;color:#B6C1CE;display:none}
 .stats{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-wrap:wrap;justify-content:space-between;padding:10px 16px;border-radius:16px;background:rgba(6,10,16,0.88);border:1px solid rgba(255,255,255,0.1)}
 .stat{display:flex;flex-direction:column}

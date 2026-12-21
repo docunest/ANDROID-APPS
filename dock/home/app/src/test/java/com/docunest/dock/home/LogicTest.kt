@@ -1,6 +1,7 @@
 package com.docunest.dock.home
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -28,6 +29,19 @@ class TripTest {
         for (i in 0..3) { trip.add(fix(t, 38.90, -9.14, 0f)); t += 30_000L } // 2 min stopped
         assertEquals(0.0, trip.speedKmh, 0.5)
         assertTrue("avg ${trip.avg15Kmh(t)}", trip.avg15Kmh(t) in 70.0..100.0)
+    }
+
+    @Test fun average15MinIgnoresAStaleRestoredPath() {
+        // Car home restarted mid-drive: its saved path ended ~31 km and 40 min back (the car drove on at
+        // ~45 km/h meanwhile). Then 10 min at 90 km/h. The whole 31 km used to land in the window (~180 km/h).
+        val trip = Trip()
+        var t = 0L
+        for (i in 0..10) { trip.add(fix(t, 38.40 + i * 0.002, -9.14, 25f)); t += 9_000L }
+        t += 40 * 60_000L
+        var lat = 38.70 // the first fix after the restart
+        for (i in 0..60) { trip.add(fix(t, lat, -9.14, 25f)); lat += 0.00225; t += 10_000L } // 250 m / 10 s = 90 km/h
+        val avg = trip.avg15Kmh(t - 10_000L)
+        assertTrue("avg15 $avg (towing at 90)", avg in 60.0..95.0)
     }
 
     @Test fun newTripAfterTheCarWasOff() {
@@ -150,5 +164,97 @@ class TripAverageTest {
         for (i in 0..10) trip.add(Trip.Fix(t0 + i * 40_000L, 38.70 + i * 0.01, -9.14, 27.8f, 5f)) // ~11 km in 400 s
         assertEquals(100.0, trip.avgKmh(t0 + 400_000L), 3.0)
         assertEquals(50.0, trip.avgKmh(t0 + 800_000L), 2.0) // then parked as long again: half
+    }
+}
+
+class TileCacheTest {
+    @Test fun tileNumbersMatchOsm() {
+        // Lisbon at z10: OSM tile 486/392
+        assertEquals(486, TileCache.xTile(-9.14, 10)); assertEquals(392, TileCache.yTile(38.72, 10))
+    }
+    @Test fun viewTilesIncludeMargin() {
+        val t = TileCache.tilesFor(38.70, -9.15, 38.73, -9.12, 12)
+        assertTrue(t.size in 9..20); assertTrue(t.all { it.first == 12 })
+    }
+}
+
+class StreamQualityTest {
+    private fun st(id: String, name: String, url: String, codec: String, br: Int, cc: String = "LT") =
+        com.docunest.dock.home.radio.Station(id, name, url, cc, "", "", emptyList(), codec, br, 0, 0, null, null)
+    private val Q = com.docunest.dock.home.radio.Quality
+
+    @Test fun sameStationPlaysItsBestStreamUpToTheCapAndKeepsItsId() {
+        val list = listOf(
+            st("a", "ZIP FM", "http://z/128.mp3", "mp3", 128),
+            st("b", "Zip FM [AAC 64]", "http://z/64.aac", "aac", 64),
+            st("c", "ZIP FM 320", "http://z/320.mp3", "mp3", 320),
+            st("f", "ZIP FM 192", "http://z/192.mp3", "mp3", 192),
+            st("d", "Zip FM is Kasetes", "http://k/192", "mp3", 192),
+            st("e", "ZIP FM", "http://other/128", "mp3", 128, cc = "JM"),
+        )
+        val out = Q.upgradeStreams(list)
+        assertEquals(listOf("a", "b", "c", "f", "d", "e"), out.map { it.id })
+        assertEquals("http://z/192.mp3", out[0].url); assertEquals("http://z/128.mp3", out[0].alt); assertEquals(192, out[0].bitrate)
+        assertEquals("http://z/192.mp3", out[1].url)
+        assertEquals("http://z/192.mp3", out[2].url) // 320 listed: the 192 one plays (cap)
+        assertEquals("", out[3].alt) // already the best
+        assertEquals("http://k/192", out[4].url) // another channel
+        assertEquals("http://other/128", out[5].url) // another country
+    }
+
+    @Test fun qualityNotRawBitRateAndTheCap() {
+        // AAC 128 sounds better than MP3 160; AAC 192 beats MP3 192; over 192 only without a smaller one; never FLAC.
+        assertTrue(Q.better(st("a", "x", "u1", "mp3", 160), st("b", "x", "u2", "aac", 128)))
+        assertTrue(Q.better(st("a", "x", "u1", "mp3", 192), st("b", "x", "u2", "aac", 192)))
+        assertFalse(Q.better(st("a", "x", "u1", "mp3", 128), st("b", "x", "u2", "mp3", 320)))
+        assertTrue(Q.better(st("a", "x", "u1", "mp3", 320), st("b", "x", "u2", "mp3", 128)))
+        assertTrue(Q.better(st("a", "x", "u1", "mp3", 320), st("b", "x", "u2", "mp3", 256)))
+        assertFalse(Q.better(st("a", "x", "u1", "mp3", 128), st("b", "x", "u2", "flac", 1411)))
+        assertTrue(Q.better(st("a", "x", "u1", "mp3", 96), st("b", "x", "u2", "opus", 128)))
+    }
+
+    @Test fun badUrlsAreNeverPicked() {
+        val list = listOf(st("a", "R", "http://r/128", "mp3", 128), st("b", "R", "http://r/192", "mp3", 192))
+        assertEquals("http://r/128", Q.upgradeStreams(list, setOf("http://r/192"))[0].url)
+    }
+
+    @Test fun variantsOnlyWhenTheUrlCarriesTheRateAndUpToTheCap() {
+        assertEquals(listOf("https://stream1.zipfm.lt/zipfm192.mp3" to 192, "https://stream1.zipfm.lt/zipfm160.mp3" to 160),
+            Q.betterVariants("https://stream1.zipfm.lt/zipfm128.mp3", 128))
+        assertEquals(listOf("http://s.lt:8000/live/192" to 192), Q.betterVariants("http://s.lt:8000/live/320", 320)) // over the cap: down to it
+        assertTrue(Q.betterVariants("http://s.lt:8000/live/192", 192).isEmpty())
+        assertTrue(Q.betterVariants("http://s.lt:8000/stream", 128).isEmpty()) // no rate in the URL (the port doesn't count)
+        assertTrue(Q.betterVariants("http://s.lt/radio1/128", 64).isEmpty()) // the number isn't the bit rate
+        assertTrue(Q.betterVariants("http://s.lt/a128/b64", 128).isEmpty()) // ambiguous
+        assertTrue(Q.wantsProbe(st("a", "x", "u", "mp3", 128))); assertTrue(Q.wantsProbe(st("a", "x", "u", "mp3", 320)))
+        assertFalse(Q.wantsProbe(st("a", "x", "u", "mp3", 192))); assertFalse(Q.wantsProbe(st("a", "x", "u", "aac", 128)))
+    }
+}
+
+class DrivesTest {
+    private fun p(t: Long, lat: Double, lon: Double) = Drives.P(t, lat, lon)
+
+    @Test fun polylineRoundTripMatchesGoogle() {
+        // Google's documented example.
+        val pts = listOf(p(0, 38.5, -120.2), p(1, 40.7, -120.95), p(2, 43.252, -126.453))
+        val s = DriveRules.encodeOne(pts)
+        assertEquals("_p~iF~ps|U_ulLnnqC_mqNvxq`@", s)
+        val back = DriveRules.decode(s)
+        assertEquals(3, back.size)
+        assertEquals(43.252, back[2][0], 1e-5); assertEquals(-126.453, back[2][1], 1e-5)
+    }
+
+    @Test fun drivesSplitAtLongStopsAndJumpsNeverJoined() {
+        val pts = ArrayList<Drives.P>()
+        var t = 0L
+        for (i in 0..5) { pts += p(t, 36.70 + i * 0.001, -4.40); t += 10_000 }   // drive 1
+        t += 30 * 60_000L                                                         // 30 min parked
+        for (i in 0..5) { pts += p(t, 36.71 + i * 0.001, -4.40); t += 10_000 }   // drive 2
+        pts += p(t, 37.50, -4.40); t += 10_000                                    // 88 km jump
+        for (i in 1..5) { pts += p(t, 37.50 + i * 0.001, -4.40); t += 10_000 }
+        val segs = DriveRules.segments(pts)
+        assertEquals(3, segs.size)
+        assertEquals(listOf(6, 6, 6), segs.map { it.size })
+        assertEquals(3, DriveRules.encode(segs).split(' ').size)
     }
 }
