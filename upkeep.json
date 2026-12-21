@@ -1,1 +1,1 @@
-{"lastAudit": "2026-12-19T10:30:15Z", "result": "reelbox: 4 moderate left (glob/minimatch via vite-plugin-pwa, needs major); reelbox/native: 3 moderate (minimatch via expo, needs major); ponas/camper Gradle unchanged"}
+{"lastAudit": "2026-12-21T22:35:34Z", "result": "new: plist <5.0.1 (high, GHSA-rwwr-mcmf-whxp) in the Capacitor and Expo command-line tools; the fixed plist is ESM-only and doesn't fit them, waits for their update (dev-only, reads our own build files). reelbox 4 + native 2 moderate unchanged, need majors (vite-plugin-pwa, expo); Gradle unchanged"}
