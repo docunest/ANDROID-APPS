@@ -135,6 +135,27 @@ Seen on the unit (build 72, Foz do Arelho → Caldas): the screen is **1280×480
 - **Tap or hold the middle** opens the big view (2× the old size, square, over Waze; the dock map no longer opens). Pinch and pan; tap a place to get a card with Waze and ✕. Buttons: ✕ · ◎ follow · Auto · City · Autobahn · Explore · Hide. A tap outside or 60 s idle closes it.
 - **Hide** switches the mini-map off. The **"Mini-map" icon** in the app list (`MiniMapLauncher`) brings it back.
 
+## To check in the car: the unit's own 4G chip as a coverage probe (owner, 2026-12-22)
+
+The KSW unit has a 4G modem (no SIM used). If it can hear any mobile network, Dock can tell "no reception
+here, so the iPhone being gone is expected" from "there is reception, so the hotspot really dropped", and
+stay quiet in the first case: no drop card, no Bluetooth kicks, longer waits. **Not checked yet**: the car
+was offline. With the car on the same Wi-Fi, in a place with coverage and then in one without:
+
+```
+adb shell 'pm list features | grep telephony; getprop | grep -iE "gsm|ril|baseband"; settings get global airplane_mode_on'
+adb shell 'dumpsys telephony.registry | grep -iE "mServiceState|mSignalStrength|mCellInfo|mCellIdentity"'
+adb shell 'dumpsys phone | grep -iE "CellInfo|rssi|rsrp" | head'
+```
+
+- Without a SIM a modem normally still camps on any network for emergency calls: look for `EMERGENCY_ONLY` or a
+  non-empty `mCellInfo` (`TelephonyManager.getAllCellInfo()` in the app: location permission is there,
+  `READ_PHONE_STATE` isn't yet). `OUT_OF_SERVICE` with coverage = no antenna, or the radio is off: then it's no use.
+- It may hear other operators than the iPhone's: "no network at all" is proof of a dead spot, "some network" isn't
+  proof the iPhone has data. So use it only to calm down, never to act more.
+- Where it goes: `WifiPlan.Input` (a `coverage: Boolean?`, null = can't tell), `WifiDoctor.lost()` for the reason,
+  `WifiPage.progress` for the sentence.
+
 ## Dead spots: leave the Wi-Fi alone (2026-11-27)
 
 Owner: "If the phone loses 5G there is nothing you can do by dropping Wi-Fi. When driving there will always be dead spots. Build a solution

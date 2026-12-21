@@ -61,6 +61,8 @@ object FloatButton {
         if (!granted) {
             granted = true // once per start; Dock's root allowlist takes "appops set <Car home> GET_USAGE_STATS allow"
             DockLink.root(app, "appops set ${app.packageName} GET_USAGE_STATS allow")
+            // This button, and the card of a timer or alarm that rings (Alarms).
+            if (!android.provider.Settings.canDrawOverlays(app)) DockLink.root(app, "appops set ${app.packageName} SYSTEM_ALERT_WINDOW allow")
         }
         val usm = app.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val now = System.currentTimeMillis()

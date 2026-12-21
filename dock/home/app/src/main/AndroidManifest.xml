@@ -59,6 +59,8 @@
                 android:resource="@xml/car_home_ime" />
         </service>
 
+        <!-- A timer or alarm from the clock page is due (Alarms). -->
+        <receiver android:name=".AlarmReceiver" android:exported="false" />
         <service
             android:name=".radio.RadioService"
             android:exported="false"

@@ -55,16 +55,16 @@ object GocBt {
 
     /**
      * The Bluetooth kick through the module: drop the phone (fires the iPhone's "disconnected" automation),
-     * then connect it again (fires "connected"). Blocking ~3 s — worker thread.
+     * then connect it again (fires "connected"). Blocking ~[offMs] — worker thread.
      */
-    fun kick(): String {
+    fun kick(offMs: Long = 3_000L): String {
         val mac = phoneMac() ?: run {
             send("QA") // ask for the current device's MAC; it lands in the log
             SystemClock.sleep(1500)
             phoneMac()
         } ?: return "no phone MAC known yet — nothing to reconnect"
         if (!send("CD")) return "couldn't write to $SERIAL"
-        SystemClock.sleep(3000)
+        SystemClock.sleep(offMs)
         send("CC$mac")
         ensureBack(mac)
         return "phone dropped and reconnecting via the Bluetooth module ($mac)"

@@ -16,6 +16,8 @@ import android.os.Looper
  *
  *  - `status`   Wi-Fi and GPS levels as the button's ring sees them (same judges, [WifiDot], [GpsDot]).
  *  - `fixGps` / `fixWifi`  start the doctors' fixing (what tapping the status pills means).
+ *  - `wifi`  the Wi-Fi page's data ([WifiPage]: saved networks in range, stats, what's being fixed and waited
+ *    for); `wifiDo` (arg "join <name>" | kick | reset | auto)  its buttons.
  *  - `openDoctor` (arg gps|wifi|debug)  Dock's own doctor screen.
  *  - `places` / `pois` (arg "<lat> <lng> <km>")  read-only copies of Dock's places sent to the car
  *    and its offline POI index, for Car home's Bookmarks and Explore.
@@ -81,6 +83,12 @@ class HomeLink : ContentProvider() {
                 DebugLog.log("HOME", "Car home asked: fix Wi-Fi")
                 WifiDoctor.checkNow()
             }
+            // Car home's Wi-Fi page: state, networks in range, what's being fixed; and its buttons.
+            "wifi" -> {
+                WifiDoctor.pageOpen()
+                out.putString("json", WifiPage.json(app))
+            }
+            "wifiDo" -> out.putBoolean("ok", WifiPage.act(arg.orEmpty()))
             // Where the van is going (Waze's destination or the place picked in Dock), the route, what's left.
             "trip" -> {
                 Trip.init(app)

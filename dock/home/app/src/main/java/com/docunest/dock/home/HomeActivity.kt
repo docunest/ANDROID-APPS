@@ -383,6 +383,7 @@ class HomeActivity : Activity() {
         s.put("kb", JSONObject().put("ours", currentKeyboard() == kbId).put("current", currentKeyboard())
             .put("canGoBack", getSharedPreferences("home", MODE_PRIVATE).getString("previousKeyboard", "").orEmpty().isNotEmpty()))
         s.put("version", BuildConfig.VERSION_NAME)
+        s.put("alarms", Alarms.json(this))
         val js = "window.onHost && onHost(" + JSONObject.quote(s.toString()) + ")"
         main.post { if (started) web.evaluateJavascript(js, null) }
     }
@@ -666,9 +667,11 @@ class HomeActivity : Activity() {
         /** Dock data for a page, off the page's thread: gps | packs | trip. Answered with onDock(name, json). */
         @JavascriptInterface
         fun dockLoad(name: String) {
-            if (name !in setOf("gps", "packs", "trip")) return
-            radioIo.post {
-                val json = DockLink.call(this@HomeActivity, name)?.getString("json") ?: "null"
+            if (name !in setOf("gps", "packs", "trip", "wifi")) return
+            // Not behind the radio's and the weather's downloads: those hang exactly when the Wi-Fi page is needed.
+            (if (name == "wifi") io else radioIo).post {
+                var json = DockLink.call(this@HomeActivity, name)?.getString("json") ?: "null"
+                if (name == "wifi" && json != "null") json = runCatching { JSONObject(json).put("used", Usage.wifi(this@HomeActivity)).toString() }.getOrDefault(json)
                 main.post { web.evaluateJavascript("window.onDock && onDock(" + JSONObject.quote(name) + "," + JSONObject.quote(json) + ")", null) }
             }
         }
@@ -679,6 +682,35 @@ class HomeActivity : Activity() {
             if (what !in setOf("fixGps", "fixGpsStop", "unpark", "park", "packsInstall", "fixWifi")) return
             HomeLog.add("HOME", "asks Dock: $what")
             io.post { DockLink.call(this@HomeActivity, what) }
+        }
+
+        /** The Wi-Fi page's buttons: "join <name>", "kick", "reset", "auto" (Dock's WifiPage). */
+        @JavascriptInterface
+        fun wifiDo(what: String) {
+            HomeLog.add("HOME", "asks Dock: Wi-Fi $what")
+            io.post { DockLink.call(this@HomeActivity, "wifiDo", what) }
+        }
+
+        /** "+" on the Wi-Fi page: Android's own Wi-Fi settings, to add a network. */
+        @JavascriptInterface
+        fun wifiSettings() {
+            main.post {
+                runCatching { startActivity(Intent(android.provider.Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    .onFailure { HomeLog.add("WIFI", "can't open Android's Wi-Fi settings: ${it.message}") }
+            }
+        }
+
+        /** Clock page: "timer <minutes>", "alarm <h> <m>", "cancel <id>". */
+        @JavascriptInterface
+        fun clock(what: String) {
+            val p = what.split(' ')
+            val n = p.drop(1).map { it.toIntOrNull() ?: return }
+            when {
+                p[0] == "timer" && n.size == 1 -> Alarms.addTimer(applicationContext, n[0])
+                p[0] == "alarm" && n.size == 2 -> Alarms.addAlarm(applicationContext, n[0], n[1])
+                p[0] == "cancel" && n.size == 1 -> Alarms.remove(applicationContext, n[0])
+            }
+            io.post { safePush() }
         }
 
         /** The weather page: 7-day grid around a place. Answered with Wx.onData(json). */

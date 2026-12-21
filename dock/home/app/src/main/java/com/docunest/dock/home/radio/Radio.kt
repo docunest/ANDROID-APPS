@@ -184,6 +184,10 @@ object Radio {
 
     // ---- No double audio: a video pauses the radio, closing it brings the radio back ----
     @Volatile private var pausedByVideo = false
+    /** Quieter while a timer or alarm rings. */
+    @Volatile private var ducked = false
+    fun duck(on: Boolean) = io.post { ducked = on; val v = if (on) 0.15f else 1f; player?.runCatching { setVolume(v, v) } }.let { }
+
     fun resumeAfterVideo() = io.post { if (pausedByVideo && !playing) playNow(); pausedByVideo = false }
     /** Wheel test: every media button that reaches the radio's session. */
     @Volatile var buttonListener: ((String) -> Unit)? = null
@@ -415,7 +419,7 @@ object Radio {
         player = p
         p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
         // Paused (or another station chosen) while this one was still connecting: don't start it anyway.
-        p.setOnPreparedListener { if (player === p && playing) { it.start(); updateSession() } else runCatching { it.release() } }
+        p.setOnPreparedListener { if (player === p && playing) { if (ducked) it.setVolume(0.15f, 0.15f); it.start(); updateSession() } else runCatching { it.release() } }
         p.setOnErrorListener { _, what, extra -> HomeLog.add("RADIO", "player error $what/$extra"); io.post { onPlayerError() }; true }
         p.setOnCompletionListener { onDone?.invoke() ?: io.post { onPlayerError() } }
         runCatching { p.setDataSource(url); p.prepareAsync() }.onFailure { HomeLog.add("RADIO", "can't play: ${it.message}") }

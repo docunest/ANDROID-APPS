@@ -197,15 +197,18 @@ object BtKick {
             am.mode == AudioManager.MODE_RINGTONE || am.isBluetoothScoOn
     }
 
-    /** Bluetooth off, 2 s, on (root `svc bluetooth`, else the adapter API). Blocking — worker thread. */
+    /**
+     * Bluetooth off, [offS] s, on (root `svc bluetooth`, else the adapter API). Blocking — worker thread.
+     * [judged] = count whether it brought a hotspot back (not when Wi-Fi was up anyway).
+     */
     @SuppressLint("MissingPermission")
-    fun kick(): String = doKick().also { DebugLog.log("BT", "kick: $it (phone ${phone ?: "?"})") }
+    fun kick(offS: Int = 2, judged: Boolean = true): String = doKick(offS, judged).also { DebugLog.log("BT", "kick: $it (phone ${phone ?: "?"})") }
 
     @SuppressLint("MissingPermission")
-    private fun doKick(): String {
-        pendingAt = SystemClock.elapsedRealtime()
-        if (GocBt.present()) return GocBt.kick()
-        if (Root.run("svc bluetooth disable", "sleep 2", "svc bluetooth enable")) {
+    private fun doKick(offS: Int, judged: Boolean): String {
+        pendingAt = if (judged) SystemClock.elapsedRealtime() else 0L
+        if (GocBt.present()) return GocBt.kick(maxOf(3, offS) * 1000L)
+        if (Root.run("svc bluetooth disable", "sleep $offS", "svc bluetooth enable")) {
             // Never leave Bluetooth off (owner 2026-12-18): check it came back, switch it on again if not.
             Thread({
                 SystemClock.sleep(10_000)
@@ -216,7 +219,7 @@ object BtKick {
         }
         val adapter = (app.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter ?: return "no Bluetooth"
         @Suppress("DEPRECATION")
-        val ok = runCatching { adapter.disable().also { SystemClock.sleep(2500) } && adapter.enable() }.getOrDefault(false)
+        val ok = runCatching { adapter.disable().also { SystemClock.sleep(offS * 1000L + 500) } && adapter.enable() }.getOrDefault(false)
         return if (ok) "Bluetooth off/on" else "Bluetooth couldn't be switched (no root)"
     }
 

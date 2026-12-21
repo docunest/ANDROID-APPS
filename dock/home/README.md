@@ -95,6 +95,13 @@ draws and shows "Dock not reachable".
   the YouTube player (Car home's own media session). Any other web link opens in Chrome beside the
   map. Video: YouTube, Filmai.in, Chrome, video apps; "◀ My videos" goes back to the list.
 
+- Wi-Fi page (2026-12-22): the saved networks in range (tap = go there and stay for this session), + = Android's
+  Wi-Fi settings, signal / ping / loss, data used today and this month (Android's counters, all Wi-Fi), and Dock's
+  Wi-Fi doctor: what it's doing or waiting for with a countdown, and Auto fix / Kick Bluetooth (off 5 s) / Reset
+  Wi-Fi, which skip the wait. A kick by hand restarts the automatic wait. Dock side: `WifiPage.kt`, `wifi` / `wifiDo`.
+- Clock page (2026-12-22): Timer and Alarm. The app rings over anything (card with +5 min / Stop, own chime on the
+  music channel, radio ducked, silent after 2 min). Kept per boot only: a restart of the unit forgets them.
+
 ## Known gaps
 
 - Navigation voice level and music ducking: once the unit's voice channel is known.

@@ -51,7 +51,7 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .sq{width:60px;height:60px;flex:none;padding:0;border-radius:16px;border:2px solid rgba(61,220,151,0.5);background:rgba(255,255,255,0.04);display:flex;align-items:center;justify-content:center}
 .sq.weak{border-color:rgba(255,138,61,0.7)}
 .sel{border-color:#2E8BFF !important;background:rgba(46,139,255,0.16) !important}
-.wifiIcon path,.gpsIcon path.a1,.gpsIcon path.a2,.gpsIcon path.a3{stroke:rgba(255,255,255,0.22)}
+.wifiIcon path,.wifiBars path,.gpsIcon path.a1,.gpsIcon path.a2,.gpsIcon path.a3{stroke:rgba(255,255,255,0.22)}
 .lit1 .a1,.lit2 .a1,.lit2 .a2,.lit3 .a1,.lit3 .a2,.lit3 .a3{stroke:#3DDC97 !important}
 
 /* Only the current widget page exists on screen (no carousel of 8 live pages): a short slide/fade in. */
@@ -165,3 +165,25 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .card.ph .noimg{display:flex;align-items:center;justify-content:center;font-size:44px}
 .card.sel{border-color:#2E8BFF;background:rgba(46,139,255,0.12)}
 .card .tx{display:flex;flex-direction:column;gap:6px;min-width:0;flex:1}
+/* Wi-Fi page */
+.wfstats{display:flex;flex-wrap:wrap;justify-content:space-between;flex:none}
+.wfstats .stat{margin-right:14px}
+.wfbtns{display:flex;flex-wrap:wrap;margin:6px -10px -6px 0}.wfbtns .chip{margin:0 10px 10px 0}
+.row>button.main.wfnet{flex-direction:row;align-items:center;justify-content:flex-start;gap:14px;padding-right:8px}
+.wftx{flex:1;min-width:0;display:flex;flex-direction:column}
+.wfgo{flex:none;font-size:20px;font-weight:600;color:#9CC8FF}
+.wifiBars{flex:none}
+/* Timer and alarm on the clock page */
+.chip.sel{border-color:#2E8BFF;background:rgba(46,139,255,0.16)}
+.cklist{display:flex;flex-wrap:wrap;flex:none;margin-bottom:-8px}.cklist .chip{margin:0 8px 8px 0}
+.ckrun{border-color:rgba(242,196,107,0.6)}.ckrun i{font-style:normal;color:#8D9AAB}
+.ckrun.ring{background:#F2C46B;color:#04060A}.ckrun.ring i{color:#04060A;font-weight:700}
+.ckedit{flex:1;min-height:0;flex-direction:column;align-items:center;justify-content:center;gap:22px}
+.ckbig{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px}
+.ckbig b{font-family:'Barlow Condensed',sans-serif;font-size:84px;font-weight:600;line-height:1;min-width:84px;text-align:center;white-space:nowrap}
+.ckbig b:nth-child(4){min-width:0}
+.ckstep{font-size:26px;font-weight:600}
+.ckset{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;max-width:760px}.ckset>*{margin:0 5px 10px 5px}
+.ckgo{background:#2E8BFF;border-color:#2E8BFF}
+.cknote{font-size:18px;color:#8D9AAB}
+.clockbtn.armed{color:#F2C46B}

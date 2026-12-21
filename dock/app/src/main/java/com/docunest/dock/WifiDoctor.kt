@@ -281,6 +281,8 @@ object WifiDoctor {
 
     private fun learned(): Set<String> = sp().getString("wifiKnown", "")!!.split('\n').filter { it.isNotBlank() }.toSet()
 
+    @Volatile private var oursLoadedAt = 0L
+
     /** Saved networks (root) + learned ones. Worker thread. */
     private fun loadOurs() {
         val saved = if (hasRoot == true) {
@@ -292,6 +294,7 @@ object WifiDoctor {
                 .orEmpty()
         } else emptyList()
         ours = saved.toSet() + learned() + listOfNotNull(target)
+        oursLoadedAt = now()
     }
 
     private val tick = object : Runnable {
@@ -408,10 +411,140 @@ object WifiDoctor {
         refreshNow()
     }
 
-    /** "Kick Bluetooth now" on the doctor screen (testing the iPhone automation). */
-    fun kickNow() = actions.post {
-        lastAction = "Bluetooth kick: " + BtKick.kick()
+    // --- Buttons (Car home's Wi-Fi page and the doctor screen) -------------------------------
+
+    /** Something the owner (or the plan) started is running: what, and since when (elapsedRealtime). */
+    class Busy(val what: String, val at: Long)
+    @Volatile var busy: Busy? = null
+        private set
+    /** How the last button ended. */
+    class Note(val text: String, val at: Long)
+    @Volatile var note: Note? = null
+        private set
+    /** The last Bluetooth kick, by hand or automatic (elapsedRealtime), 0 = none. */
+    @Volatile var kickedAt = 0L
+        private set
+    /** The plan's last decision and when it was made: what it's waiting for. */
+    @Volatile var step: WifiPlan.Step? = null
+        private set
+    @Volatile var stepAt = 0L
+        private set
+
+    /** One button at a time: a second tap while one runs is ignored (the page shows what's running). */
+    private fun manual(what: String, block: () -> String) {
+        synchronized(this) {
+            if (busy != null) return
+            busy = Busy(what, now())
+        }
         changed()
+        actions.post {
+            val end = runCatching(block).getOrElse { "$what failed: ${it.message ?: it.javaClass.simpleName}" }
+            DebugLog.log("WIFI", "button “$what”: $end")
+            lastAction = end
+            note = Note(end, now())
+            busy = null
+            changed()
+            refreshNow()
+        }
+    }
+
+    private fun waitFor(ms: Long, ok: () -> Boolean): Boolean {
+        val until = now() + ms
+        while (now() < until) { if (ok()) return true; SystemClock.sleep(400) }
+        return ok()
+    }
+
+    /** "Kick Bluetooth": off, 5 s, on. Also ends the plan's wait: its next automatic kick counts from now. */
+    fun kickNow() = manual("Switching Bluetooth off and on") {
+        if (BtKick.inCall(app)) return@manual "You're in a call: Bluetooth left alone"
+        kickedAt = now()
+        synchronized(plan) { plan.kickedByHand(now()) }
+        val r = BtKick.kick(offS = 5, judged = !connected)
+        "Bluetooth kick: $r"
+    }
+
+    /**
+     * "Reset Wi-Fi": the Wi-Fi chip really off and on. With "scanning always available" on, Android keeps the
+     * chip and its driver running while Wi-Fi is "off", so that is switched off meanwhile (one shell command:
+     * the old value comes back even if Dock dies half-way).
+     */
+    fun resetNow() = manual("Resetting Wi-Fi") {
+        if (hasRoot != true) return@manual "No root: Wi-Fi can't be reset from here"
+        val was = if (connected) ssid else null
+        ourToggleAt = now()
+        val ok = Root.run(
+            "v=\$(settings get global wifi_scan_always_enabled)", "settings put global wifi_scan_always_enabled 0",
+            "svc wifi disable", "sleep 4", "svc wifi enable",
+            "if [ \"\$v\" = null ]; then settings delete global wifi_scan_always_enabled; else settings put global wifi_scan_always_enabled \$v; fi",
+        )
+        if (!ok) { Root.run("svc wifi enable"); return@manual "Wi-Fi couldn't be reset (root refused)" }
+        // Android usually rejoins by itself; if not after 8 s, join what's in range.
+        SystemClock.sleep(2_000)
+        val up = { enabled && connected }
+        if (!waitFor(8_000, up)) {
+            (was?.takeIf { it in oursVisible } ?: best() ?: was ?: target)?.let { rootWifi("enable", it) }
+            waitFor(12_000, up)
+        }
+        if (up()) "Wi-Fi was reset, back on ${ssid ?: "Wi-Fi"}" else "Wi-Fi was reset, none of your networks joined yet"
+    }
+
+    /** The owner picked a network: go there now and stay on it for this session ("Auto" lets go again). */
+    fun joinNow(name: String) = manual("Joining $name") {
+        if (hasRoot != true) return@manual "No root: use + to pick $name in Android's Wi-Fi settings"
+        ownerChoice(name)
+        val r = rootWifi("switch", name)
+        DebugLog.log("WIFI", "owner picked $name → ${r ?: "root refused"}")
+        if (r?.startsWith("ok") == true && waitFor(20_000) { connected && ssid == name }) return@manual "On $name"
+        ownerChoice(null)
+        if (r?.startsWith("missing") == true) "$name isn't saved on this unit: use + to add it" else "$name didn't connect, choosing automatically again"
+    }
+
+    /**
+     * "Auto": the doctor's own flow, now. Down: its next step without the wait. Connected: check first, and
+     * only a hotspot that stopped answering is reconnected (no mobile data can't be fixed from the car).
+     */
+    fun autoNow() = manual("Checking and fixing") {
+        ownerChoice(null)
+        if (!autoFix) autoFix = true
+        if (!connected) {
+            act(force = true)
+            waitFor(20_000) { connected }
+            return@manual if (connected) "Connected to ${ssid ?: "Wi-Fi"}" else lastAction
+        }
+        val asked = now()
+        checkNow()
+        waitFor(28_000) { checkedAt >= asked || !connected }
+        val v = verdict
+        if (v.level != NetVerdict.Level.STALLED) return@manual if (v.internet == true) "Nothing to fix. ${v.text}" else v.text
+        val name = ssid ?: return@manual v.text
+        rootWifi("switch", name)
+        val from = now()
+        SystemClock.sleep(3_000)
+        if (waitFor(12_000) { connected && lastGatewayAnswerAt > from }) "Reconnected to $name, it answers again"
+        else "$name still doesn't answer. Try Reset Wi-Fi, or toggle the hotspot on the iPhone"
+    }
+
+    // --- Our networks in range, for the page ---------------------------------------------------
+
+    class Seen(val ssid: String, val rssi: Int, val freqMhz: Int, val at: Long)
+    private val nearby = java.util.concurrent.ConcurrentHashMap<String, Seen>()
+    @Volatile private var pageScanAt = 0L
+
+    /** Saved networks seen in the last 75 s, the connected one first, then the strongest. */
+    fun nearbyNow(): List<Seen> {
+        val fresh = nearby.values.filter { now() - it.at < 75_000 && !(connected && it.ssid == ssid) }.sortedByDescending { it.rssi }
+        val on = if (connected) ssid?.let { Seen(it, rssi, freqMhz, now()) } else null
+        return listOfNotNull(on) + fresh
+    }
+
+    /** The page is open: keep the list fresh. Every 20 s only — a scan takes the radio off the hotspot's channel. */
+    fun pageOpen() {
+        if (!::app.isInitialized || busy != null || now() - pageScanAt < 20_000) return
+        pageScanAt = now()
+        worker.post {
+            if (hasRoot == true && now() - oursLoadedAt > 60_000) actions.post { runCatching { loadOurs() } }
+            @Suppress("DEPRECATION") runCatching { (app.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).startScan() }
+        }
     }
 
     // --- The check ------------------------------------------------------------
@@ -811,6 +944,8 @@ object WifiDoctor {
                 ),
             )
         }
+        this.step = step
+        stepAt = now()
         restarts = plan.joinTries
         if (step.action != WifiPlan.Action.NONE) DebugLog.log("WIFI", "action ${step.action}: ${step.why}")
         DebugLog.change("WIFI", "plan", step.why.substringBefore(" — ").substringBefore(" in "))
@@ -841,7 +976,12 @@ object WifiDoctor {
                 // hotspot on) — automatic, no question card. Cutting a working Wi-Fi still asks ([WifiAsk]).
                 // Last check right before acting: never kick while Wi-Fi is up or one of ours is in range.
                 if (connected || now() - oursSeenAt < VISIBLE_MS) lastAction += " → skipped (Wi-Fi back)"
-                else { changed(); lastAction += " → " + BtKick.kick() }
+                else {
+                    kickedAt = now()
+                    if (force) synchronized(plan) { plan.kickedByHand(now()) } // the automatic one waits its gap from here
+                    changed()
+                    lastAction += " → " + BtKick.kick()
+                }
             }
         }
         changed()
@@ -864,6 +1004,10 @@ object WifiDoctor {
             .groupBy { it.SSID }.mapValues { (_, l) -> l.maxOf { it.level } }
         val newest = results.filter { it.SSID in ours }.maxOfOrNull { it.timestamp / 1000 } ?: 0L
         oursVisible = mine
+        results.filter { it.SSID in ours }.groupBy { it.SSID }.forEach { (name, l) ->
+            val r = l.maxByOrNull { it.level }!!
+            nearby[name] = Seen(name, r.level, r.frequency, r.timestamp / 1000)
+        }
         if (newest > oursSeenAt) oursSeenAt = newest
         val t = target ?: return
         val hit = results.filter { it.SSID == t }.maxByOrNull { it.level } ?: return

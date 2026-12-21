@@ -94,7 +94,11 @@
 
     <!-- 3 Sun -->
     <div class="page tile vg10" style="padding:16px 18px">
-      <div class="headrow"><span style="font-size:24px;font-weight:600">Sunrise and sunset here</span><button class="chip close">Close</button></div>
+      <div class="headrow"><div class="hg8"><button class="chip" id="clkTimer">Timer</button><button class="chip" id="clkAlarm">Alarm</button></div><button class="chip close">Close</button></div>
+      <div id="clkList" class="cklist" style="display:none"></div>
+      <div id="clkEdit" class="ckedit" style="display:none"></div>
+      <div id="sunBody" class="vg10" style="flex:1;min-height:0">
+      <span style="font-size:20px;color:#8D9AAB;flex:none">Sunrise and sunset here</span>
       <svg id="sunSvg" viewBox="0 0 600 260" preserveAspectRatio="xMidYMid meet" style="flex:1;min-height:0;width:100%;border-radius:16px" role="img" aria-label="Sun today"></svg>
       <div class="hours"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
       <div class="statrow">
@@ -104,6 +108,7 @@
         <div class="stat"><span style="color:#9CC8FF">Trip start</span><b id="sTrip">–</b></div>
         <div class="stat"><span style="color:#E6ECF3">Now</span><b class="clock">–</b></div>
         <div class="stat"><span style="color:#3DDC97">ETA</span><b id="sEta">–</b></div>
+      </div>
       </div>
     </div>
 
@@ -123,15 +128,24 @@
       </div>
     </div>
 
-    <!-- 5 Wi-Fi -->
-    <div class="page tile vg16 rx" id="wifiPage">
-      <div class="headrow"><span style="font-size:24px;font-weight:600">Wi-Fi</span><button class="chip close">Close</button></div>
-      <div class="hg18" style="align-items:center">
-        <svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" class="wifiIcon"><path d="M2 8.5a15 15 0 0 1 20 0" class="a3"></path><path d="M5.5 12.5a10 10 0 0 1 13 0" class="a2"></path><path d="M9 16.3a5 5 0 0 1 6 0" class="a1"></path><circle cx="12" cy="19.5" r="1.4" fill="#E6ECF3" stroke="none"></circle></svg>
-        <div style="display:flex;flex-direction:column;min-width:0"><span class="rxword" id="wifiWord">–</span><span class="ell" id="wifiDetail" style="font-size:18px;color:#8D9AAB">Reception as measured by the Dock app</span></div>
+    <!-- 5 Wi-Fi: networks in range, the link, data used, and Dock's Wi-Fi doctor (wifi.js) -->
+    <div class="page tile vg10 rx scrolly" id="wifiPage">
+      <div class="headrow"><span class="ell" style="font-size:24px;font-weight:600">Wi-Fi</span><div class="hg8"><button class="chip" id="wfAdd" aria-label="Add a network in Android's Wi-Fi settings" style="font-size:32px;padding:0 20px">+</button><button class="chip close">Close</button></div></div>
+      <div class="hg18" style="align-items:center;flex:none">
+        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" class="wifiIcon" style="flex:none"><path d="M2 8.5a15 15 0 0 1 20 0" class="a3"></path><path d="M5.5 12.5a10 10 0 0 1 13 0" class="a2"></path><path d="M9 16.3a5 5 0 0 1 6 0" class="a1"></path><circle cx="12" cy="19.5" r="1.4" fill="#E6ECF3" stroke="none"></circle></svg>
+        <div style="display:flex;flex-direction:column;min-width:0"><span class="rxword ell" id="wifiWord" style="font-size:44px;line-height:1.15">–</span><span class="ell" id="wifiDetail" style="font-size:20px;color:#8D9AAB"></span></div>
       </div>
-      <div class="fixbox"><span class="fixhead" id="wifiFixHead">–</span><span class="fixtext" id="wifiFixText"></span></div>
-      <div class="hg10"><button class="chip" id="wifiDoctor">Wi-Fi doctor</button><button class="chip" id="wifiDebug">Debug log</button></div>
+      <div id="wfNets" class="vg8" style="flex:none"></div>
+      <div class="wfstats">
+        <div class="stat"><span>Signal</span><b id="wfSig">–</b></div>
+        <div class="stat"><span>Ping</span><b id="wfPing">–</b></div>
+        <div class="stat"><span>Lost</span><b id="wfLoss">–</b></div>
+        <div class="stat"><span>Used today</span><b id="wfDay">–</b></div>
+        <div class="stat"><span>This month</span><b id="wfMonth">–</b></div>
+      </div>
+      <div class="fixbox" style="flex:none"><span class="fixhead" id="wifiFixHead">–</span><span class="fixtext" id="wifiFixText" style="white-space:pre-line"></span>
+        <div class="wfbtns"><button class="chip" id="wfAuto">Auto fix</button><button class="chip" id="wfKick">Kick Bluetooth</button><button class="chip" id="wfReset">Reset Wi-Fi</button></div></div>
+      <div class="hg10" style="flex:none"><button class="chip" id="wifiDoctor">Full Wi-Fi doctor</button><button class="chip" id="wifiDebug">Debug log</button></div>
     </div>
 
     <!-- 6 GPS: Dock's GPS doctor, here -->
@@ -178,6 +192,8 @@
 <script src="radio.js"></script>
 <script src="panels.js"></script>
 <script src="gps.js"></script>
+<script src="wifi.js"></script>
+<script src="clock.js"></script>
 <script src="weather.js"></script>
 </body>
 </html>

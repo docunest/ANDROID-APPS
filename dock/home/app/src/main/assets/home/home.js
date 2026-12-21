@@ -185,20 +185,19 @@ function markStatus() {
 }
 $('sunBtn').onclick = function () { toggle(3); };
 $('wxBtn').onclick = function () { toggle(4); };
-$('wifiBtn').onclick = function () { var go = S.page !== 5; toggle(5); if (go && Host) Host.fix('wifi'); };
+$('wifiBtn').onclick = function () { toggle(5); };
 $('gpsBtn').onclick = function () { var go = S.page !== 6; toggle(6); if (go && Host) Host.fix('gps'); };
 $('sndBtn').onclick = function () { toggle(7); };
 Array.prototype.forEach.call(document.querySelectorAll('.close'), function (b) { b.onclick = function () { scrollToPage(S.back || 0); }; });
 $('radioTop').onclick = function () { scrollToPage(1); onPage(1); };
-$('wifiDoctor').onclick = function () { if (Host) Host.openDoctor('wifi'); };
 $('gpsDoctor').onclick = function () { if (Host) Host.openDoctor('gps'); };
-$('wifiDebug').onclick = function () { if (Host) Host.openDoctor('debug'); };
 $('volDown').onclick = function () { if (Host) Host.volume(-1); };
 $('volUp').onclick = function () { if (Host) Host.volume(1); };
 function onPage(i) {
   if (i === 4 && window.Wx) Wx.open();
   if (i === 6 && window.GpsUI) GpsUI.open();
-  if (i === 3) drawSun();
+  if (i === 5 && window.WifiUI) WifiUI.open();
+  if (i === 3) { if (window.ClockUI) ClockUI.open(); else drawSun(); }
   if (i === 0) drawTravel(true);
   if (window.Radio && i === 1) Radio.renderDirectory();
 }
@@ -529,16 +528,12 @@ window.onHost = function (json) {
   Array.prototype.forEach.call(document.querySelectorAll('.gpsIcon'), function (el) { setBars(el, g.bars || 0); });
   $('wifiBtn').classList.toggle('weak', (w.bars || 0) <= 1);
   $('gpsBtn').classList.toggle('weak', (g.bars || 0) <= 1);
-  $('wifiBtn').setAttribute('aria-label', 'Wi-Fi: ' + (w.label || '') + '. Tap to open Wi-Fi and start fixing');
+  $('wifiBtn').setAttribute('aria-label', 'Wi-Fi: ' + (w.label || '') + '. Tap for networks and fixing');
   $('gpsBtn').setAttribute('aria-label', 'GPS: ' + (g.label || '') + '. Tap to open GPS and start fixing');
-  $('wifiWord').textContent = w.word || '–';
-  $('wifiDetail').textContent = w.detail || 'Reception as measured by the Dock app';
   $('gpsWord').textContent = g.word || '–';
   $('gpsDetail').textContent = g.detail || 'Reception as measured by the Dock app';
   var dock = H.dock || {};
   var noDock = !dock.reachable ? "Dock isn't answering, so no reception data and no fixing. Is the Dock app installed and up to date?" : (!dock.running ? 'Dock is installed but its service is not running yet.' : '');
-  $('wifiFixHead').textContent = noDock ? 'Dock not reachable' : (H.fixing === 'wifi' ? 'Fixing…' : (w.label || ''));
-  $('wifiFixText').textContent = noDock || (H.fixing === 'wifi' ? 'Debug opened and fixing started automatically. ' : '') + (w.verdict || '');
   if (noDock) { $('gpsFixHead').textContent = 'Dock not reachable'; $('gpsFixText').textContent = noDock; } // else gps.js fills it
   var v = H.vol || { cur: 0, max: 1 };
   $('volShort').textContent = v.cur; $('volVal').textContent = v.cur + ' / ' + v.max; $('volBar').style.width = Math.round(v.cur / v.max * 100) + '%';
@@ -563,7 +558,8 @@ window.onHost = function (json) {
   $('priHow').textContent = z.method || '';
   if (!S.page) drawTravel();
   if (S.page === 6 && window.GpsUI) GpsUI.poll();
-  if (S.page === 3) drawSun();
+  if (window.ClockUI) ClockUI.onHost();
+  if (S.page === 5 && window.WifiUI) WifiUI.poll();
   if (window.Radio) Radio.onHost(H);
   if (window.Panels) Panels.onHost(H);
 };
@@ -572,6 +568,7 @@ window.onHost = function (json) {
 window.onDock = function (name, json) {
   var d = null; try { d = JSON.parse(json); } catch (e) {}
   if (name === 'gps' && window.GpsUI) GpsUI.onData(d);
+  if (name === 'wifi' && window.WifiUI) WifiUI.onData(d);
   if (name === 'packs' && window.Panels) Panels.onPacks(d);
 };
 

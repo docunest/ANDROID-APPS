@@ -19,7 +19,8 @@ package com.docunest.dock
 class WifiPlan {
     enum class Action { NONE, JOIN, RESTART_AND_JOIN, BT_KICK }
 
-    data class Step(val action: Action, val why: String)
+    /** [next] in [waitMs]: what the plan is waiting to do (shown on Car home's Wi-Fi page, where a tap skips the wait). */
+    data class Step(val action: Action, val why: String, val next: Action? = null, val waitMs: Long = 0L)
 
     data class Input(
         /** ms, monotonic. */
@@ -64,7 +65,7 @@ class WifiPlan {
             if (i.joining && lastJoinAt >= 0 && i.t - lastJoinAt < JOINING_GRACE_MS) return Step(Action.NONE, "joining…")
             val wait = if (joinTries == 0) FIRST_JOIN_MS else JOIN_GAPS_MS[minOf(joinTries - 1, JOIN_GAPS_MS.size - 1)]
             val since = if (lastJoinAt < 0) i.t - visibleSince else i.t - lastJoinAt
-            if (since < wait) return Step(Action.NONE, "visible — joining in ${(wait - since + 999) / 1000} s")
+            if (since < wait) return Step(Action.NONE, "visible — joining in ${(wait - since + 999) / 1000} s", Action.JOIN, wait - since)
             joinTries++
             lastJoinAt = i.t
             // No automatic Wi-Fi off/on any more (2026-11-20): something on the unit already restarts Wi-Fi
@@ -75,13 +76,23 @@ class WifiPlan {
 
         if (i.btPhone != true) return Step(Action.NONE, if (i.btPhone == null) "no hotspot visible" else "no hotspot visible, no iPhone on Bluetooth")
         if (i.inCall) return Step(Action.NONE, "no hotspot visible — in a call, not touching Bluetooth")
-        if (i.btSince >= 0 && i.t - i.btSince < BT_SETTLE_MS) return Step(Action.NONE, "Bluetooth just connected — giving the iPhone time to switch its hotspot on")
-        if (i.t - downSince < KICK_AFTER_MS) return Step(Action.NONE, "no hotspot visible")
+        if (i.btSince >= 0 && i.t - i.btSince < BT_SETTLE_MS) return Step(
+            Action.NONE, "Bluetooth just connected — giving the iPhone time to switch its hotspot on", Action.BT_KICK, BT_SETTLE_MS - (i.t - i.btSince),
+        )
+        if (i.t - downSince < KICK_AFTER_MS) return Step(Action.NONE, "no hotspot visible", Action.BT_KICK, KICK_AFTER_MS - (i.t - downSince))
         val gap = KICK_GAPS_MS[minOf(maxOf(kicks - 1, 0), KICK_GAPS_MS.size - 1)]
-        if (lastKickAt >= 0 && i.t - lastKickAt < gap) return Step(Action.NONE, "Bluetooth kicked — next in ${(gap - (i.t - lastKickAt)) / 1000} s")
+        if (lastKickAt >= 0 && i.t - lastKickAt < gap) return Step(
+            Action.NONE, "Bluetooth kicked — next in ${(gap - (i.t - lastKickAt)) / 1000} s", Action.BT_KICK, gap - (i.t - lastKickAt),
+        )
         kicks++
         lastKickAt = i.t
         return Step(Action.BT_KICK, "no hotspot visible, iPhone on Bluetooth — kick $kicks: Bluetooth off/on")
+    }
+
+    /** The owner kicked Bluetooth himself: the automatic one waits its full gap again from now. */
+    fun kickedByHand(t: Long) {
+        kicks++
+        lastKickAt = t
     }
 
     companion object {
