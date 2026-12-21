@@ -133,7 +133,28 @@ class HomeActivity : Activity() {
         FloatButton.homeInFront = false
         main.removeCallbacks(tick)
         tripWatch.save() // keeps counting while another app is in front; stops when Car home closes
+        backAfterDvr()
         super.onStop()
+    }
+
+    /**
+     * DVR opened from Car home's menu: its back button makes the KSW unit go "home", which is the KSW
+     * launcher, not Car home (owner, 2026-12-21). For 15 min after the DVR button, when the KSW launcher
+     * comes over Car home, Car home comes back to the front.
+     */
+    @Volatile private var dvrAt = 0L
+    private fun backAfterDvr() {
+        if (dvrAt == 0L || android.os.SystemClock.elapsedRealtime() - dvrAt > 15 * 60_000L || isFinishing) return
+        io.postDelayed({
+            val top = DockLink.root(this, "dumpsys activity activities").orEmpty()
+                .lineSequence().firstOrNull { "mResumedActivity" in it }.orEmpty()
+            if ("com.wits.ksw/" !in top) return@postDelayed
+            HomeLog.add("HOME", "DVR closed → back to Car home")
+            main.post {
+                runCatching { (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).moveTaskToFront(taskId, 0) }
+                runCatching { startActivity(Intent(this, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)) }
+            }
+        }, 800)
     }
 
     override fun onDestroy() {
@@ -474,6 +495,7 @@ class HomeActivity : Activity() {
         /** Menu "DVR": the car's camera video, as the KSW launcher's DVR button does (Dock runs it as root). */
         @JavascriptInterface
         fun dvr() {
+            dvrAt = android.os.SystemClock.elapsedRealtime()
             io.post { HomeLog.add("HOME", "DVR: ${if (DockLink.root(this@HomeActivity, DVR_COMMAND) != null) "camera on" else "failed (${DockLink.lastError ?: "Dock refused"})"}") }
         }
         /** Drive history for the travel map: "past" or "today" (see [Drives.json]). */
