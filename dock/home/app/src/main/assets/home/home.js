@@ -124,10 +124,10 @@ function clampW(w) { w = Math.max(380, Math.min(1760, Math.round(w))); return w 
 function buildStops() {
   var act = activeStop();
   var html = SPLITS.map(function (x, i) { return '<button class="stop' + (i === act ? ' on' : '') + '" data-stop="' + i + '" aria-label="Priority: ' + x[0] + '"><span></span></button>'; }).join('');
-  $('stopsMini').innerHTML = html; // Map only's way back (the bar under the secondary zone is gone: owner, 2026-12-20)
+  $('stops').innerHTML = html; $('stopsMini').innerHTML = html;
 }
 function onStop(e) { var b = e.target.closest('[data-stop]'); if (!b) return; S.split = +b.getAttribute('data-stop'); S.priW = null; save(); layout(true); }
-$('stopsMini').addEventListener('click', onStop);
+$('stops').addEventListener('click', onStop); $('stopsMini').addEventListener('click', onStop);
 
 var drag = null;
 $('drag').addEventListener('pointerdown', function (e) { $('drag').setPointerCapture(e.pointerId); drag = { x: e.clientX, w: curW() }; });
@@ -180,7 +180,7 @@ $('priRestart').addEventListener('click', function () {
 
 // ---------- Widget pages ----------
 var NPAGES = 8;
-function buildDots() { if (!$('dots')) return; var h = ''; for (var i = 0; i < NPAGES; i++) h += '<span' + (i === S.page ? ' class="on"' : '') + '></span>'; $('dots').innerHTML = h; }
+function buildDots() { var h = ''; for (var i = 0; i < NPAGES; i++) h += '<span' + (i === S.page ? ' class="on"' : '') + '></span>'; $('dots').innerHTML = h; }
 /** Shows page [i] only (the others aren't drawn at all), sliding in from the side it comes from. */
 function scrollToPage(i, instant) {
   var pages = $('pages').children, from = S.page;

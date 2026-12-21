@@ -6,20 +6,18 @@ package com.docunest.dock.home.radio
  *
  *  - The directory often lists one station several times (128 MP3, 64 AAC, 320 MP3…): every copy
  *    plays the best of them ([upgradeStreams]), keeping its own id so favourites stay as they are.
- *  - Many stream URLs carry their bit rate (`zipfm128.mp3`, `/128/`): [betterVariants] gives the
- *    other rates to try (Radio checks them once and remembers what answered).
+ *  - Many stream URLs carry their bit rate (`zipfm128.mp3`, `/128/`): [higherVariants] gives the
+ *    higher ones to try (Radio checks them once and remembers what answered).
  *
- * "Best" = sound quality, not raw kbit/s: AAC and Opus sound as good as MP3 at a higher rate. Streams
- * over [CAP] kbit/s are only played when a station has nothing smaller (owner: "cap at 192", mobile
- * data). FLAC is never picked over a lossy stream.
+ * "Best" = sound quality, not raw kbit/s: AAC and Opus sound as good as MP3 at a higher rate. Past
+ * [ENOUGH] (sounds like a CD in a car) the smaller stream wins, to save mobile data. FLAC is never
+ * picked over a lossy stream (≈ 1000 kbit/s on the iPhone hotspot).
  */
 object Quality {
     /** Effective MP3-equivalent kbit/s at which a car can't hear more. */
     const val ENOUGH = 320
-    /** Owner's cap (2026-12-20): no stream over this many kbit/s when the station has a smaller one. */
-    const val CAP = 192
     /** Below this (MP3-equivalent) Radio looks for a higher variant of the URL. */
-    const val PROBE_BELOW = 192
+    const val PROBE_BELOW = 256
 
     fun effective(codec: String, kbps: Int): Int {
         val c = codec.lowercase()
@@ -37,9 +35,6 @@ object Quality {
 
     /** True when [b] sounds better than [a] (or the same, with less data). */
     fun better(a: Station, b: Station): Boolean {
-        val aOver = a.bitrate > CAP; val bOver = b.bitrate > CAP
-        if (aOver != bOver) return aOver // under the cap beats over it
-        if (aOver) return b.bitrate < a.bitrate // both over: the smaller
         val qa = minOf(effective(a.codec, a.bitrate), ENOUGH)
         val qb = minOf(effective(b.codec, b.bitrate), ENOUGH)
         return qb > qa || (qb == qa && b.bitrate in 1 until a.bitrate)
@@ -70,14 +65,8 @@ object Quality {
 
     private val urlRate = Regex("""(?<=[^0-9])($rates)(?=(k|kbps)?([^0-9]|$))""")
 
-    /** Is it worth trying [betterVariants] for this stream? */
-    fun wantsProbe(s: Station): Boolean = s.bitrate > CAP || effective(s.codec, s.bitrate) < PROBE_BELOW
-
-    /**
-     * Other bit rates of the same URL to try, best first (only when the URL clearly carries one rate):
-     * higher ones up to [CAP], or [CAP] itself when the listed stream is over it.
-     */
-    fun betterVariants(url: String, kbps: Int): List<Pair<String, Int>> {
+    /** Higher bit rates of the same URL, best first (only when the URL clearly carries one rate). */
+    fun higherVariants(url: String, kbps: Int): List<Pair<String, Int>> {
         val path = url.substringAfter("://").substringAfter('/', "")
         val prefix = url.removeSuffix(path)
         val hits = urlRate.findAll(path).toList()
@@ -85,8 +74,7 @@ object Quality {
         val m = hits[0]
         val inUrl = m.value.toInt()
         if (kbps > 0 && kbps != inUrl) return emptyList() // the number isn't the bit rate
-        val targets = if (inUrl > CAP) listOf(CAP) else listOf(320, 256, 192, 160).filter { it in (inUrl + 1)..CAP }
-        return targets.map { r ->
+        return listOf(320, 256, 192).filter { it > inUrl }.map { r ->
             prefix + path.replaceRange(m.range, r.toString()) to r
         }
     }

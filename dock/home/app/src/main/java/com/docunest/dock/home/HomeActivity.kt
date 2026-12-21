@@ -812,8 +812,6 @@ class HomeActivity : Activity() {
                 "unblockKind" -> r.unblockKind(arg)
                 "rec" -> r.setRecording(arg == "on")
                 "cap" -> arg.toLongOrNull()?.let { r.setCapMb(it) }
-                "like" -> r.like()
-                "source" -> r.setSource(arg)
             }
             io.post { safePush() }
         }

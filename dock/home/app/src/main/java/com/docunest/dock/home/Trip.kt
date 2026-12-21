@@ -57,11 +57,7 @@ class Trip {
             val a = path[i - 1]
             val b = path[i]
             if (b.t <= from) continue
-            // Only the part of a step inside the window counts. A long step (Car home was restarted and
-            // its saved path ended far back, or the fix stream paused) would otherwise put kilometres
-            // driven earlier into the last 15 minutes: 111 km/h towing at 90 (owner, 2026-12-20).
-            val share = if (a.t >= from || b.t <= a.t) 1.0 else (b.t - from).toDouble() / (b.t - a.t)
-            m += distanceM(a.lat, a.lon, b.lat, b.lon) * share
+            m += distanceM(a.lat, a.lon, b.lat, b.lon)
         }
         val span = min(WINDOW_MS, now - startedAt).coerceAtLeast(60_000L)
         return m / (span / 1000.0) * 3.6
