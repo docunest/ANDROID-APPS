@@ -1,6 +1,7 @@
 package com.docunest.dock.home
 
 import android.app.Activity
+import android.os.SystemClock
 import android.content.Context
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
@@ -164,11 +165,16 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
             DockLink.root(app, "am start --display $id -n $comp")
             // On the car Android sometimes says "ok" but opens the app on the main screen (Waze's
             // launcher activity hands over to a new task there). Moving its stack works: do that.
-            Thread.sleep(1200)
-            val landed = StackList.parse(DockLink.root(app, "am stack list").orEmpty()).firstOrNull { it.pkg == p }
-            if (landed != null && landed.displayId != id) {
+            // A cold start (after a restart of Waze or the car) can take seconds: watch for it up to 10 s,
+            // never give up just because it isn't there yet (2026-12-21: gave up after 1.2 s → floating window).
+            val until = SystemClock.uptimeMillis() + 10_000
+            while (SystemClock.uptimeMillis() < until) {
+                Thread.sleep(500)
+                val landed = StackList.parse(DockLink.root(app, "am stack list").orEmpty()).firstOrNull { it.pkg == p } ?: continue
+                if (landed.displayId == id) break
                 HomeLog.add("EMBED", "$p opened on display ${landed.displayId}, moving it here")
                 DockLink.root(app, "am display move-stack ${landed.stackId} $id")
+                break
             }
         }
         Thread.sleep(1200)
@@ -177,7 +183,15 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
             HomeLog.add("EMBED", "fill display: ${DockLink.call(app, "fullscreen", p)?.getString("out") ?: DockLink.lastError}")
             Thread.sleep(500)
         }
-        val now = DockLink.root(app, "am stack list")?.let { StackList.parse(it) }.orEmpty()
+        var now = DockLink.root(app, "am stack list")?.let { StackList.parse(it) }.orEmpty()
+        // Last try before the floating window: wherever the app is now, move it here once more.
+        now.firstOrNull { it.pkg == p && it.displayId != id }?.let { elsewhere ->
+            HomeLog.add("EMBED", "$p still on display ${elsewhere.displayId}: moving it once more")
+            DockLink.root(app, "am display move-stack ${elsewhere.stackId} $id")
+            Thread.sleep(1200)
+            if (StackList.parse(DockLink.root(app, "am stack list").orEmpty()).any { it.pkg == p && it.displayId == id && it.mode != "fullscreen" }) DockLink.call(app, "fullscreen", p)
+            now = DockLink.root(app, "am stack list")?.let { StackList.parse(it) }.orEmpty()
+        }
         if (now.any { it.pkg == p && it.displayId == id }) ok(if (t != null) "embedded (moved, state kept)" else "embedded (started)")
         else fail("Android didn't put $p on the embedded display")
     }
