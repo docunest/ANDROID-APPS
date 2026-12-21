@@ -57,7 +57,7 @@ var RadioUI = (function () {
       return h;
     }).join('');
     var lib = R.lib || {};
-    var foot = '<span style="font-size:18px;color:' + (R.mode === 'offline' ? '#FFB27F' : (R.online ? '#3DDC97' : '#8D9AAB')) + '">' + (R.mode === 'offline' ? 'Offline · saved songs' : (R.online ? 'Online' + (R.quality ? ' · ' + esc(R.quality) : '') : (R.playing ? 'Connecting… ' + esc(R.why || '') : 'Online when playing'))) + '</span>' +
+    var foot = '<span style="font-size:18px;color:' + (R.mode === 'offline' ? '#FFB27F' : (R.online ? '#3DDC97' : '#8D9AAB')) + '">' + (R.mode === 'offline' ? 'Offline · saved songs' : (R.online ? 'Online' : (R.playing ? 'Connecting… ' + esc(R.why || '') : 'Online when playing'))) + '</span>' +
       '<span style="font-size:18px;color:#8D9AAB">Saved ' + (lib.count || 0) + ' songs · ' + (lib.mb || 0) + ' MB of ' + Math.round((lib.capMb || 4096) / 1024 * 10) / 10 + ' GB</span>' +
       '<button class="chip" data-cap="-1024">−1 GB</button><button class="chip" data-cap="1024">+1 GB</button>';
     (R.kinds || []).forEach(function (k) { foot += '<button class="chip" data-unkind="' + esc(k) + '">Blocked: ' + esc(k.replace('lang:', '').replace('cc:', 'from ')) + ' ✕</button>'; });

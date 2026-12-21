@@ -85,7 +85,7 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
             // (resizing while attached kept drawing into the old width, squeezed).
             d.surface = null
             d.resize(rect.width(), rect.height(), activity.resources.displayMetrics.densityDpi)
-            view.postDelayed({ if (display === d && view.holder.surface.isValid) d.surface = view.holder.surface }, 50)
+            view.postDelayed({ if (display === d) d.surface = view.holder.surface }, 50)
         }
     }
 
@@ -113,20 +113,6 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         display?.surface = null // keep the display (and the app on it) while Car home is in the background
-    }
-
-    /** Android can't put apps on our display in this power-on: go straight to the window fallback. */
-    fun markUnavailable(why: String) {
-        failed = why
-        method = "embedding not available"
-        HomeLog.add("ZONE", "embedding not available: $why")
-    }
-
-    /** Settings' "Try again": forget a failed embedding and host again at the next [place]. */
-    fun reset() {
-        failed = null
-        hosted = false
-        method = "trying again"
     }
 
     /** Restart: the app was force-stopped; start it again on our display. [done] runs on the worker. */
@@ -163,18 +149,6 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         if (id < 0) return fail("virtual display not ready")
         // The previous app goes back to the main screen.
         if (old != null && old != p) stackOf(old, id)?.let { DockLink.root(app, "am display move-stack ${it.stackId} 0") }
-        // Probe first (once per start): Android refuses apps on other displays until "force resizable
-        // activities" is active, and then throws the app full screen over Car home. Our own invisible
-        // activity finds out without risking Waze.
-        if (!probed) {
-            val ok = probe(id)
-            if (ok == false) {
-                needsRestart = true
-                freeformOk = probeFreeform()
-                return fail("Android doesn't allow apps on other displays here" + if (freeformOk) " — using a window instead" else " (window mode needs one restart)")
-            }
-            if (ok == true) probed = true
-        }
         val list = DockLink.root(app, "am stack list") ?: return fail("Dock can't read the window list (no root?)")
         val onUs = StackList.parse(list).firstOrNull { it.pkg == p && it.displayId == id }
         if (onUs != null) {
@@ -199,51 +173,12 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         else fail("Android didn't put $p on the embedded display")
     }
 
-    @Volatile private var probed = false
-    /** Android said no to other displays this power-on: show the restart card, leave the app alone. */
-    @Volatile var needsRestart = false
-        private set
-
-    /** After a refused display probe: does Android give apps freeform windows in this start? */
-    @Volatile var freeformOk = false
-        private set
-
-    private fun probeFreeform(): Boolean {
-        if (debug("carhome_debug_nofreeform")) { HomeLog.add("EMBED", "window probe: none (debug)"); return false }
-        val comp = "${app.packageName}/${ProbeActivity::class.java.name}"
-        DockLink.root(app, "am start --windowingMode 5 -n $comp") ?: return false
-        Thread.sleep(900)
-        val ok = DockLink.root(app, "am stack list")?.let { StackList.parse(it) }.orEmpty().any { it.pkg == app.packageName && it.mode == "freeform" }
-        HomeLog.add("EMBED", "window probe: ${if (ok) "freeform windows work" else "no freeform windows this start"}")
-        return ok
-    }
-
-    /** True: our probe landed on display [id]; false: Android put it elsewhere; null: couldn't tell. */
-    /** Test builds only: act like the car's unit (`settings put global carhome_debug_refuse 1`, `…_nofreeform 1`). */
-    private fun debug(k: String) = BuildConfig.DEBUG && android.provider.Settings.Global.getString(app.contentResolver, k) == "1"
-
-    private fun probe(id: Int): Boolean? {
-        if (debug("carhome_debug_refuse")) { HomeLog.add("EMBED", "probe: refused (debug)"); return false }
-        if (app.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_ACTIVITIES_ON_SECONDARY_DISPLAYS)) return true
-        val comp = "${app.packageName}/${ProbeActivity::class.java.name}"
-        DockLink.root(app, "am start --display $id -n $comp") ?: return null
-        Thread.sleep(900)
-        val tasks = DockLink.root(app, "am stack list")?.let { StackList.parse(it) } ?: return null
-        val onUs = tasks.any { it.pkg == app.packageName && it.displayId == id }
-        HomeLog.add("EMBED", "probe on display $id: ${if (onUs) "allowed" else "refused (Android put it on the main screen)"}")
-        return onUs
-    }
-
     private fun stackOf(p: String, displayId: Int) =
         DockLink.root(app, "am stack list")?.let { l -> StackList.parse(l).firstOrNull { it.pkg == p && it.displayId == displayId } }
-
-    /** The app was started fresh on our display (not moved): e.g. right after the car was switched on. */
-    @Volatile var onStarted: (() -> Unit)? = null
 
     private fun ok(how: String) {
         hosted = true
         method = how
-        if (how.contains("started")) onStarted?.invoke()
         HomeLog.add("ZONE", "$pkg: $how on display $displayId")
     }
 

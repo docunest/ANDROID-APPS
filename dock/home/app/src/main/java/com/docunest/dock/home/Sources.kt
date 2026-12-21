@@ -39,8 +39,6 @@ class TripWatch(private val context: Context) : LocationListener {
         save()
     }
 
-    fun save() { saveNow() }
-
     override fun onLocationChanged(l: Location) {
         // Dock's parked position after a cold start is a mock fix: show it, never count it as driving.
         last = l
@@ -52,7 +50,7 @@ class TripWatch(private val context: Context) : LocationListener {
     override fun onProviderEnabled(p: String) {}
     override fun onProviderDisabled(p: String) {}
 
-    private fun saveNow() = runCatching {
+    private fun save() = runCatching {
         val arr = JSONArray()
         trip.path.forEach { arr.put(JSONArray().put(it.t).put(it.lat).put(it.lon)) }
         file.writeText(JSONObject().put("path", arr).toString())

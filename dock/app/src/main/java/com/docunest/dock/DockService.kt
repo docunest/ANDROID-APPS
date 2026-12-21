@@ -96,10 +96,6 @@ class DockService : Service() {
         DebugLog.init(this)
         AdbShell.init(this)
         AdbShell.warmUp()
-        // Remote debugging: Claude's queued root commands / screenshots (MapPal /api/dock/debug).
-        DebugRemote.start(this)
-        // Car home as HOME: if it doesn't come up after this start, the old launcher goes back.
-        android.os.Handler(mainLooper).postDelayed({ Thread { runCatching { HomeScreen.watch(this) } }.start() }, 180_000)
         // No root yet? Still scan what an app may read, a minute after start.
         android.os.Handler(mainLooper).postDelayed({ if (Diagnostics.lastRun == "never") Diagnostics.runAsync(this) }, 60_000)
         wm = getSystemService(WINDOW_SERVICE) as WindowManager

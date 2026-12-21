@@ -18,12 +18,10 @@ data class Station(
     val clicks: Int,
     val lat: Double?,
     val lon: Double?,
-    /** The stream listed for this entry when a better one plays instead ([Quality]); used if the better one fails. */
-    val alt: String = "",
 ) {
     fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("url", url).put("cc", countryCode).put("state", state)
         .put("lang", language).put("tags", JSONArray(tags)).put("codec", codec).put("br", bitrate).put("votes", votes).put("clicks", clicks)
-        .put("lat", lat ?: JSONObject.NULL).put("lon", lon ?: JSONObject.NULL).put("alt", alt)
+        .put("lat", lat ?: JSONObject.NULL).put("lon", lon ?: JSONObject.NULL)
 
     /** One short line for the list: genre · town. */
     fun info(): String = listOf(tags.take(2).joinToString(" · ") { it.replaceFirstChar(Char::uppercase) }, state.ifBlank { countryCode })
@@ -34,7 +32,6 @@ data class Station(
             o.getString("id"), o.getString("name"), o.getString("url"), o.optString("cc"), o.optString("state"), o.optString("lang"),
             o.optJSONArray("tags")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(), o.optString("codec"), o.optInt("br"),
             o.optInt("votes"), o.optInt("clicks"), if (o.isNull("lat")) null else o.optDouble("lat"), if (o.isNull("lon")) null else o.optDouble("lon"),
-            o.optString("alt"),
         )
 
         /** radio-browser.info's own JSON. */
@@ -60,13 +57,12 @@ data class Station(
  */
 class Taste {
     /** Learned points per tag and per station id (+ kept/favourite, − skipped). */
-    // Changed on the radio's thread, read by the page's once a second: concurrent collections (no crash mid-change).
-    val tagScore: MutableMap<String, Double> = java.util.concurrent.ConcurrentHashMap()
-    val stationScore: MutableMap<String, Double> = java.util.concurrent.ConcurrentHashMap()
-    val favourites: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-    val blockedStations: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    val tagScore = HashMap<String, Double>()
+    val stationScore = HashMap<String, Double>()
+    val favourites = LinkedHashSet<String>()
+    val blockedStations = HashSet<String>()
     /** Whole kinds: "lang:russian", "cc:RU". */
-    val blockedKinds: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    val blockedKinds = LinkedHashSet<String>()
 
     fun isBlocked(s: Station): Boolean =
         s.id in blockedStations || "cc:${s.countryCode}" in blockedKinds ||

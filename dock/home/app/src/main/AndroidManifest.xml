@@ -29,6 +29,7 @@
         android:networkSecurityConfig="@xml/network_security_config"
         android:theme="@style/Theme.Home">
 
+        <!-- Not the HOME screen yet (owner decides when): a normal launcher entry. -->
         <activity
             android:name=".HomeActivity"
             android:exported="true"
@@ -40,24 +41,8 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- The car's HOME screen (owner, 2026-12-20). Dock sets it as default and puts the old
-                 launcher back if Car home fails to start (HomeScreen.kt in Dock). -->
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.HOME" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
         </activity>
         <!-- The keyboard: a side panel that never covers Waze's results; iDrive controllable (moved from Dock). -->
-        <!-- Embed's probe: can apps go onto Car home's display in this power-on? (invisible, 2 s) -->
-        <activity
-            android:name=".ProbeActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:noHistory="true"
-            android:taskAffinity="com.docunest.dock.home.probe"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-
         <service
             android:name=".keyboard.DockKeyboard"
             android:label="Car home keyboard"

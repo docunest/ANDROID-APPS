@@ -44,8 +44,6 @@ class HomeActivity : Activity() {
     private val radioIo = Handler(HandlerThread("home-radio-dir").apply { start() }.looper)
     private var started = false
     private var pushCount = 0
-    private var broughtBack = false
-    private var tripStarted = false
     @Volatile private var dockTrip: JSONObject? = null
     private var routeKey = ""
     @Volatile private var restartAt = 0L
@@ -82,19 +80,12 @@ class HomeActivity : Activity() {
             // OpenStreetMap asks apps to say who they are.
             settings.userAgentString = settings.userAgentString + " DockCarHome/${BuildConfig.VERSION_NAME} (+https://github.com/docunest/ANDROID-APPS)"
             userAgent = settings.userAgentString
-            TileCache.init(this@HomeActivity, userAgent)
-            // Once: the WebView's own cache may hold OSM "Access blocked" pictures from before.
-            getSharedPreferences("home", MODE_PRIVATE).let { sp -> if (!sp.getBoolean("webCacheCleared1", false)) { clearCache(true); sp.edit().putBoolean("webCacheCleared1", true).apply() } }
             // Long press is the page's own (Home = restart the map): no text selection menu.
             setOnLongClickListener { true }
             isHapticFeedbackEnabled = false
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
-            // Map tiles come from the unit's own store when there's no signal (TileCache).
-            webViewClient = object : WebViewClient() {
-                override fun shouldInterceptRequest(view: WebView, request: android.webkit.WebResourceRequest): android.webkit.WebResourceResponse? =
-                    TileCache.intercept(request.url.toString())
-            }
+            webViewClient = WebViewClient()
             if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
             webChromeClient = object : WebChromeClient() {
                 override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
@@ -110,22 +101,17 @@ class HomeActivity : Activity() {
         beside = Zone(this, raise = true)
         root.addView(web, android.widget.FrameLayout.LayoutParams(-1, -1))
         // Primary zone, phase 2: the app embedded on our own display; else the freeform window.
-        embed = Embed(this, root) { _ ->
-            // Android refused other displays this start: freeform needs the same restart unless the unit has it built in.
-            if (embed.needsRestart && !embed.freeformOk) restartNeeded = true
-            else zoneRect?.let { zone.place(it, embed.pkg ?: zone.pkg) }
-        }
+        embed = Embed(this, root) { _ -> zoneRect?.let { zone.place(it, embed.pkg ?: zone.pkg) } }
         setContentView(root)
         immersive()
-        io.post { checkWindowing(); hiddenApis(); keyboardOnce(); homeOnce() }
-        embed.onStarted = { restoreRoute() }
+        io.post { hiddenApis(); keyboardOnce() }
         HomeLog.add("HOME", "Car home ${BuildConfig.VERSION_NAME} started")
     }
 
     override fun onStart() {
         super.onStart()
         started = true
-        if (!tripStarted) { tripStarted = true; tripWatch.start() }
+        tripWatch.start()
         main.post(tick)
     }
 
@@ -133,14 +119,11 @@ class HomeActivity : Activity() {
         android.webkit.CookieManager.getInstance().flush() // the Video browser's logins survive a restart
         started = false
         main.removeCallbacks(tick)
-        tripWatch.save() // keeps counting while another app is in front; stops when Car home closes
+        tripWatch.stop()
         super.onStop()
     }
 
     override fun onDestroy() {
-        tripWatch.stop()
-        tripStarted = false
-        videoKeys(false) // the wheel goes back to the radio
         if (isFinishing) embed.release() // the app moves back to the main screen by itself
         super.onDestroy()
     }
@@ -161,33 +144,6 @@ class HomeActivity : Activity() {
         val pi = android.app.PendingIntent.getActivity(this, 1, Intent(this, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), android.app.PendingIntent.FLAG_IMMUTABLE)
         (getSystemService(ALARM_SERVICE) as android.app.AlarmManager).set(android.app.AlarmManager.RTC, System.currentTimeMillis() + 800, pi)
         main.post { finishAndRemoveTask(); android.os.Process.killProcess(android.os.Process.myPid()) }
-    }
-
-    /** Car home becomes the HOME screen once (owner, 2026-12-20); Settings can put the old launcher back. */
-    private fun homeOnce() {
-        val sp = getSharedPreferences("home", MODE_PRIVATE)
-        if (sp.getBoolean("homeAsked", false)) return
-        val ok = DockLink.call(this, "home", "on")?.getBoolean("ok") == true
-        HomeLog.add("HOME", "HOME screen: ${if (ok) "Car home" else "couldn't switch (no root via Dock?)"}")
-        if (ok) sp.edit().putBoolean("homeAsked", true).putBoolean("isHome", true).apply()
-    }
-
-    /**
-     * After a cold start (car switched on) Waze comes up without its route: if Dock knows where the
-     * trip was going (Waze's own destination, under 6 h old and not reached), send Waze there again.
-     */
-    private var routeRestored = false
-    private fun restoreRoute() {
-        if (routeRestored) return
-        routeRestored = true
-        io.postDelayed({
-            val t = DockLink.call(this, "trip")?.getString("json")?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return@postDelayed
-            val d = t.optJSONObject("dest") ?: return@postDelayed
-            if (System.currentTimeMillis() - d.optLong("at") > 6 * 3_600_000L) return@postDelayed
-            if (t.has("leftM") && t.optDouble("leftM") < 300) return@postDelayed
-            HomeLog.add("HOME", "Waze started fresh: back to ${d.optString("title")}")
-            Bridge().navigate(d.optString("title"), "", d.getDouble("lat"), d.getDouble("lng"))
-        }, 6000)
     }
 
     private val kbId by lazy { android.content.ComponentName(this, com.docunest.dock.home.keyboard.DockKeyboard::class.java).flattenToShortString() }
@@ -221,44 +177,7 @@ class HomeActivity : Activity() {
     /** Primary zone at [r] with [pkg]: embedded first, the freeform window when embedding failed. */
     private fun placeZone(r: Rect, pkg: String) {
         zoneRect = Rect(r)
-        pendingPkg = pkg
-        when (windowMode) {
-            null -> return // still checking what Android allows; placed when known
-            "restart" -> { restartNeeded = true; return } // leave Waze alone: Android would throw it full screen over us
-            "freeform" -> if (embed.failed == null) embed.markUnavailable("this head unit has no app displays yet")
-        }
         if (embed.failed == null) embed.place(r, pkg) else zone.place(r, pkg)
-    }
-
-    /**
-     * What Android allows in this power-on. Apps like Waze may go onto Car home's display (or into a
-     * window) only with "force resizable activities" (and freeform) on, and Android reads those only
-     * when it starts. Set now if off; they work from the next start of the car. Until then Car home
-     * doesn't touch Waze ("app does not support secondary displays" threw it full screen over us).
-     */
-    @Volatile private var windowMode: String? = null
-    @Volatile private var restartNeeded = false
-    private var pendingPkg: String = Zone.WAZE
-    private fun checkWindowing() {
-        val g = { k: String -> android.provider.Settings.Global.getString(contentResolver, k) }
-        val sp = getSharedPreferences("home", MODE_PRIVATE)
-        val forceOn = g("force_resizable_activities") == "1"
-        val freeOn = g("enable_freeform_support") == "1"
-        if (!forceOn || !freeOn) {
-            DockLink.root(this, "settings put global force_resizable_activities 1")
-            DockLink.root(this, "settings put global enable_freeform_support 1")
-            sp.edit().putLong("windowingWrittenAt", System.currentTimeMillis()).apply()
-        }
-        val pm = packageManager
-        // Just switched on now: certainly not active before a restart. Otherwise Embed's probe tells for sure.
-        windowMode = when {
-            pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_ACTIVITIES_ON_SECONDARY_DISPLAYS) -> "embed"
-            forceOn && freeOn -> "embed"
-            pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT) -> "freeform"
-            else -> "restart"
-        }
-        HomeLog.add("ZONE", "windows this start: $windowMode (force resizable ${if (forceOn) "on" else "off"}, freeform ${if (freeOn) "on" else "off"})")
-        main.post { zoneRect?.let { placeZone(it, pendingPkg) } }
     }
 
     override fun onResume() {
@@ -286,45 +205,16 @@ class HomeActivity : Activity() {
     }
 
     /** Steering wheel and other media keys reach the radio even when the page has focus. */
-    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-        if (wheelTest && event.action == android.view.KeyEvent.ACTION_DOWN)
-            wheelNote("key ${android.view.KeyEvent.keyCodeToString(event.keyCode)} (${event.keyCode}) from ${event.device?.name ?: "?"}")
-        return com.docunest.dock.home.radio.Radio.mediaKey(event) || super.dispatchKeyEvent(event)
-    }
-
-    // ---- Wheel test: record whatever the steering wheel (and iDrive) sends, from every channel ----
-    @Volatile private var wheelTest = false
-    private val wheelEvents = ArrayDeque<String>()
-    private val mcuRaw: (String) -> Unit = { line -> wheelNote("controller $line") }
-    private fun wheelNote(what: String) {
-        val line = "${java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())} $what"
-        synchronized(wheelEvents) { wheelEvents.addLast(line); while (wheelEvents.size > 30) wheelEvents.removeFirst() }
-        HomeLog.add("WHEEL", what)
-    }
-    private fun wheelTestOn(on: Boolean) {
-        wheelTest = on
-        val mk = com.docunest.dock.home.keyboard.McuKeys
-        if (on) {
-            synchronized(wheelEvents) { wheelEvents.clear() }
-            mk.start(this)
-            mk.rawListeners.addIfAbsent(mcuRaw)
-            com.docunest.dock.home.radio.Radio.buttonListener = { wheelNote(it) }
-        } else {
-            mk.rawListeners.remove(mcuRaw)
-            com.docunest.dock.home.radio.Radio.buttonListener = null
-        }
-    }
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
+        com.docunest.dock.home.radio.Radio.mediaKey(event) || super.dispatchKeyEvent(event)
 
     private val tick = object : Runnable {
         override fun run() {
             if (!started) return
-            io.post { safePush() }
+            io.post { push() }
             main.postDelayed(this, 1000)
         }
     }
-
-    /** [push], but an error there is logged instead of closing Car home. */
-    private fun safePush() = runCatching { push() }.onFailure { HomeLog.add("HOME", "update failed: ${it.javaClass.simpleName} ${it.message}") }
 
     /** Builds the live state (on the io thread: HomeLink is a call into Dock) and hands it to the page. */
     private fun push() {
@@ -410,24 +300,11 @@ class HomeActivity : Activity() {
         (wx ?: loc?.let { l -> Weather.pill(l.latitude, l.longitude, now, now + 3 * 3_600_000L, userAgent)?.let { it to "here" } })?.let { (p, where) ->
             s.put("weather", JSONObject().put("icon", p.icon).put("short", p.short).put("note", p.note).put("where", where))
         }
-        val zPkg = if (embed.failed == null) embed.pkg ?: pendingPkg else zone.pkg
-        val zMethod = when {
-            restartNeeded -> "needs one restart of the head unit"
-            windowMode == null -> "checking…"
-            embed.failed == null && embed.pkg != null -> embed.method
-            else -> zone.method
-        }
-        // Everything refused and the app went full screen over us: Car home comes back on top (with its card).
-        if (zMethod.startsWith("full screen") && !broughtBack) { broughtBack = true; main.post { runCatching { (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).moveTaskToFront(taskId, 0) } } }
-        s.put("zone", JSONObject().put("pkg", zPkg).put("method", zMethod).put("embedded", embed.active).put("restart", restartNeeded)
+        val zPkg = if (embed.failed == null) embed.pkg ?: zone.pkg else zone.pkg
+        val zMethod = if (embed.failed == null && embed.pkg != null) embed.method else zone.method
+        s.put("zone", JSONObject().put("pkg", zPkg).put("method", zMethod).put("embedded", embed.active)
             .put("name", runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(zPkg, 0)).toString() }.getOrDefault(zPkg)))
         s.put("log", JSONArray(HomeLog.tail(12)))
-        s.put("wheel", JSONObject().put("on", wheelTest).put("events", JSONArray(synchronized(wheelEvents) { wheelEvents.toList() })))
-        s.put("homeScreen", getSharedPreferences("home", MODE_PRIVATE).getBoolean("isHome", false))
-        if (dest != null) dt?.optJSONArray("route")?.let { r ->
-            val pts = (0 until r.length()).map { r.getJSONArray(it).let { p -> p.getDouble(0) to p.getDouble(1) } }
-            TileCache.prefetchTrip(this, pts, dest.getDouble("lat") to dest.getDouble("lng"))
-        }
         s.put("kb", JSONObject().put("ours", currentKeyboard() == kbId).put("current", currentKeyboard())
             .put("canGoBack", getSharedPreferences("home", MODE_PRIVATE).getString("previousKeyboard", "").orEmpty().isNotEmpty()))
         s.put("version", BuildConfig.VERSION_NAME)
@@ -573,7 +450,7 @@ class HomeActivity : Activity() {
             val am = getSystemService(AUDIO_SERVICE) as AudioManager
             val v = (am.getStreamVolume(AudioManager.STREAM_MUSIC) + delta).coerceIn(0, am.getStreamMaxVolume(AudioManager.STREAM_MUSIC))
             am.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0)
-            io.post { safePush() }
+            io.post { push() }
         }
 
         @JavascriptInterface fun log(msg: String) = HomeLog.add("PAGE", msg.take(300))
@@ -756,44 +633,9 @@ class HomeActivity : Activity() {
             }
         }
 
-        /** Settings → Primary zone → Try again: embedding again (after it failed), else the window again. */
-        @JavascriptInterface
-        fun retryZone() {
-            main.post {
-                embed.reset()
-                HomeLog.add("ZONE", "try again")
-                zoneRect?.let { placeZone(it, embed.pkg ?: zone.pkg) }
-            }
-        }
-
-        /** The zone's card: "Restart head unit now" (tapped twice in the page). */
-        @JavascriptInterface fun restartHeadUnit() { io.post { DockLink.call(this@HomeActivity, "reboot", "confirmed") } }
-
-        /** The zone's card: the primary app full screen, as a normal app (until windows work). */
-        @JavascriptInterface
-        fun openPrimaryFull() {
-            main.post { packageManager.getLaunchIntentForPackage(pendingPkg)?.let { runCatching { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } } }
-        }
-
-        /** Settings: Car home as the HOME screen, or the launcher before it. */
-        @JavascriptInterface
-        fun homeScreen(on: Boolean) {
-            io.post {
-                val ok = DockLink.call(this@HomeActivity, "home", if (on) "on" else "off")?.getBoolean("ok") == true
-                if (ok) getSharedPreferences("home", MODE_PRIVATE).edit().putBoolean("homeAsked", true).putBoolean("isHome", on).apply()
-                safePush()
-            }
-        }
-
-        /** Wheel test page open / closed. */
-        @JavascriptInterface fun wheelTest(on: Boolean) { main.post { wheelTestOn(on) } }
-
-        /** Video closed: the radio comes back if the video paused it. */
-        @JavascriptInterface fun videoDone() { com.docunest.dock.home.radio.Radio.resumeAfterVideo() }
-
         /** Settings: "ours" = the Car home keyboard, "previous" = the one before it. */
         @JavascriptInterface
-        fun keyboard(which: String) { io.post { useKeyboard(which == "ours"); safePush() } }
+        fun keyboard(which: String) { io.post { useKeyboard(which == "ours"); push() } }
 
         /** Radio controls: play|next|prev|station <id>|saved <file>|fav <id>|unfav <id>|block <id>|blockKind <kind>|unblockKind <kind>|rec on|off|cap <mb>. */
         @JavascriptInterface
@@ -813,7 +655,7 @@ class HomeActivity : Activity() {
                 "rec" -> r.setRecording(arg == "on")
                 "cap" -> arg.toLongOrNull()?.let { r.setCapMb(it) }
             }
-            io.post { safePush() }
+            io.post { push() }
         }
 
         /** A directory section (Favourites, Lithuanian, Local, Global, Saved): fetched off the page's thread, answered with Radio.onSection(). */

@@ -1,7 +1,6 @@
 package com.docunest.dock.home
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -151,62 +150,5 @@ class TripAverageTest {
         for (i in 0..10) trip.add(Trip.Fix(t0 + i * 40_000L, 38.70 + i * 0.01, -9.14, 27.8f, 5f)) // ~11 km in 400 s
         assertEquals(100.0, trip.avgKmh(t0 + 400_000L), 3.0)
         assertEquals(50.0, trip.avgKmh(t0 + 800_000L), 2.0) // then parked as long again: half
-    }
-}
-
-class TileCacheTest {
-    @Test fun tileNumbersMatchOsm() {
-        // Lisbon at z10: OSM tile 486/392
-        assertEquals(486, TileCache.xTile(-9.14, 10)); assertEquals(392, TileCache.yTile(38.72, 10))
-    }
-    @Test fun viewTilesIncludeMargin() {
-        val t = TileCache.tilesFor(38.70, -9.15, 38.73, -9.12, 12)
-        assertTrue(t.size in 9..20); assertTrue(t.all { it.first == 12 })
-    }
-}
-
-class StreamQualityTest {
-    private fun st(id: String, name: String, url: String, codec: String, br: Int, cc: String = "LT") =
-        com.docunest.dock.home.radio.Station(id, name, url, cc, "", "", emptyList(), codec, br, 0, 0, null, null)
-    private val Q = com.docunest.dock.home.radio.Quality
-
-    @Test fun sameStationPlaysItsBestStreamAndKeepsItsId() {
-        val list = listOf(
-            st("a", "ZIP FM", "http://z/128.mp3", "mp3", 128),
-            st("b", "Zip FM [AAC 64]", "http://z/64.aac", "aac", 64),
-            st("c", "ZIP FM 320", "http://z/320.mp3", "mp3", 320),
-            st("d", "Zip FM is Kasetes", "http://k/192", "mp3", 192),
-            st("e", "ZIP FM", "http://other/128", "mp3", 128, cc = "JM"),
-        )
-        val out = Q.upgradeStreams(list)
-        assertEquals(listOf("a", "b", "c", "d", "e"), out.map { it.id })
-        assertEquals("http://z/320.mp3", out[0].url); assertEquals("http://z/128.mp3", out[0].alt); assertEquals(320, out[0].bitrate)
-        assertEquals("http://z/320.mp3", out[1].url)
-        assertEquals("", out[2].alt) // already the best
-        assertEquals("http://k/192", out[3].url) // another channel
-        assertEquals("http://other/128", out[4].url) // another country
-    }
-
-    @Test fun qualityNotRawBitRate() {
-        // AAC 128 sounds better than MP3 160; past "enough" the smaller stream wins; FLAC only as a last resort.
-        assertTrue(Q.better(st("a", "x", "u1", "mp3", 160), st("b", "x", "u2", "aac", 128)))
-        assertTrue(Q.better(st("a", "x", "u1", "mp3", 320), st("b", "x", "u2", "aac", 256)))
-        assertFalse(Q.better(st("a", "x", "u1", "mp3", 128), st("b", "x", "u2", "flac", 1411)))
-        assertTrue(Q.better(st("a", "x", "u1", "mp3", 96), st("b", "x", "u2", "opus", 128)))
-    }
-
-    @Test fun badUrlsAreNeverPicked() {
-        val list = listOf(st("a", "R", "http://r/128", "mp3", 128), st("b", "R", "http://r/320", "mp3", 320))
-        assertEquals("http://r/128", Q.upgradeStreams(list, setOf("http://r/320"))[0].url)
-    }
-
-    @Test fun higherVariantsOnlyWhenTheUrlCarriesTheRate() {
-        assertEquals(listOf("https://stream1.zipfm.lt/zipfm320.mp3" to 320, "https://stream1.zipfm.lt/zipfm256.mp3" to 256, "https://stream1.zipfm.lt/zipfm192.mp3" to 192),
-            Q.higherVariants("https://stream1.zipfm.lt/zipfm128.mp3", 128))
-        assertEquals(listOf("http://s.lt:8000/live/320" to 320, "http://s.lt:8000/live/256" to 256), Q.higherVariants("http://s.lt:8000/live/192", 192))
-        assertTrue(Q.higherVariants("http://s.lt:8000/stream", 128).isEmpty()) // no rate in the URL (the port doesn't count)
-        assertTrue(Q.higherVariants("http://s.lt/radio1/128", 64).isEmpty()) // the number isn't the bit rate
-        assertTrue(Q.higherVariants("http://s.lt/a128/b64", 128).isEmpty()) // ambiguous
-        assertTrue(Q.higherVariants("http://s.lt/x320.mp3", 320).isEmpty())
     }
 }
