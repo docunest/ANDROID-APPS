@@ -21,6 +21,8 @@ class HomeLinkTest {
             "am stack move-task 12 3 true",
             "am start --display 7 -n com.waze/com.waze.FreeMapAppActivity",
             "am display move-stack 25 7",
+            "wm set-fix-to-user-rotation -d 7 enabled",
+            "wm set-user-rotation lock -d 7 0",
             "input -d 7 tap 100 200",
             "input -d 7 swipe 1 2 3 4 300",
             "am force-stop com.waze",
@@ -44,6 +46,9 @@ class HomeLinkTest {
             "ime enable com.evil/.Keylogger",
             "ime set a/b; reboot",
             "am display move-stack 25 7; reboot",
+            "wm set-fix-to-user-rotation -d 7 enabled; reboot",
+            "wm size 100x100",
+            "wm set-user-rotation lock -d 0 1 && reboot",
             "",
         ).forEach { assertFalse(it, HomeLink.rootAllowed(it)) }
     }

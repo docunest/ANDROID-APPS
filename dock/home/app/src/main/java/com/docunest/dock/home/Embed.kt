@@ -149,6 +149,7 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         if (id < 0) return fail("virtual display not ready")
         // The previous app goes back to the main screen.
         if (old != null && old != p) stackOf(old, id)?.let { DockLink.root(app, "am display move-stack ${it.stackId} 0") }
+        lockRotation(id)
         val list = DockLink.root(app, "am stack list") ?: return fail("Dock can't read the window list (no root?)")
         val onUs = StackList.parse(list).firstOrNull { it.pkg == p && it.displayId == id }
         if (onUs != null) {
@@ -161,6 +162,14 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         } else {
             val comp = app.packageManager.getLaunchIntentForPackage(p)?.component?.flattenToString() ?: return fail("$p not installed")
             DockLink.root(app, "am start --display $id -n $comp")
+            // On the car Android sometimes says "ok" but opens the app on the main screen (Waze's
+            // launcher activity hands over to a new task there). Moving its stack works: do that.
+            Thread.sleep(1200)
+            val landed = StackList.parse(DockLink.root(app, "am stack list").orEmpty()).firstOrNull { it.pkg == p }
+            if (landed != null && landed.displayId != id) {
+                HomeLog.add("EMBED", "$p opened on display ${landed.displayId}, moving it here")
+                DockLink.root(app, "am display move-stack ${landed.stackId} $id")
+            }
         }
         Thread.sleep(1200)
         // A window that was freeform keeps its old bounds on the new display: make it fill ours.
@@ -171,6 +180,21 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         val now = DockLink.root(app, "am stack list")?.let { StackList.parse(it) }.orEmpty()
         if (now.any { it.pkg == p && it.displayId == id }) ok(if (t != null) "embedded (moved, state kept)" else "embedded (started)")
         else fail("Android didn't put $p on the embedded display")
+    }
+
+    @Volatile private var lockedDisplay = -1
+
+    /**
+     * Keep our display upright. Waze asks for landscape; on a zone taller than wide Android then turns
+     * the whole virtual display 90° and Waze shows as a small letterboxed strip. Locked, Waze lays
+     * itself out for the zone as it is. Once per display.
+     */
+    private fun lockRotation(id: Int) {
+        if (lockedDisplay == id) return
+        val a = DockLink.root(app, "wm set-fix-to-user-rotation -d $id enabled")
+        val b = DockLink.root(app, "wm set-user-rotation lock -d $id 0")
+        if (a != null && b != null) lockedDisplay = id
+        else HomeLog.add("EMBED", "rotation lock refused (Dock too old?) — Waze may be letterboxed")
     }
 
     private fun stackOf(p: String, displayId: Int) =

@@ -252,6 +252,9 @@ class HomeLink : ContentProvider() {
             Regex("am start (--windowingMode [15] |--display \\d+ )?-n ${component.pattern}"),
             // Embedding: move a task's stack onto Car home's virtual display (or back to 0), touch it.
             Regex("am display move-stack \\d+ \\d+"),
+            // Keep Car home's display upright: else a landscape-only app (Waze) turns it 90° and is letterboxed.
+            Regex("wm set-fix-to-user-rotation -d \\d+ (enabled|disabled)"),
+            Regex("wm set-user-rotation lock -d \\d+ [0-3]"),
             Regex("input -d \\d+ (tap \\d+ \\d+|swipe \\d+ \\d+ \\d+ \\d+ \\d+)"),
             Regex("am task resize \\d+ -?\\d+ -?\\d+ -?\\d+ -?\\d+"),
             // Car home's keyboard (moved from Dock): switch to it, or back to the previous keyboard.
