@@ -135,7 +135,7 @@ draws and shows "Dock not reachable".
 - **Last 5 km** (for the kid): the button on the trip map, or by itself from 5 km before the destination. The map is
   framed once and stands still; the car glides over it and leaves a green trail. ✕ ends it for this destination.
   Dock sends the route's last 6 km with every point (`trip` → `end`), MapPal keeps them to 3 m.
-- Trip map: Driven, Left, trip average (stops included) and 15-min average; no current speed (the car shows it).
+- Trip map: Driven, Left, trip and 15-min average (tap: driving only, wheels turning, or everything; `Trip.averages`); no current speed (the car shows it).
 
 - What's here: Wikipedia places with photos plus the "cool stuff" from Dock's offline index
   (factories, power plants, quarries, dams…), numbered on our own map (so none is hidden) above the
@@ -156,7 +156,7 @@ draws and shows "Dock not reachable".
 - Clock page (2026-12-22): Timer and Alarm. The app rings over anything (card with +5 min / Stop, own chime on the
   music channel, radio ducked, silent after 2 min). Kept per boot only: a restart of the unit forgets them.
 
-- Weather page (2026-12-22): the map fills the page, 500 km across with the route; a tap on Here / Destination goes
+- Weather page (2026-12-22): the map fills the page, 120 km across (near enough for temperatures) with the route; a tap on Here / Destination goes
   there (50 km), again = back. The next 5 h play in a loop; hold play and slide without lifting = pick a time
   (days above, hours below). 24 ticks under the bar = 24 h from now, bright up to the hour shown (+ "in 3 h"); drag
   the white one to any hour, held at the end the hours move on (14 days). Ticks not loaded yet are hollow and pulse.
