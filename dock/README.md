@@ -429,3 +429,5 @@ Without "display over other apps" (e.g. a phone) new places arrive as a notifica
 - **Boot animation:** `/mnt/vendor/persist/bootanimation.zip` (a path KSW added; the partition is
   writable, `/system` isn't touched). The panel is 1280×480; the zip must be stored, not compressed.
   Delete the file to get the Android one back. The zip isn't in this public repo (BMW logo).
+
+What the car reports and accepts (speed, doors, gear, buttons, climate): [docs/CAR-SIGNALS.md](docs/CAR-SIGNALS.md).
