@@ -2,7 +2,7 @@ name: Car home APK
 
 # Car home (Dock v2, dock/home/): its own app next to Dock, its own build.
 # Publishes release "dock-home-v<run>" with dock-home.apk. Dock (v1) on the head
-# unit installs newer ones by itself (dock/app/.../HomeInstaller.kt), so Car home
+# unit installs newer ones by itself (dock/app/.../OwnApps.kt), so Car home
 # never needs anyone at the car. Only main ships; other branches build and test.
 on:
   push:

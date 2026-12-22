@@ -86,15 +86,35 @@ class TripWatch(private val context: Context) : LocationListener {
 }
 
 /** Every launchable app, for the Apps panel: name, package, icon as a small PNG data URL. */
+/** Apps the owner froze (Dock's Freezer): switched off in Android, still in Apps, on again when opened. */
+object Frozen {
+    @Volatile private var last: Set<String> = emptySet()
+    fun read(context: Context): Set<String> {
+        val a = DockLink.call(context, "frozen")?.getString("json")?.let { runCatching { JSONArray(it) }.getOrNull() } ?: return last
+        return (0 until a.length()).map { a.getString(it) }.toSet().also { last = it }
+    }
+    /** Before opening [pkg]: on again if it's frozen. Blocking. */
+    fun wake(context: Context, pkg: String) {
+        if (pkg in read(context)) HomeLog.add("LOAD", "$pkg is frozen: ${if (DockLink.call(context, "thaw", pkg)?.getBoolean("ok") == true) "on for now" else "couldn't switch it on"}")
+    }
+}
+
 object AppList {
     @Volatile private var cache: String? = null
+    @Volatile private var cachedFor = 0
+
+    /** Changes with any app added, removed, updated or switched off. Cheap: no names, no icons. */
+    fun version(context: Context): Int = context.packageManager.getInstalledPackages(0).fold(1) { h, p -> h * 31 + p.packageName.hashCode() + p.lastUpdateTime.hashCode() + (if (p.applicationInfo?.enabled != false) 1 else 0) }
 
     fun json(context: Context): String {
-        cache?.let { return it }
+        val v = version(context)
+        cache?.takeIf { cachedFor == v }?.let { return it }
         val pm = context.packageManager
         val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val arr = JSONArray()
-        pm.queryIntentActivities(main, 0)
+        val cold = Frozen.read(context)
+        pm.queryIntentActivities(main, android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS)
+            .filter { it.activityInfo.packageName in cold || (it.activityInfo.enabled && it.activityInfo.applicationInfo.enabled) }
             .filter { it.activityInfo.packageName != context.packageName }
             .sortedBy { it.loadLabel(pm).toString().lowercase() }
             .forEach { ri ->
@@ -103,13 +123,12 @@ object AppList {
                     .put("cls", ri.activityInfo.name)
                     .put("name", ri.loadLabel(pm).toString())
                     .put("nav", ri.activityInfo.packageName in Zone.NAV_APPS)
+                    .put("frozen", ri.activityInfo.packageName in cold)
                 runCatching { o.put("icon", iconUrl(ri.loadIcon(pm))) }
                 arr.put(o)
             }
-        return arr.toString().also { cache = it }
+        return arr.toString().also { cache = it; cachedFor = v }
     }
-
-    fun invalidate() { cache = null }
 
     private fun iconUrl(d: android.graphics.drawable.Drawable): String {
         val s = 96

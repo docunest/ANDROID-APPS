@@ -57,6 +57,9 @@ object Updater {
         main.post { ls.forEach { it() } }
     }
 
+    /** Something else for this thread, so two installs never overlap. */
+    fun post(what: () -> Unit) { worker.post(what) }
+
     /** Check in the background (badge tap, car start, every few minutes). */
     fun checkSoon(context: Context, force: Boolean = false) {
         val app = context.applicationContext
@@ -179,8 +182,8 @@ object Updater {
         val rel = runCatching { latest(context) }.getOrElse { return done("Check failed: ${it.message}") }
             ?: return done("No releases found")
         if (rel.build <= BuildConfig.VERSION_CODE) {
-            // Dock is current: keep Car home (v2, its own app) installed and current too.
-            runCatching { HomeInstaller.check(context) }.onFailure { DebugLog.log("HOME", "install check failed: ${it.message}") }
+            // Dock is current: keep the other own apps (Car home, Restart) installed and current too.
+            runCatching { OwnApps.check(context) }.onFailure { DebugLog.log("HOME", "install check failed: ${it.message}") }
             return done("Up to date")
         }
         if (!force && prefs.failedBuild == rel.build && System.currentTimeMillis() - prefs.failedAt < RETRY_FAILED_BUILD_MS) {

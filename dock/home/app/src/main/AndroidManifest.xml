@@ -35,7 +35,6 @@
         android:networkSecurityConfig="@xml/network_security_config"
         android:theme="@style/Theme.Home">
 
-        <!-- Not the HOME screen yet (owner decides when): a normal launcher entry. -->
         <activity
             android:name=".HomeActivity"
             android:exported="true"
@@ -48,6 +47,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Car home as the HOME screen: off until it's chosen on the Updates page (Dock's HomeScreen switches it on). -->
+        <activity-alias
+            android:name=".Launcher"
+            android:targetActivity=".HomeActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Car home">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
         <!-- The keyboard: a side panel that never covers Waze's results; iDrive controllable (moved from Dock). -->
         <service
             android:name=".keyboard.DockKeyboard"

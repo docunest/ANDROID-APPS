@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Dock"
 include(":app")
+include(":restart") // its own app: restarts the head unit

@@ -58,17 +58,17 @@ object Tasks {
             ?: return JSONObject().put("error", "No root right now").toString()
         val p = out.split(Regex("(?m)^==\\s*$")); val c = p.getOrNull(0)?.let { cpu(it) }
         if (p.size < 4 || c == null) return JSONObject().put("error", "Can't read the unit's processes").toString()
-        val rows = JSONArray(); val pm = context.packageManager; val stop = HashMap<String, Boolean>(); val names = HashMap<String, String>()
+        val rows = JSONArray(); val pm = context.packageManager; val stop = HashMap<String, Int>(); val names = HashMap<String, String>()
         for (x in procs(p[1], p[2], p[3])) {
             // A process may carry a name of its own (com.google.process.gapps): then its user tells which app it is.
             val pkg = x.name.substringBefore(':').let { n -> names.getOrPut(n + x.uid) { if (x.uid % 100_000 !in 10_000..19_999 || runCatching { pm.getApplicationInfo(n, 0) }.isSuccess) n else pm.getPackagesForUid(x.uid)?.minByOrNull { it.length } ?: n } }
-            val may = stop.getOrPut(pkg) { mayStop(context, pkg) }
-            rows.put(JSONArray().put(x.pid).put(x.uid).put(pkg).put(x.ticks).put(x.kb).put(if (may) 1 else 0))
+            val may = stop.getOrPut(pkg) { if (!mayStop(context, pkg)) 0 else if (Freezer.mayFreeze(context, pkg)) 3 else 1 } // 1 = may be stopped, 3 = and frozen
+            rows.put(JSONArray().put(x.pid).put(x.uid).put(pkg).put(x.ticks).put(x.kb).put(if (may > 0) 1 else 0).put(if (may == 3) 1 else 0))
         }
         return JSONObject().put("total", c.total).put("idle", c.idle).put("procs", rows).toString()
     }
 
-    private fun mayStop(context: Context, pkg: String): Boolean = runCatching {
+    fun mayStop(context: Context, pkg: String): Boolean = runCatching {
         val i = context.packageManager.getApplicationInfo(pkg, 0)
         mayStop(pkg, i.uid, i.flags and android.content.pm.ApplicationInfo.FLAG_PERSISTENT != 0)
     }.getOrDefault(false)

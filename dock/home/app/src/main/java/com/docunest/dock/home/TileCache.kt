@@ -58,7 +58,7 @@ object TileCache {
         // Without internet no waiting for a timeout on every tile: the stored one, else drawn from the offline map.
         val bytes = if (fresh) f.readBytes() else (if (online) fetch(url, f) else null) ?: f.takeIf { it.exists() }?.readBytes()
             ?: OfflineTiles.png(z.toInt(), x.toInt(), y.toInt()) ?: return null
-        return WebResourceResponse("image/png", null, ByteArrayInputStream(bytes))
+        return WebResourceResponse("image/png", null, ByteArrayInputStream(TilePaint.dark(bytes)))
     }
 
     private fun file(z: Int, x: Int, y: Int): File? = dir?.let { File(it, "$z/$x/$y.png") }

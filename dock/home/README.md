@@ -10,7 +10,7 @@ break the other").
 | Package | `com.docunest.dock` | `com.docunest.dock.home` |
 | Code | `dock/app/` | `dock/home/` (own Gradle build, no shared code) |
 | Version | `1.<build>`, releases `dock-v<N>` | `2.<build>`, releases `dock-home-v<N>` (`.github/workflows/dock-home.yml`) |
-| Installed by | its own updater | **Dock** (`HomeInstaller.kt`), after Dock finds itself current |
+| Installed by | its own updater | **Dock** (`OwnApps.kt`), after Dock finds itself current |
 | Switch | **Car home** button in Dock's window | **Apps → Old Dock** (or Car home settings → Old Dock) |
 
 Not the HOME screen: a normal launcher entry until the owner says so.
@@ -114,6 +114,16 @@ draws and shows "Dock not reachable".
   bigger roads preferred (`caravan` in `car-fast.brf`) and the route worked out again around red spots, if that isn't
   much longer. Limits: `assets/road/limits.txt`, Spain + Portugal, made by `dock/tools/road-limits/build.py`. Under
   1 % of roads have one mapped, so **nothing shown doesn't mean safe**. Waze's own route can't be checked.
+- **Drawing costs** (2026-12-22): map tiles are recoloured once in `TilePaint.kt` (their colour table), not by CSS filters;
+  the once-a-second state writes only what differs (`setT`/`setA`/`setS` in `home.js`: use them in `onHost` code);
+  `drawTiles` keeps loaded pictures. Emulator, standing still: page layouts 2 → 0.3 a second, graphics time −57 %.
+- **Updates and restart** (Apps; `updates.js`, Dock's `OwnApps.kt`/`HomeScreen.kt`): our apps with versions, install now, restart
+  Car home or the unit, choose the HOME screen. Car home's HOME entry (alias `.Launcher`) is off until chosen; Android closes
+  Car home when it's switched, Dock opens it again. Not up within 3 min of a start → the launcher before goes back.
+- **Frozen apps** (❄ in the task manager; Dock's `Freezer.kt`): switched off in Android, still in Apps; opening one switches it
+  on, it freezes again when unused and at the next start. `Frozen.wake` before every start of another app.
+- **Waze closed or crashed**: noticed within ~20 s (`Embed.watch`) and started again, at most 4 times in 10 min.
+- **Google Maps' website**: one browser for all pages, hidden instead of closed (`gmap` bridge). No page changes the split any more.
 - **Load and task manager** (`Load.kt`, `load.js`; Dock's `Tasks.kt`): CPU and memory beside the clock, every 4 s;
   orange when the CPU stays at 85 % or more for four readings, or less than a tenth of the memory is free. A tap
   lists the running apps (CPU share, own memory) with Stop (two taps), "Free up" (`am kill-all`: only cached
@@ -126,7 +136,7 @@ draws and shows "Dock not reachable".
 
 - What's here: Wikipedia places with photos plus the "cool stuff" from Dock's offline index
   (factories, power plants, quarries, dams…), numbered on our own map (so none is hidden) above the
-  list; G swaps the map for Google Maps. Live: follows the car, new places every ~700 m. Pause (or
+  list; G swaps the map for Google Maps. Shows ~1 km around the car, the list only what's on the map; pinch out for more. Live: follows the car, new places every ~400 m. Pause (or
   picking a place) freezes list and map while you explore.
 - Weather page lays itself out: in a wide secondary zone the day cards go to a passenger-side column.
 

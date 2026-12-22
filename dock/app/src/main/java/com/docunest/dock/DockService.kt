@@ -77,6 +77,7 @@ class DockService : Service() {
     private val updateLoop = object : Runnable {
         override fun run() {
             checkUpdate()
+            Updater.post { Freezer.tick(applicationContext) }
             main.postDelayed(this, Updater.EVERY_MS)
         }
     }
@@ -123,6 +124,8 @@ class DockService : Service() {
             // Car just started: look for a new build right away.
             Updater.checkSoon(this, force = true)
             main.postDelayed(updateLoop, Updater.EVERY_MS)
+            main.postDelayed({ Thread { HomeScreen.watch(applicationContext) }.start() }, 3 * 60_000L)
+            main.postDelayed({ Updater.post { Freezer.tick(applicationContext) } }, 45_000L) // the root link needs a moment after a start
             main.post(locationLoop)
             Trip.init(this)
             main.postDelayed(roadLoop, 3000)

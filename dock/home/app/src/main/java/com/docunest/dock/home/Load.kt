@@ -10,7 +10,7 @@ import java.io.File
 object LoadRule {
     class Cpu(val total: Long, val idle: Long)
     /** One app (all its processes together). [stop]: Dock says it may be stopped. */
-    class App(val pkg: String, val ticks: Map<Int, Long>, val mb: Double, val stop: Boolean)
+    class App(val pkg: String, val ticks: Map<Int, Long>, val mb: Double, val stop: Boolean, val ice: Boolean = false)
     const val WEB = "web"; const val SYSTEM = "system"
 
     fun percent(a: Cpu?, b: Cpu?): Int? {
@@ -24,15 +24,15 @@ object LoadRule {
 
     /** Dock's [pid, uid, name, ticks, kB, may be stopped] rows, per app; the system's many small ones in one. */
     fun apps(rows: JSONArray): List<App> {
-        val ticks = LinkedHashMap<String, HashMap<Int, Long>>(); val kb = HashMap<String, Long>(); val stop = HashMap<String, Boolean>()
+        val ticks = LinkedHashMap<String, HashMap<Int, Long>>(); val kb = HashMap<String, Long>(); val stop = HashMap<String, Boolean>(); val ice = HashMap<String, Boolean>()
         for (i in 0 until rows.length()) {
             val r = rows.getJSONArray(i); val uid = r.getInt(1) % 100_000; val name = r.getString(2)
             // Web pages run in processes of their own (90000+), without saying whose they are.
             val k = if (uid >= 90_000) WEB else if (uid < 10_000) SYSTEM else name.substringBefore(':')
             ticks.getOrPut(k) { HashMap() }[r.getInt(0)] = r.getLong(3); kb[k] = (kb[k] ?: 0) + r.getLong(4)
-            stop[k] = k != WEB && k != SYSTEM && r.getInt(5) == 1
+            stop[k] = k != WEB && k != SYSTEM && r.getInt(5) == 1; ice[k] = stop[k] == true && r.optInt(6) == 1
         }
-        return ticks.map { (k, t) -> App(k, t, (kb[k] ?: 0) / 1024.0, stop[k] == true) }
+        return ticks.map { (k, t) -> App(k, t, (kb[k] ?: 0) / 1024.0, stop[k] == true, ice[k] == true) }
     }
     /** An app's share of the whole CPU since the reading before; processes that weren't there then count from their start. */
     fun share(was: App?, now: App, all: Long): Double {
@@ -95,10 +95,12 @@ class Load(private val context: Context) {
                 LoadRule.WEB -> "Web pages inside apps"; LoadRule.SYSTEM -> "Android system"
                 else -> runCatching { pm.getApplicationLabel(pm.getApplicationInfo(a.pkg, 0)).toString() }.getOrNull() ?: a.pkg
             }
-            rows.put(JSONObject().put("pkg", a.pkg).put("name", name).put("mb", Math.round(a.mb)).put("cpu", if (all > 0) Math.round(LoadRule.share(lastApps[a.pkg], a, all) * 10) / 10.0 else JSONObject.NULL).put("stop", a.stop))
+            rows.put(JSONObject().put("pkg", a.pkg).put("name", name).put("mb", Math.round(a.mb)).put("cpu", if (all > 0) Math.round(LoadRule.share(lastApps[a.pkg], a, all) * 10) / 10.0 else JSONObject.NULL).put("stop", a.stop).put("ice", a.ice))
         }
         val m = memory()
-        val out = JSONObject().put("apps", rows).put("cpu", (if (fresh) LoadRule.percent(lastCpu, cpu) else null) ?: JSONObject.NULL).put("ram", m.usedPct).put("freeMb", m.freeMb).put("totalMb", m.totalMb)
+        // Frozen ones, to unfreeze: they don't run, so they aren't among the rows.
+        val cold = JSONArray(); Frozen.read(context).forEach { p -> cold.put(JSONObject().put("pkg", p).put("name", runCatching { pm.getApplicationLabel(pm.getApplicationInfo(p, 0)).toString() }.getOrDefault(p))) }
+        val out = JSONObject().put("apps", rows).put("frozen", cold).put("cpu", (if (fresh) LoadRule.percent(lastCpu, cpu) else null) ?: JSONObject.NULL).put("ram", m.usedPct).put("freeMb", m.freeMb).put("totalMb", m.totalMb)
         lastApps = apps.associateBy { it.pkg }; lastCpu = cpu; lastAt = now
         return out.toString()
     }

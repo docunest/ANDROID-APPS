@@ -83,4 +83,5 @@ dependencies {
     implementation("org.osmdroid:osmdroid-android:6.1.20")
     // Plain JVM tests for the logic that doesn't need a device (./gradlew testDebugUnitTest).
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20261213") // Android's own is an empty stub in unit tests
 }

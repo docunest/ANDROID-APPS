@@ -91,9 +91,12 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .osm .mv{position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:0 0}
 .mapctr{position:absolute;top:12px;left:12px;background:rgba(6,10,16,0.88)}
 .travel .osm{position:absolute;left:0;top:0;right:0;bottom:0}
-.osm img{position:absolute;width:256px;height:256px;filter:brightness(.55) saturate(.6) hue-rotate(180deg) invert(1) brightness(.9) contrast(.9)}
-.osm img.rain{filter:none;opacity:.75}
+.osm img{position:absolute;width:256px;height:256px}
+/* On the unit the tiles arrive dark (TilePaint.kt); only a desktop browser still needs the filter. */
+.nohost .osm img,.nohost .navtiles{filter:brightness(.55) saturate(.6) hue-rotate(180deg) invert(1) brightness(.9) contrast(.9)}
+.osm img.rain{filter:none!important;opacity:.75}
 .osm svg{position:absolute;left:0;top:0}
+#travelMap svg{will-change:transform}
 .osm canvas.trk{position:absolute;left:0;top:0;pointer-events:none}
 .lmbtn{position:absolute;top:12px;right:12px;background:rgba(6,10,16,0.88)}
 .travel.lm .stats{display:none}
@@ -355,7 +358,7 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 /* Backup navigation (nav.js) */
 .navview{position:absolute;z-index:5;left:144px;top:16px;overflow:hidden;border-radius:20px;background:#0B1017}
 .navlay{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;transition:transform 1.05s linear;will-change:transform}
-.navtiles{position:absolute;left:0;top:0;filter:brightness(.55) saturate(.6) hue-rotate(180deg) invert(1) brightness(.9) contrast(.9)}
+.navtiles{position:absolute;left:0;top:0}
 .navtiles img{position:absolute;width:257px;height:257px}
 .navlay svg{position:absolute;left:0;top:0;overflow:visible}
 .navcar{position:absolute;left:0;top:0;width:0;height:0}
@@ -411,3 +414,11 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .tk .chip,.tkno{flex:none;width:136px;justify-content:center;text-align:center;box-sizing:border-box;padding:0}
 .tkno{font-size:18px;color:#8D9AAB}
 .chip.sure{background:#C93A3A;border-color:#FF5A5F;color:#FFFFFF}
+/* Updates and restart */
+.uprow{flex:none;display:flex;flex-direction:column;gap:8px;padding:14px 16px;border-radius:18px;background:#111821;border:1px solid rgba(255,255,255,0.08)}
+.uphead{display:flex;align-items:center;gap:12px;min-height:56px}.uphead b{flex:1;font-size:26px;font-weight:600}
+.upst{font-size:20px;color:#8D9AAB}.upst.ok{color:#3DDC97}.upst.new{color:#F2C46B}.upst.bad{color:#FF6B6B}
+.upgrid{display:grid;grid-template-columns:90px 90px 100px 1fr;row-gap:4px;font-size:21px;align-items:baseline}.upgrid span{color:#8D9AAB}.upgrid b{font-weight:600}.upgrid i{font-style:normal;color:#B6C1CE}
+.upbtns{display:flex;flex-wrap:wrap;gap:10px}.upnote{font-size:19px;color:#8D9AAB}
+.tk .chip.ice{width:64px;color:#9CC8FF;font-size:26px}.tk .chip.ice.sure{color:#FFFFFF}.icegap{flex:none;width:74px}.appt.cold{opacity:.55}
+.chip.go{background:#2E8BFF;border-color:#2E8BFF}

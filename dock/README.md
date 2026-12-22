@@ -4,7 +4,7 @@ Replaces the head unit's floating dock. Backend: MapPal (`/api/dock/*`,
 docunest/MapPal `lib/dock/`).
 
 **Car home (v2)** is being built as its own app next to Dock: `home/` (see `home/README.md`).
-Dock keeps it installed (`HomeInstaller.kt`), shares Wi-Fi/GPS, places, POIs and a few root
+Dock keeps it installed (`OwnApps.kt`), shares Wi-Fi/GPS, places, POIs and a few root
 commands with it through `HomeLink.kt` (signature-locked), and has a **Car home** button to switch.
 
 ## What it does (built for fewest taps while driving)
@@ -346,6 +346,11 @@ The stock keyboard covers the whole lower half — in Waze that's the search res
 - **iDrive**: push up/down/left/right = move to the neighbouring key, turn = next / previous key, press = type the highlighted key (bright yellow, thick white border). Handles D-pad, Enter/Centre, Tab, page/navigate keys and rotary scrolling; every hardware key it receives is logged (tag KEY) so another controller mapping can be added. `KeyGrid.kt` (tested).
 - ⚙ → Dock keyboard → **Use Dock keyboard** (root: `ime enable` + `ime set`); **Previous keyboard** switches back.
 - The floating dock button avoids the panel (not the whole transparent window).
+
+## Restart: its own small app (owner, 2026-12-22)
+`restart/` (`com.docunest.restart`, 21 KB, a module of this build): asks "Restart the head unit?" and restarts it, also when every
+launcher is broken: from its icon, a pull-down button and a pull-down line. Ways, in order: `su`, the unit's own ADB with its own key
+("Allow USB debugging?" once, at the first opening), Dock. Releases `dock-restart-v<N>`, installed by Dock (`OwnApps.kt`).
 
 ## Root without Magisk: the unit's own ADB (2026-11-13)
 

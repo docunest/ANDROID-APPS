@@ -38,18 +38,18 @@ var RadioUI = (function () {
 
   function widget() {
     var playing = !!R.playing;
-    $('stName').textContent = R.mode === 'offline' ? 'Saved songs' : (R.station || 'Radio');
-    $('stSong').textContent = R.title ? ' · ' + R.title : (R.mode === 'offline' ? ' · offline' : (R.station ? '' : ' · tap play: stations from Vilnius'));
-    $('liveDot').style.background = !playing ? '#8D9AAB' : (R.mode === 'offline' ? '#FFB27F' : (R.online ? '#3DDC97' : '#F2C46B'));
-    $('playPath').setAttribute('d', playing ? PAUSE : PLAY);
-    $('playBtn').setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    setT('stName', R.mode === 'offline' ? 'Saved songs' : (R.station || 'Radio'));
+    setT('stSong', R.title ? ' · ' + R.title : (R.mode === 'offline' ? ' · offline' : (R.station ? '' : ' · tap play: stations from Vilnius')));
+    setS('liveDot', 'background', !playing ? '#8D9AAB' : (R.mode === 'offline' ? '#FFB27F' : (R.online ? '#3DDC97' : '#F2C46B')));
+    setA('playPath', 'd', playing ? PAUSE : PLAY);
+    setA('playBtn', 'aria-label', playing ? 'Pause' : 'Play');
     $('recBtn').classList.toggle('rec', !!R.rec);
-    $('recDot').setAttribute('fill', R.rec ? '#FF6B6B' : 'none');
-    $('recBtn').setAttribute('aria-label', R.rec ? 'Recording. Tap to stop' : 'Not recording. Tap to record');
-    $('likePath').setAttribute('fill', R.fav ? '#F2C46B' : 'none');
+    setA('recDot', 'fill', R.rec ? '#FF6B6B' : 'none');
+    setA('recBtn', 'aria-label', R.rec ? 'Recording. Tap to stop' : 'Not recording. Tap to record');
+    setA('likePath', 'fill', R.fav ? '#F2C46B' : 'none');
     $('likeBtn').classList.toggle('liked', !!R.fav);
-    $('likeBtn').setAttribute('aria-label', R.fav ? 'Starred. Tap to unstar this station' : 'Star this station');
-    $('modeLab').textContent = LABELS[R.source] || 'LT';
+    setA('likeBtn', 'aria-label', R.fav ? 'Starred. Tap to unstar this station' : 'Star this station');
+    setT('modeLab', LABELS[R.source] || 'LT');
   }
 
   function kindsFor(r) {

@@ -56,12 +56,13 @@ var Panels = (function () {
   PANELS.Bookmarks = {
     title: 'Bookmarks',
     enter: function () { bmAll = false; bmQ = ''; BV.v = null; BV.sel = ''; loading.bookmarks = 0; delete data.bookmarks; load('bookmarks'); },
-    leave: function () { pvClose(); },
-    tools: function () { return bmAll ? '<button class="chip" data-less="1">◀ Short list</button>' : ''; },
-    onTool: function (e) { if (e.target.closest('[data-less]')) { bmAll = false; bmQ = ''; BV.v = null; renderPanel(); bmScroller().scrollTop = 0; } },
+    leave: function () { pvClose(); bmG = null; gHide(); },
+    tools: function () { return bmG ? '<button class="chip" data-gback="1">◀ Back</button>' : bmAll ? '<button class="chip" data-less="1">◀ Short list</button>' : ''; },
+    onTool: function (e) { if (e.target.closest('[data-gback]')) { bmG = null; gHide(); $('panelBody').innerHTML = ''; renderPanel(); return; } if (e.target.closest('[data-less]')) { bmAll = false; bmQ = ''; BV.v = null; renderPanel(); bmScroller().scrollTop = 0; } },
     render: function (body) {
       var d = data.bookmarks;
       if (PV.p) return; // a place's map is open: the rows under the finger stay
+      if (bmG) { body.innerHTML = '<div class="empty">Google Maps…</div>'; gShow(mapsUrl(bmG), body); return; }
       if (d === undefined) { body.innerHTML = wait('Loading places sent to the car…'); return; }
       if (d === null) { body.innerHTML = wait("Dock isn't answering, so the places can't be read."); return; }
       if (bmAll) {
@@ -81,6 +82,7 @@ var Panels = (function () {
       var b = e.target.closest('[data-bm]'); if (b) bmGo(bmById(b.getAttribute('data-bm')));
     }
   };
+  var bmG = null; // the place shown in Google Maps
   function bmFill() { $('bmRows').innerHTML = bmRows(bmList().slice(0, 150)) || wait('Nothing found.'); fixGaps($('bmRows')); bmDraw(); }
   function bmById(id) { return ((data.bookmarks || {}).places || []).filter(function (p) { return p.id === id; })[0]; }
 
@@ -151,7 +153,7 @@ var Panels = (function () {
         var b = e.target.closest('[data-pv]'), q = PV.p; if (!b || !q) return; var a = b.getAttribute('data-pv');
         if (a === 'go') bmGo(q);
         else if (a === 'close') pvClose();
-        else if (a === 'g') { pvClose(); var r = bodyRect(); Host.mapsBeside(q.title, q.lat, q.lng, r.left, r.top, r.right, r.bottom, window.devicePixelRatio || 1); }
+        else if (a === 'g') { pvClose(); bmG = q; renderPanel(); }
         else if (a === 'camp') { q.camp = !q.camp; if (Host && Host.placeCamp) Host.placeCamp(q.id, q.camp); PV.dirty = true; pvButtons(); }
       });
     }
@@ -234,6 +236,15 @@ var Panels = (function () {
     body.addEventListener('touchmove', function (e) { if (PV.hold && PV.hold.on && e.cancelable) e.preventDefault(); }, { passive: false });
   })();
 
+  // Google Maps' website: one browser kept loaded behind the page, only its place changes (owner, 2026-12-22).
+  function mapsUrl(p) {
+    if (/^https:\/\/www\.google\.com\/maps\//.test(p.gmaps || '')) return p.gmaps;
+    return 'https://www.google.com/maps/search/' + encodeURIComponent(p.title + (p.addr ? ', ' + p.addr : '')) + '/@' + p.lat.toFixed(6) + ',' + p.lng.toFixed(6) + ',17z';
+  }
+  var gOn = false;
+  function gShow(url, el) { if (!Host || !Host.gmap) return; var r = el.getBoundingClientRect(); gOn = true; Host.gmap(url, r.left, r.top, r.right, r.bottom, window.devicePixelRatio || 1); }
+  function gHide() { if (gOn && Host) Host.gmap('', 0, 0, 0, 0, 1); gOn = false; }
+
   // Icons that swap a map for Google Maps and back (What's here). Explore itself is explore.js.
   var G_ICON = '<span style="font-family:Barlow Condensed,sans-serif;font-size:30px;font-weight:600;color:#4285F4">G</span>';
   var OSM_ICON = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#3DDC97" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z M9 3v15 M15 6v15"></path></svg>';
@@ -252,8 +263,7 @@ var Panels = (function () {
       '<span class="d">' + esc(packs.status || '') + '</span><div class="hg10" style="margin-top:8px"><button class="chip" data-dl="1" style="height:72px;font-size:24px;padding:0 32px;background:#2E8BFF;border-color:#2E8BFF">Download now</button></div></div>';
   }
 
-  // ---- Video: the map shrinks, the real YouTube website over the widget pages ----
-  var videoSplit = null;
+  // ---- Video: the real YouTube website over the widget pages. The split stays as it is: a new size makes Waze draw itself anew (owner, 2026-12-22) ----
   // ---- Links sent to the car that aren't places: YouTube videos/playlists and web pages ----
   function mapLink(u) {
     var h = u.hostname.replace(/^www\./, '');
@@ -309,15 +319,12 @@ var Panels = (function () {
   PANELS.Video = {
     title: 'Video',
     enter: function () {
-      videoSplit = { split: S.split, priW: S.priW };
-      S.split = 4; S.priW = null; layout(true);
       videoOn = null; loading.videoapps = 0; load('videoapps'); loading.sent = 0; load('sent');
       if (videoPending) { var l = videoPending; videoPending = null; playLink(l); }
     },
     leave: function () {
       videoStop();
       if (Host) Host.videoDone(); // the radio comes back if the video paused it
-      if (videoSplit) { S.split = videoSplit.split; S.priW = videoSplit.priW; videoSplit = null; layout(true); }
     },
     tools: function () { return videoOn ? '<button class="chip" data-pick="1" style="border-color:#2E8BFF">◀ My videos</button>' : ''; },
     onTool: function (e) { if (e.target.closest('[data-pick]')) { videoStop(); renderPanel(); } },
@@ -342,14 +349,14 @@ var Panels = (function () {
     onClick: function (e) {
       var b = e.target.closest('[data-site],[data-app],[data-chrome],[data-link]'); if (!b || !Host) return;
       if (b.hasAttribute('data-link')) { playLink(PANELS.Video.links[+b.getAttribute('data-link')]); return; }
-      if (b.hasAttribute('data-chrome')) { videoOn = { name: 'Chrome' }; renderPanel(); Host.video(false, 0, 0, 0, 0, 1); Host.appBeside.apply(Host, ['com.android.chrome'].concat(videoRect())); return; }
+      if (b.hasAttribute('data-chrome')) { videoOn = { name: 'Chrome', pkg: 'com.android.chrome' }; renderPanel(); Host.video(false, 0, 0, 0, 0, 1); Host.appBeside.apply(Host, ['com.android.chrome'].concat(videoRect())); return; }
       var site = b.getAttribute('data-site');
       if (site) {
         videoOn = SITES.filter(function (s) { return s.id === site; })[0];
         renderPanel();
         setTimeout(function () { if (S.panel !== 'Video' || !videoOn) return; if (site === 'filmai') Host.films.apply(Host, [''].concat(videoRect())); else Host.videoOpen.apply(Host, [videoOn.url].concat(videoRect())); }, 350);
       } else {
-        videoOn = { name: b.querySelector('.nm').textContent }; renderPanel();
+        videoOn = { name: b.querySelector('.nm').textContent, pkg: b.getAttribute('data-app') }; renderPanel();
         Host.appBeside.apply(Host, [b.getAttribute('data-app')].concat(videoRect()));
       }
     }
@@ -365,7 +372,11 @@ var Panels = (function () {
     bridge: 'A bridge: it carries the road or railway over a river or valley.', castle: 'A castle: people lived and defended themselves here long ago.',
     lighthouse: 'A lighthouse: its light shows ships the way at night.', viewpoint: 'A viewpoint: a place with a big view over the land.',
     airport: 'An airport: planes take off and land here.' };
-  var wh = { paused: false, at: null, list: [], sel: -1, google: false, shownAt: 0 };
+  var WH_KM = 1; // what is seen driving by is close (owner, 2026-12-22); pinch out for more
+  // all: everything known around, list: what lies on the map shown. V: the owner's own view, null = WH_KM around the car.
+  var wh = { paused: false, at: null, all: [], list: [], sel: '', google: false, shownAt: 0, V: null };
+  function whKey(p) { return p.title + p.lat; }
+  function whPick() { return wh.list.filter(function (p) { return whKey(p) === wh.sel; })[0]; }
   function whBuild() {
     var wiki = data.whatshere || [], pois = (data.whpois || []).filter(function (p) { return COOL[p.layer]; });
     var items = wiki.map(function (p) { return { title: p.title, what: p.what, text: p.text, img: p.img, lat: p.lat, lng: p.lon, icon: '📖' }; });
@@ -375,7 +386,7 @@ var Panels = (function () {
     });
     items.forEach(function (p) { p.m = dist(p.lat, p.lng); });
     items.sort(function (a, b) { return a.m - b.m; });
-    wh.list = items.slice(0, 40);
+    wh.all = items;
   }
   function whLoad() {
     if (!H.pos) return;
@@ -383,17 +394,27 @@ var Panels = (function () {
     loading.whatshere = 0; loading.whpois = 0; load('whatshere');
     if (Host && !loading.whpois) { loading.whpois = 1; Host.panelLoad('whpois'); }
   }
+  /** The view shown now: the owner's, or WH_KM to each side of the car. */
+  function whView(el) {
+    if (wh.V) return wh.V;
+    var c = wh.paused && wh.at ? wh.at : H.pos; if (!c) return null;
+    var z = Math.log(156543.03 * Math.cos(c[0] * Math.PI / 180) * Math.min(el.clientWidth, el.clientHeight) / (WH_KM * 2000)) / Math.LN2;
+    return { z: z, cx: lon2x(c[1], z), cy: lat2y(c[0], z) };
+  }
+  function whInView() {
+    var el = $('whMap'), v = el && el.clientWidth && whView(el); if (!v) return;
+    wh.list = wh.all.filter(function (p) { return Math.abs(lon2x(p.lng, v.z) - v.cx) < el.clientWidth / 2 - 8 && Math.abs(lat2y(p.lat, v.z) - v.cy) < el.clientHeight / 2 - 8; }).slice(0, 40);
+  }
+  /** Nothing on this map: out to the nearest one. */
+  function whNearest() { var p = wh.all[0], el = $('whMap'); if (!p || !el) return; wh.V = Panels.fitView([[p.lat, p.lng], [H.pos[0], H.pos[1]]], el.clientWidth, el.clientHeight, 50, 50, 50, 16); whShow(); }
+  function whShow() { whInView(); whList(); whMap(); var b = $('whFit'); if (b) b.style.display = wh.V ? 'flex' : 'none'; }
   function whMap() {
     var el = $('whMap'); if (!el || wh.google) return;
-    var pts = wh.list.slice(0, 20), c = wh.paused && wh.at ? wh.at : (H.pos ? [H.pos[0], H.pos[1]] : null); if (!c) return;
-    var la0 = c[0], la1 = c[0], lo0 = c[1], lo1 = c[1];
-    pts.forEach(function (p) { la0 = Math.min(la0, p.lat); la1 = Math.max(la1, p.lat); lo0 = Math.min(lo0, p.lng); lo1 = Math.max(lo1, p.lng); });
-    var z = 16;
-    while (z > 8 && (lon2x(lo1, z) - lon2x(lo0, z) > el.clientWidth - 60 || lat2y(la0, z) - lat2y(la1, z) > el.clientHeight - 60)) z--;
-    var m = drawTiles(el, z, (lon2x(lo0, z) + lon2x(lo1, z)) / 2, (lat2y(la0, z) + lat2y(la1, z)) / 2);
+    var pts = wh.list.slice(0, 30), v = whView(el); if (!v) return;
+    var m = drawTiles(el, v.z, v.cx, v.cy);
     var svg = '', top = '';
     pts.forEach(function (p, i) {
-      var q = m.p(p.lat, p.lng), on = i === wh.sel;
+      var q = m.p(p.lat, p.lng), on = whKey(p) === wh.sel;
       var pin = '<circle cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="' + (on ? 22 : 16) + '" fill="' + (on ? '#2E8BFF' : '#0B1017') + '" stroke="' + (on ? '#FFFFFF' : '#F2C46B') + '" stroke-width="3"></circle>' +
         '<text x="' + q[0].toFixed(1) + '" y="' + (q[1] + 7).toFixed(1) + '" font-size="20" font-weight="600" fill="#E6ECF3" text-anchor="middle">' + (i + 1) + '</text>';
       if (on) top = pin; else svg += pin; // the picked place is drawn last, on top of its neighbours
@@ -405,10 +426,14 @@ var Panels = (function () {
   function whList() {
     var el = $('whList'); if (!el) return;
     var keep = el.scrollTop; // live refreshes must not throw you back to the top of the list
-    if (data.whatshere === undefined && !wh.list.length) { el.innerHTML = wait('Looking around…'); return; }
-    if (!wh.list.length) { el.innerHTML = wait('Nothing special found around here (or no signal yet).'); return; }
+    if (data.whatshere === undefined && !wh.all.length) { el.innerHTML = wait('Looking around…'); return; }
+    if (!wh.list.length) {
+      var n = wh.all[0];
+      el.innerHTML = n ? wait('Nothing special ' + (wh.V ? 'on this map' : 'within ' + WH_KM + ' km') + '. The nearest: ' + n.title + ', ' + where(n.lat, n.lng) + '.') + '<button class="chip bmmore" data-near="1">Show it</button>' : wait('Nothing special found around here (or no signal yet).');
+      return;
+    }
     el.innerHTML = '<div class="vg10">' + wh.list.map(function (p, i) {
-      return '<div class="card ph' + (i === wh.sel ? ' sel' : '') + '" data-i="' + i + '" role="button" tabindex="0">' +
+      return '<div class="card ph' + (whKey(p) === wh.sel ? ' sel' : '') + '" data-i="' + i + '" role="button" tabindex="0">' +
         (p.img ? '<img alt="" src="' + esc(p.img) + '">' : '<span class="noimg">' + p.icon + '</span>') +
         '<div class="tx"><span class="t ell">' + (i + 1) + '. ' + esc(p.title) + '</span><span class="d ell">' + esc([p.what, where(p.lat, p.lng)].filter(Boolean).join(' · ')) + '</span><span class="i">' + esc(p.text) + '</span></div>' +
         '<button class="chip" data-go="' + i + '" style="flex:none">Go</button></div>';
@@ -416,14 +441,21 @@ var Panels = (function () {
     el.scrollTop = keep;
   }
   function whShowGoogle(p) {
-    var el = $('whMap'); if (!el || !Host) return; var r = el.getBoundingClientRect();
-    wh.google = true; Host.mapsBeside(p.title, p.lat, p.lng, r.left, r.top, r.right, r.bottom, window.devicePixelRatio || 1);
+    var el = $('whMap'); if (!el || !Host) return;
+    wh.google = true; gShow(mapsUrl(p), el);
     el.innerHTML = '<div class="empty">Google Maps…</div>'; el.removeAttribute('data-k');
+  }
+  function whChoose(p) {
+    wh.sel = whKey(p);
+    // Picking a place means exploring it: hold the list so it doesn't move away.
+    if (!wh.paused) { wh.paused = true; $('panelTools').innerHTML = PANELS["What's here"].tools(); }
+    if (wh.google) whShowGoogle(p); else whMap();
+    whList(); var c = document.querySelector('#whList .sel'); if (c) c.scrollIntoView({ block: 'nearest' });
   }
   PANELS["What's here"] = {
     title: "What's here",
-    enter: function () { wh.sel = -1; wh.google = false; delete data.whatshere; delete data.whpois; wh.list = []; whLoad(); },
-    leave: function () { if (Host) Host.closeBeside(); wh.google = false; },
+    enter: function () { wh.sel = ''; wh.V = null; wh.google = false; delete data.whatshere; delete data.whpois; wh.all = []; wh.list = []; whLoad(); },
+    leave: function () { gHide(); wh.google = false; },
     tools: function () {
       return '<button class="chip" data-pause="1" style="border-color:' + (wh.paused ? '#FF8A3D' : '#3DDC97') + '">' + (wh.paused ? '▶ Paused: tap for live' : '⏸ Live: pause') + '</button>' +
         '<button class="chip" data-gmap="1" aria-label="' + (wh.google ? 'Back to our map' : 'Show Google Maps here') + '" style="width:56px;padding:0;justify-content:center;border-color:#2E8BFF">' + (wh.google ? OSM_ICON : G_ICON) + '</button>';
@@ -431,30 +463,35 @@ var Panels = (function () {
     onTool: function (e) {
       if (e.target.closest('[data-pause]')) { wh.paused = !wh.paused; if (!wh.paused) whLoad(); renderPanel(); return; }
       if (e.target.closest('[data-gmap]')) {
-        if (wh.google) { wh.google = false; if (Host) Host.closeBeside(); renderPanel(); }
-        else whShowGoogle(wh.list[wh.sel] || { title: 'Here', lat: H.pos[0], lng: H.pos[1] }), renderPanel();
+        if (wh.google) { wh.google = false; gHide(); $('whMap').innerHTML = ''; renderPanel(); }
+        else whShowGoogle(whPick() || { title: 'Here', lat: H.pos[0], lng: H.pos[1], gmaps: 'https://www.google.com/maps/@' + H.pos[0].toFixed(6) + ',' + H.pos[1].toFixed(6) + ',16z' }), renderPanel();
       }
     },
     render: function (body) {
       if (!H.pos) { body.innerHTML = wait("Waiting for the car's position…"); return; }
-      if (!$('whMap')) body.innerHTML = '<div style="display:flex;flex-direction:column;height:100%"><div id="whMap" class="osm" style="flex:0 0 45%;border-radius:16px"></div><div id="whList" class="scrolly" style="flex:1;min-height:0;margin-top:10px"></div></div>';
+      if (!$('whMap')) {
+        body.innerHTML = '<div style="display:flex;flex-direction:column;height:100%"><div style="position:relative;flex:0 0 52%"><div id="whMap" class="osm" style="height:100%;border-radius:16px"></div><button id="whFit" class="chip mapctr" data-whfit="1" style="display:none">' + WH_KM + ' km around</button></div><div id="whList" class="scrolly" style="flex:1;min-height:0;margin-top:10px"></div></div>';
+        mapGestures($('whMap'), function () { return wh.google ? null : whView($('whMap')); }, function (v) { wh.V = v; whShow(); }, 5, 18, { free: true, tap: function (x, y) {
+          var v = whView($('whMap')), el = $('whMap'), best = null, bd = 44; if (!v) return;
+          wh.list.forEach(function (p) { var d = Math.sqrt(Math.pow(lon2x(p.lng, v.z) - v.cx + el.clientWidth / 2 - x, 2) + Math.pow(lat2y(p.lat, v.z) - v.cy + el.clientHeight / 2 - y, 2)); if (d < bd) { bd = d; best = p; } });
+          if (best) whChoose(best);
+        } });
+      }
       if (!wh.paused) whBuild();
-      whList(); whMap(); wh.shownAt = Date.now();
+      if (wh.google) whList(); else whShow(); wh.shownAt = Date.now();
     },
     onClick: function (e) {
+      if (e.target.closest('[data-whfit]')) { wh.V = null; whShow(); return; }
+      if (e.target.closest('[data-near]')) { whNearest(); return; }
       var g = e.target.closest('[data-go]');
       if (g && Host) { var p = wh.list[+g.getAttribute('data-go')]; Host.navigate(p.title, '', p.lat, p.lng); closePanel(); return; }
       var b = e.target.closest('[data-i]'); if (!b) return;
-      wh.sel = +b.getAttribute('data-i');
-      // Picking a place means exploring it: hold the list so it doesn't move away.
-      if (!wh.paused) { wh.paused = true; $('panelTools').innerHTML = PANELS["What's here"].tools(); }
-      if (wh.google) whShowGoogle(wh.list[wh.sel]); else { $('whMap').removeAttribute('data-k'); whMap(); }
-      whList();
+      whChoose(wh.list[+b.getAttribute('data-i')]);
     },
     /** Live: new places when the car has moved ~700 m, distances and the map every few seconds. */
     tick: function () {
       if (!H.pos) return;
-      if (!wh.paused && (!wh.at || dist(wh.at[0], wh.at[1]) > 700)) whLoad();
+      if (!wh.paused && (!wh.at || dist(wh.at[0], wh.at[1]) > 400)) whLoad();
       if (!wh.paused && Date.now() - wh.shownAt > 5000) renderPanel();
     }
   };
@@ -495,7 +532,8 @@ var Panels = (function () {
     sentLinks: sentLinks, fitView: fitView, packsView: packsView, askPacks: askPacks,
     packsInstall: function () { Host.dockDo('packsInstall'); packs = null; packsAsked = 0; askPacks(); },
     /** The zones changed size: Bookmarks may get or lose its map. */
-    resize: function () { Explore.resize(); if (S.panel === 'Video' && videoOn && videoOn.id === 'filmai' && Host) Host.films.apply(Host, [''].concat(videoRect())); if (S.panel === 'Bookmarks' && !PV.p) { BV.v = null; renderPanel(); } },
+    mapsUrl: mapsUrl, gShow: gShow, gHide: gHide,
+    resize: function () { Explore.resize(); if (S.panel === 'Video' && videoOn && Host) { if (videoOn.id === 'filmai') Host.films.apply(Host, [''].concat(videoRect())); else if (videoOn.pkg) Host.appBeside.apply(Host, [videoOn.pkg].concat(videoRect())); else if (Host.videoMove) Host.videoMove.apply(Host, videoRect()); } if (S.panel === "What's here") renderPanel(); if (S.panel === 'Bookmarks' && !PV.p) { BV.v = null; renderPanel(); } },
     /** Back key: a held place's map goes first. */
     closePlace: function () { if (!PV.p) return false; pvClose(); return true; },
     /** From the radio's Videos list: open Video and play it there. */

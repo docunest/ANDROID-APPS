@@ -246,7 +246,14 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
     override fun onResume() {
         super.onResume()
         immersive()
-        AppList.invalidate() // apps may have been installed meanwhile
+    }
+
+    /** Very little memory left: a hidden Google Maps goes first (it comes back with the next place). */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        val v = gmap ?: return
+        if (level < android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL || level == android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN || v.visibility == View.VISIBLE) return
+        rootView.removeView(v); v.destroy(); gmap = null
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -303,6 +310,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
 
     /** Google Maps' website in Explore's own column: one place's card with photos, hours and reviews. */
     private var gmap: WebView? = null
+    private val appNames = HashMap<String, String>()
 
     /** [push], but an error there is logged instead of closing Car home. */
     private fun safePush() = runCatching { push() }.onFailure { HomeLog.add("HOME", "update failed: ${it.javaClass.simpleName} ${it.message}") }
@@ -347,6 +355,8 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         val avg15 = trip.avg15Kmh(now)
         // Where Waze is heading (Dock reads it from Waze), every 5 s.
         if (pushCount % 4 == 0) load.tick()
+        // Waze closed or crashed: no black map area until somebody restarts it (seen on the emulator, 2026-12-22).
+        if (pushCount % 10 == 9 && restartAt == 0L) embed.watch { routeRestored = false }
         s.put("load", load.state)
         if (pushCount++ % 5 == 0) dockTrip = DockLink.call(this, "trip")?.getString("json")?.let { runCatching { JSONObject(it) }.getOrNull() }
         val dt = dockTrip
@@ -447,7 +457,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         val zPkg = if (embed.failed == null) embed.pkg ?: zone.pkg else zone.pkg
         val zMethod = if (embed.failed == null && embed.pkg != null) embed.method else zone.method
         s.put("zone", JSONObject().put("pkg", zPkg).put("method", zMethod).put("embedded", embed.active)
-            .put("name", runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(zPkg, 0)).toString() }.getOrDefault(zPkg)))
+            .put("name", appNames.getOrPut(zPkg) { runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(zPkg, 0)).toString() }.getOrDefault(zPkg) }))
         s.put("log", JSONArray(HomeLog.tail(12)))
         if (dest != null) dt?.optJSONArray("route")?.let { r ->
             val pts = (0 until r.length()).map { r.getJSONArray(it).let { p -> p.getDouble(0) to p.getDouble(1) } }
@@ -602,18 +612,16 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
             io.post { DockLink.call(this@HomeActivity, "category", "$id ${if (camp) "camp" else "other"}") }
         }
 
-        @JavascriptInterface fun tapPrimary() { if (!embed.active) zone.bringToFront() }
+        @JavascriptInterface fun tapPrimary() { if (!embed.active) zone.bringToFront() else main.post { embed.reopen() } }
 
         @JavascriptInterface
         fun setPrimary(pkg: String, l: Double, t: Double, r: Double, b: Double, dpr: Double) {
-            val loc = IntArray(2)
-            main.post {
-                web.getLocationOnScreen(loc)
-                placeZone(Rect((l * dpr).toInt() + loc[0], (t * dpr).toInt() + loc[1], (r * dpr).toInt() + loc[0], (b * dpr).toInt() + loc[1]), pkg)
-            }
+            io.post { Frozen.wake(this@HomeActivity, pkg); main.post { placeZone(rectOf(l, t, r, b, dpr), pkg) } }
         }
 
         @JavascriptInterface fun apps(): String = AppList.json(this@HomeActivity)
+        /** Moves when an app was added, removed or updated: only then the page reads the list again. */
+        @JavascriptInterface fun appsVer(): Int = AppList.version(this@HomeActivity)
 
         /** Menu "DVR": the car's camera video, as the KSW launcher's DVR button does (Dock runs it as root). */
         @JavascriptInterface
@@ -627,10 +635,10 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         /** Any other app: full screen, as usual (Video and embedding come later). */
         @JavascriptInterface
         fun openApp(pkg: String, cls: String) {
-            main.post {
+            io.post { Frozen.wake(this@HomeActivity, pkg); main.post {
                 runCatching { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(pkg, cls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                     .onFailure { HomeLog.add("APPS", "can't open $pkg: ${it.message}") }
-            }
+            } }
         }
 
         /** Tapping the Wi-Fi or GPS pill: Dock starts fixing right away (SPEC §2). */
@@ -720,21 +728,13 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
             }
         }
 
-        /** Explore: the place in Google Maps beside the map, in the secondary area (SPEC §4 exception). */
-        @JavascriptInterface
-        fun mapsBeside(name: String, lat: Double, lng: Double, l: Double, t: Double, r: Double, b: Double, dpr: Double) {
-            val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("geo:$lat,$lng?q=$lat,$lng(${android.net.Uri.encode(name)})")).setPackage(MAPS)
-            val rect = rectOf(l, t, r, b, dpr)
-            main.post { beside.place(rect, MAPS, i) }
-        }
-
         /** Video: another video app over the widget pages. */
         @JavascriptInterface
         fun appBeside(pkg: String, l: Double, t: Double, r: Double, b: Double, dpr: Double) {
             // Only Video opens apps beside the map (Chrome, video apps): no radio underneath.
             com.docunest.dock.home.radio.Radio.pause()
             val rect = rectOf(l, t, r, b, dpr)
-            main.post { beside.place(rect, pkg) }
+            io.post { Frozen.wake(this@HomeActivity, pkg); main.post { beside.place(rect, pkg) } }
         }
 
         /** Video → FI in the given rectangle of the page; again = a new place or size. [link]: something sent to the car for it, or "". */
@@ -759,27 +759,36 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
             }
         }
 
-        /** Google Maps (the website) at a place, in the given rectangle of the page; "" closes it. */
+        /**
+         * Google Maps (the website) at a place, in the given rectangle of the page; "" hides it. One browser for all of
+         * Car home, kept loaded while hidden: the next place is only a new page in it. Shown once that page is there.
+         */
         @JavascriptInterface
         fun gmap(url: String, l: Double, t: Double, r: Double, b: Double, dpr: Double) {
             if (url.isNotEmpty() && !url.startsWith("https://www.google.com/maps/")) return
             main.post {
-                if (url.isEmpty()) { android.webkit.CookieManager.getInstance().flush(); gmap?.let { rootView.removeView(it); it.destroy() }; gmap = null; return@post }
-                val v = gmap ?: WebView(this@HomeActivity).also { w ->
-                    w.settings.javaScriptEnabled = true
-                    w.settings.domStorageEnabled = true
-                    w.settings.setGeolocationEnabled(false)
-                    w.settings.setSupportMultipleWindows(false)
-                    w.webViewClient = object : WebViewClient() {
-                        // "Open in the app" links (intent:, geo:) would throw the user out of Car home.
-                        override fun shouldOverrideUrlLoading(view: WebView, req: android.webkit.WebResourceRequest) = req.url.scheme != "https"
-                    }
-                    gmap = w; rootView.addView(w)
-                }
-                if (v.tag != url) { v.tag = url; v.loadUrl(url) }
+                if (url.isEmpty()) { android.webkit.CookieManager.getInstance().flush(); gmap?.let { it.visibility = View.GONE; it.onPause() }; return@post }
+                val v = gmap ?: gmapNew()
                 val rect = rectOf(l, t, r, b, dpr)
                 v.layoutParams = android.widget.FrameLayout.LayoutParams(rect.width(), rect.height()).apply { leftMargin = rect.left; topMargin = rect.top }
+                v.onResume()
+                if (v.tag == url) { v.visibility = View.VISIBLE; return@post }
+                v.tag = url; v.visibility = View.INVISIBLE; v.loadUrl(url)
+                v.postDelayed({ if (v.tag == url && v.visibility == View.INVISIBLE) v.visibility = View.VISIBLE }, 5000) // slow internet: what there is
             }
+        }
+        private fun gmapNew() = WebView(this@HomeActivity).also { w ->
+            w.settings.javaScriptEnabled = true
+            w.settings.domStorageEnabled = true
+            w.settings.setGeolocationEnabled(false)
+            w.settings.setSupportMultipleWindows(false)
+            w.setBackgroundColor(0xFF0B1017.toInt())
+            w.webViewClient = object : WebViewClient() {
+                // "Open in the app" links (intent:, geo:) would throw the user out of Car home.
+                override fun shouldOverrideUrlLoading(view: WebView, req: android.webkit.WebResourceRequest) = req.url.scheme != "https"
+                override fun onPageCommitVisible(view: WebView, url: String?) { if (view.visibility == View.INVISIBLE) view.visibility = View.VISIBLE }
+            }
+            gmap = w; rootView.addView(w)
         }
 
         /** Panel closed: the window beside the map goes behind Car home again. */
@@ -830,6 +839,12 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
             }
         }
 
+        /** The zones changed size while a website plays: only its place, not its page. */
+        @JavascriptInterface
+        fun videoMove(l: Double, t: Double, r: Double, b: Double, dpr: Double) {
+            main.post { val rect = rectOf(l, t, r, b, dpr); video?.layoutParams = android.widget.FrameLayout.LayoutParams(rect.width(), rect.height()).apply { leftMargin = rect.left; topMargin = rect.top } }
+        }
+
         /** A web link sent to the car: Chrome (else the default browser) in the secondary area. */
         @JavascriptInterface
         fun urlBeside(url: String, l: Double, t: Double, r: Double, b: Double, dpr: Double) {
@@ -846,7 +861,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         /** Dock data for a page, off the page's thread: gps | packs | trip. Answered with onDock(name, json). */
         @JavascriptInterface
         fun dockLoad(name: String) {
-            if (name !in setOf("gps", "packs", "trip", "wifi")) return
+            if (name !in setOf("gps", "packs", "trip", "wifi", "ownApps")) return
             // Not behind the radio's and the weather's downloads: those hang exactly when the Wi-Fi page is needed.
             (if (name == "wifi") io else radioIo).post {
                 var json = DockLink.call(this@HomeActivity, name)?.getString("json") ?: "null"
@@ -881,6 +896,23 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
                 val ok = (if (pkg.isEmpty()) DockLink.call(this@HomeActivity, "tasksFree") else DockLink.call(this@HomeActivity, "taskStop", pkg))?.getBoolean("ok") ?: false
                 if (!ok) HomeLog.add("LOAD", "not stopped: $pkg")
                 tasks()
+            }
+        }
+
+        /** Task manager: [how] = "freeze" (can't start by itself any more, still opens from Apps) or "unfreeze". */
+        @JavascriptInterface
+        fun taskFreeze(pkg: String, how: String) {
+            if (how != "freeze" && how != "unfreeze") return
+            io.post { HomeLog.add("LOAD", "$how $pkg: ${DockLink.call(this@HomeActivity, how, pkg)?.getBoolean("ok") ?: "Dock too old?"}"); tasks() }
+        }
+
+        // ---- Updates page: the owner's own apps, the HOME screen, restarts (Dock does them) ----
+        @JavascriptInterface
+        fun ownDo(what: String, arg: String) {
+            if (what !in setOf("ownCheck", "ownUpdate", "homeScreen", "homeRestart", "reboot")) return
+            io.post {
+                val r = DockLink.call(this@HomeActivity, what, arg)
+                HomeLog.add("HOME", "$what $arg: ${if (r == null) "Dock can't (${DockLink.lastError ?: "too old"})" else r.get("ok") ?: "asked"}")
             }
         }
 
@@ -1013,7 +1045,6 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
     }
 
     companion object {
-        const val MAPS = "com.google.android.apps.maps"
         const val CHROME = "com.android.chrome"
         private const val YT_TOGGLE = "(function(){var v=document.querySelector('video');if(!v)return;if(v.paused)v.play();else v.pause();})()"
         private const val YT_NEXT = "(function(){var b=document.querySelector('button[aria-label*=\"Next\" i],.ytp-next-button');" +

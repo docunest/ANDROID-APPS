@@ -3,6 +3,11 @@
 'use strict';
 var Host = window.Host || null; // null in a desktop browser: the page still draws, with no data
 var $ = function (id) { return document.getElementById(id); };
+if (!Host) document.body.classList.add('nohost');
+// Every second the app sends its state: only what differs is written, or the whole screen is drawn again for nothing.
+function setT(el, t) { if (typeof el === 'string') el = $(el); t = String(t); if (el.textContent !== t) el.textContent = t; }
+function setA(el, a, v) { if (typeof el === 'string') el = $(el); v = String(v); if (el.getAttribute(a) !== v) el.setAttribute(a, v); }
+function setS(el, p, v) { if (typeof el === 'string') el = $(el); if (el.getAttribute('data-s-' + p) !== v) { el.setAttribute('data-s-' + p, v); el.style[p] = v; } }
 var H = {}; // last state from the app
 var S = { page: 0, back: 0, split: 1, priW: null, panel: null, rail: 'Home', appsEdit: false, mapW: 0 };
 try { var saved = JSON.parse(localStorage.getItem('home') || '{}'); if (saved.split != null) S.split = saved.split; if (saved.priW != null) S.priW = saved.priW; } catch (e) {}
@@ -234,17 +239,23 @@ function drawTiles(el, z, cx, cy, extra) {
   var key = z.toFixed(3) + ':' + Math.round(ox / 32) + ':' + Math.round(oy / 32) + ':' + w + 'x' + h + (extra || '');
   if (el.getAttribute('data-k') !== key) {
     el.setAttribute('data-k', key);
-    var html = '', n = Math.pow(2, zi);
+    var n = Math.pow(2, zi), mv = el.querySelector('.mv'), had = {}, sv = '<svg width="' + w + '" height="' + h + '"></svg>';
+    if (!mv) { el.innerHTML = '<div class="mv"><div class="tl"></div>' + sv + '</div>'; mv = el.querySelector('.mv'); }
+    var old = mv.querySelector('svg'); setA(old, 'width', w); setA(old, 'height', h);
+    // Pictures already loaded stay and only move: loading them again blinks and costs.
+    var tl = mv.firstChild, put = function (cls, src, l, t, r, b) {
+      var k = cls + src + '@' + r[0], im = had[k]; if (im) delete had[k]; else { im = document.createElement('img'); im.alt = ''; if (cls) im.className = cls; im.src = src; im.setAttribute('data-t', k); tl.appendChild(im); }
+      im.style.cssText = 'left:' + l + 'px;top:' + t + 'px;width:' + r[1] + 'px;height:' + b + 'px';
+    };
+    Array.prototype.forEach.call(tl.children, function (im) { had[im.getAttribute('data-t')] = im; });
     for (var tx = Math.floor(ox / ts); tx * ts < ox + w; tx++) for (var ty = Math.floor(oy / ts); ty * ts < oy + h; ty++) {
       if (ty < 0 || ty >= n) continue;
-      var wx = ((tx % n) + n) % n;
-      var l = Math.round(tx * ts - ox), t = Math.round(ty * ts - oy);
-      var at = 'style="left:' + l + 'px;top:' + t + 'px' + ';width:' + (Math.round((tx + 1) * ts - ox) - l + 1) + 'px;height:' + (Math.round((ty + 1) * ts - oy) - t + 1) + 'px' + '">';
-      html += '<img alt="" src="https://tile.openstreetmap.org/' + zi + '/' + wx + '/' + ty + '.png" ' + at;
-      if (extra) html += '<img alt="" class="rain" src="' + extra.replace('{z}', zi).replace('{x}', wx).replace('{y}', ty) + '" ' + at;
+      var wx = ((tx % n) + n) % n, l = Math.round(tx * ts - ox), t = Math.round(ty * ts - oy);
+      var size = [tx, Math.round((tx + 1) * ts - ox) - l + 1], tall = Math.round((ty + 1) * ts - oy) - t + 1;
+      put('', 'https://tile.openstreetmap.org/' + zi + '/' + wx + '/' + ty + '.png', l, t, size, tall);
+      if (extra) put('rain', extra.replace('{z}', zi).replace('{x}', wx).replace('{y}', ty), l, t, size, tall);
     }
-    html += '<svg width="' + w + '" height="' + h + '"></svg>';
-    el.innerHTML = '<div class="mv">' + html + '</div>';
+    Object.keys(had).forEach(function (k) { tl.removeChild(had[k]); });
   }
   return { svg: el.querySelector('svg'), p: function (lat, lon) { return [lon2x(lon, z) - ox, lat2y(lat, z) - oy]; } };
 }
@@ -412,8 +423,8 @@ function lmTick() {
   var d = lmDest(), left = H.trip && H.trip.leftKm, b = $('lmBtn');
   if (LM && LM.key !== lmKey() && d) lmStop(); // Waze forgets the destination on arrival: the picture stays then
   if (!LM && d && left != null && left <= LM_KM && left > 0.15 && lmOff !== lmKey()) lmStart();
-  b.style.display = d || LM ? '' : 'none'; b.classList.toggle('on', !!LM); b.setAttribute('aria-pressed', LM ? 'true' : 'false');
-  b.textContent = LM ? '✕ ' + (left != null ? (left < 0.95 ? Math.round(left * 20) * 50 + ' m' : left.toFixed(1) + ' km') + ' to go' : 'Last 5 km') : '🏁 Last 5 km';
+  b.style.display = d || LM ? '' : 'none'; b.classList.toggle('on', !!LM); setA(b, 'aria-pressed', LM ? 'true' : 'false');
+  setT(b, LM ? '✕ ' + (left != null ? (left < 0.95 ? Math.round(left * 20) * 50 + ' m' : left.toFixed(1) + ' km') + ' to go' : 'Last 5 km') : '🏁 Last 5 km');
   $('travelMap').parentNode.classList.toggle('lm', !!LM); // no numbers over the kid's map
   if (LM && H.pos) { var l = LM.trail[LM.trail.length - 1], p = [H.pos[0], H.pos[1]]; if (!l || metres(l, p) > 4) LM.trail.push(p); }
 }
@@ -444,7 +455,8 @@ function drawTravel(force) {
   var el = $('travelMap'); if (!el.clientWidth || !H.pos || S.page !== 0) return;
   loadDrives();
   // Redraw only when something moved (it's on screen all the time).
-  var k = DRV.p + ':' + DRV.t + ':' + route.length + ':' + H.pos[0].toFixed(LM ? 5 : 4) + ':' + H.pos[1].toFixed(LM ? 5 : 4) + ':' + el.clientWidth + ':' + (H.height ? H.height.short : '') + ':' + (TV ? TV.z + ',' + Math.round(TV.cx) + ',' + Math.round(TV.cy) : '');
+  var kz = LM || !travelView ? 17 : Math.min(17, travelView.z + 1); // half a pixel of the map as it's zoomed now
+  var k = DRV.p + ':' + DRV.t + ':' + route.length + ':' + Math.round(lon2x(H.pos[1], kz)) + ':' + Math.round(lat2y(H.pos[0], kz)) + ':' + el.clientWidth + ':' + (H.height ? H.height.short : '') + ':' + (TV ? TV.z + ',' + Math.round(TV.cx) + ',' + Math.round(TV.cy) : '');
   if (!force && k === travelKey) return; travelKey = k;
   // Frame: this start's drive + the route left + the car.
   var pts = [[H.pos[0], H.pos[1]]].concat(route);
@@ -548,14 +560,14 @@ $('panelBody').addEventListener('click', function (e) { var p = PANELS[S.panel];
 window.hostBack = function () { if (window.Panels && Panels.closePlace && Panels.closePlace()) return true; if (S.panel) closePanel(); else if (S.page) scrollToPage(S.back && S.back !== S.page ? S.back : 0); return true; };
 
 // Apps: every app on the unit, with an edit mode to hide and reorder (SPEC §2, §4).
-var apps = null, appOrder = [], appHidden = [];
+var apps = null, appsVer = -1, appOrder = [], appHidden = [];
 try { var ao = JSON.parse(localStorage.getItem('apps') || '{}'); appOrder = ao.order || []; appHidden = ao.hidden || []; } catch (e) {}
 function saveApps() { try { localStorage.setItem('apps', JSON.stringify({ order: appOrder, hidden: appHidden })); } catch (e) {} }
 function appList() {
   if (!apps) {
     try { apps = Host ? JSON.parse(Host.apps()) : []; } catch (e) { apps = []; }
     // Settings is one of the apps (SPEC §2): all of Car home's settings live there.
-    apps.unshift({ pkg: 'carhome', cls: 'settings', name: 'Car home settings', builtin: 'Settings' });
+    apps.unshift({ pkg: 'carhome', cls: 'settings', name: 'Car home settings', builtin: 'Settings' }, { pkg: 'carhome', cls: 'updates', name: 'Updates and restart', builtin: 'Updates' });
   }
   var byPkg = {}; apps.forEach(function (a) { byPkg[a.pkg + '/' + a.cls] = a; });
   var keys = appOrder.filter(function (k) { return byPkg[k]; });
@@ -565,7 +577,7 @@ function appList() {
 }
 PANELS.Apps = {
   title: 'Apps',
-  enter: function () { apps = null; },
+  enter: function () { var v = Host && Host.appsVer ? Host.appsVer() : 0; if (v !== appsVer) { apps = null; appsVer = v; } },
   tools: function () { return '<button class="chip" data-t="dock">Old Dock</button><button class="chip" data-t="edit" style="border-color:' + (S.appsEdit ? '#2E8BFF' : 'rgba(255,255,255,0.14)') + '">' + (S.appsEdit ? 'Done' : 'Edit') + '</button>'; },
   onTool: function (e) {
     var b = e.target.closest('[data-t]'); if (!b) return;
@@ -577,8 +589,8 @@ PANELS.Apps = {
     var pri = H.zone ? H.zone.pkg : '';
     body.innerHTML = '<div class="appgrid">' + list.map(function (a) {
       var k = a.pkg + '/' + a.cls, hid = appHidden.indexOf(k) >= 0;
-      return '<div class="appt' + (a.pkg === pri ? ' pri' : '') + (hid ? ' hid' : '') + (S.appsEdit ? ' edit' : '') + '" data-k="' + esc(k) + '">' +
-        '<button class="open" data-a="open" aria-label="Open ' + esc(a.name) + '">' + (a.icon ? '<img alt="" src="' + a.icon + '">' : '<span class="mono96" style="width:56px;height:56px;border-radius:15px;font-size:28px;background:#8D9AAB">' + esc(a.name.charAt(0)) + '</span>') + '<span class="nm ell">' + esc(a.name) + '</span></button>' +
+      return '<div class="appt' + (a.pkg === pri ? ' pri' : '') + (hid ? ' hid' : '') + (a.frozen ? ' cold' : '') + (S.appsEdit ? ' edit' : '') + '" data-k="' + esc(k) + '">' +
+        '<button class="open" data-a="open" aria-label="Open ' + esc(a.name) + '">' + (a.icon ? '<img alt="" src="' + a.icon + '">' : '<span class="mono96" style="width:56px;height:56px;border-radius:15px;font-size:28px;background:#8D9AAB">' + esc(a.name.charAt(0)) + '</span>') + '<span class="nm ell">' + (a.frozen ? '❄ ' : '') + esc(a.name) + '</span></button>' +
         (S.appsEdit ? '<div class="ed"><button data-a="left" aria-label="Move ' + esc(a.name) + ' earlier">◀</button><button class="h" data-a="hide">' + (hid ? 'Show' : 'Hide') + '</button><button data-a="right" aria-label="Move ' + esc(a.name) + ' later">▶</button></div>' : '') +
         '</div>';
     }).join('') + '</div>';
@@ -615,7 +627,7 @@ function setPrimary(pkg) {
 }
 
 // ---------- Live state from the app ----------
-function setBars(el, n) { el.classList.remove('lit1', 'lit2', 'lit3'); if (n > 0) el.classList.add('lit' + n); }
+function setBars(el, n) { [1, 2, 3].forEach(function (k) { el.classList.toggle('lit' + k, k === n); }); }
 window.onHost = function (json) {
   try { H = JSON.parse(json); } catch (e) { return; }
   if (H.path) path = H.path;
@@ -631,34 +643,34 @@ window.onHost = function (json) {
   Array.prototype.forEach.call(document.querySelectorAll('.gpsIcon'), function (el) { setBars(el, g.bars || 0); });
   $('wifiBtn').classList.toggle('weak', (w.bars || 0) <= 1);
   $('gpsBtn').classList.toggle('weak', (g.bars || 0) <= 1);
-  $('wifiBtn').setAttribute('aria-label', 'Wi-Fi: ' + (w.label || '') + '. Tap for networks and fixing');
-  $('gpsBtn').setAttribute('aria-label', 'GPS: ' + (g.label || '') + '. Tap to open GPS and start fixing');
-  $('gpsWord').textContent = g.word || '–';
-  $('gpsDetail').textContent = g.detail || 'Reception as measured by the Dock app';
+  setA('wifiBtn', 'aria-label', 'Wi-Fi: ' + (w.label || '') + '. Tap for networks and fixing');
+  setA('gpsBtn', 'aria-label', 'GPS: ' + (g.label || '') + '. Tap to open GPS and start fixing');
+  setT('gpsWord', g.word || '–');
+  if (S.page !== 6) setT('gpsDetail', g.detail || 'Reception as measured by the Dock app');
   var dock = H.dock || {};
   var noDock = !dock.reachable ? "Dock isn't answering, so no reception data and no fixing. Is the Dock app installed and up to date?" : (!dock.running ? 'Dock is installed but its service is not running yet.' : '');
-  if (noDock) { $('gpsFixHead').textContent = 'Dock not reachable'; $('gpsFixText').textContent = noDock; } // else gps.js fills it
+  if (noDock) { setT('gpsFixHead', 'Dock not reachable'); setT('gpsFixText', noDock); } // else gps.js fills it
   var v = H.vol || { cur: 0, max: 1 };
-  $('volShort').textContent = v.cur; $('volVal').textContent = v.cur + ' / ' + v.max; $('volBar').style.width = Math.round(v.cur / v.max * 100) + '%';
+  setT('volShort', v.cur); setT('volVal', v.cur + ' / ' + v.max); setS('volBar', 'width', Math.round(v.cur / v.max * 100) + '%');
   if (H.weather) {
-    $('wxShort').textContent = H.weather.short; $('wxIcon').setAttribute('d', WX[H.weather.icon] || WX.cloud);
-    $('wxIcon').parentNode.setAttribute('stroke', WXC[H.weather.icon] || '#B6C1CE');
-    $('wxBtn').setAttribute('aria-label', (H.weather.where === 'destination' ? 'Weather at the destination, from arrival: ' : 'Weather here, next 3 hours: ') + H.weather.note + '. Tap for the weather map');
+    setT('wxShort', H.weather.short); setA('wxIcon', 'd', WX[H.weather.icon] || WX.cloud);
+    setA($('wxIcon').parentNode, 'stroke', WXC[H.weather.icon] || '#B6C1CE');
+    setA('wxBtn', 'aria-label', (H.weather.where === 'destination' ? 'Weather at the destination, from arrival: ' : 'Weather here, next 3 hours: ') + H.weather.note + '. Tap for the weather map');
   }
   var t = H.trip || {};
-  $('tDriven').textContent = Math.round(t.drivenKm || 0) + ' km';
-  $('tSpeed').textContent = Math.round(t.avg || 0) + ' km/h';
-  $('tAvg').textContent = Math.round(t.avg15 || 0) + ' km/h';
-  $('tLeft').textContent = t.leftKm != null ? Math.round(t.leftKm) + ' km' : '–';
+  setT('tDriven', Math.round(t.drivenKm || 0) + ' km');
+  setT('tSpeed', Math.round(t.avg || 0) + ' km/h');
+  setT('tAvg', Math.round(t.avg15 || 0) + ' km/h');
+  setT('tLeft', t.leftKm != null ? Math.round(t.leftKm) + ' km' : '–');
   // Long press on Home: blink while the primary app restarts.
   var rs = H.restart || {}, home = document.querySelector('[data-rail="Home"]');
-  if (home) { home.classList.toggle('restart', !!rs.active); var lab = home.querySelector('span'); if (lab) lab.textContent = rs.active ? 'Restart ' + rs.secs + 's' : 'Home'; }
+  if (home) { home.classList.toggle('restart', !!rs.active); var lab = home.querySelector('span'); if (lab) setT(lab, rs.active ? 'Restart ' + rs.secs + 's' : 'Home'); }
   // Primary zone: see-through when the app's window is there, else a card to open it.
   var z = H.zone || {}, placed = (z.method || '').indexOf('freeform') === 0 || (z.method || '').indexOf('embedded') === 0;
   $('priCard').style.display = placed ? 'none' : 'flex';
-  $('priName').textContent = z.name || 'Waze';
-  $('priMono').textContent = (z.name || 'W').charAt(0);
-  $('priHow').textContent = z.method || '';
+  setT('priName', z.name || 'Waze');
+  setT('priMono', (z.name || 'W').charAt(0));
+  setT('priHow', z.method || '');
   if (!S.page) drawTravel();
   if (S.page === 6 && window.GpsUI) GpsUI.poll();
   if (window.ClockUI) ClockUI.onHost();
@@ -669,7 +681,7 @@ window.onHost = function (json) {
   var hi = H.height, pill = $('wxBtn'), warn = !!hi && hi.level === 2, tight = 1744 - curW() < 800;
   pill.classList.toggle('warn', warn); pill.classList.toggle('tight', tight); document.querySelector('#second .statusbar').classList.toggle('tight', tight);
   $('wxPillHigh').style.display = warn ? 'flex' : 'none';
-  if (warn) { var ht = '<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' + PEAK + '"></path></svg>' + hi.short; if ($('wxPillHigh').getAttribute('data-t') !== ht) { $('wxPillHigh').setAttribute('data-t', ht); $('wxPillHigh').innerHTML = ht; } }
+  if (warn) { var ht = '<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' + PEAK + '"></path></svg>' + hi.short; if ($('wxPillHigh').getAttribute('data-t') !== ht) { setA('wxPillHigh', 'data-t', ht); $('wxPillHigh').innerHTML = ht; } }
   offlineAsk();
   if (window.NavUI) NavUI.onHost(H.nav);
   if (window.LoadUI) LoadUI.onHost(H.load);
@@ -686,8 +698,10 @@ function offlineAsk() {
 }
 $('offAsk').addEventListener('click', function (e) { var b = e.target.closest('[data-a]'); if (!b) return; offHide = Date.now() + 20000; $('offAsk').style.display = 'none'; $('offAsk').setAttribute('data-k', ''); if (Host) Host.offlineAnswer(b.getAttribute('data-a') === '1'); });
 
+function d0(j) { try { return JSON.parse(j); } catch (e) { return null; } }
 // Dock data asked for with Host.dockLoad(name).
 window.onDock = function (name, json) {
+  if (name === 'ownApps') { UpdatesUI.onData(d0(json)); return; }
   if (name === 'tasks') { LoadUI.onTasks(json); return; }
   var d = null; try { d = JSON.parse(json); } catch (e) {}
   if (name === 'gps' && window.GpsUI) GpsUI.onData(d);

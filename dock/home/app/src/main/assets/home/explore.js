@@ -29,7 +29,7 @@ var Explore = (function () {
     return (logos[key] = best && 'brands/' + best + '.png');
   }
   function badge(p) { var l = logo(p); return l ? '<img class="exlogo" src="' + l + '" alt="">' : '<span class="ic">' + icon(p) + '</span>'; }
-  var tab = 'pit', kind = {}, D = null, sel = null, week = false, more = {}, V = null, marks = [], google = false, asked = 0, last = '', gUrl = '';
+  var tab = 'pit', kind = {}, D = null, sel = null, week = false, more = {}, V = null, marks = [], google = false, asked = 0, last = '';
 
   function load() { asked = Date.now(); if (Host && Host.exploreLoad) Host.exploreLoad(tab, kind[tab] || ''); }
   function wide() { var w = $('panelBody').clientWidth; return w >= 1100 ? 3 : w >= 720 ? 2 : 1; }
@@ -123,16 +123,9 @@ var Explore = (function () {
   }
 
   // ---- Google Maps (its website) for the chosen place ----
-  function mapsUrl(p) {
-    if (/^https:\/\/www\.google\.com\/maps\//.test(p.gmaps || '')) return p.gmaps;
-    return 'https://www.google.com/maps/search/' + encodeURIComponent(p.title + (p.addr ? ', ' + p.addr : '')) + '/@' + p.lat.toFixed(6) + ',' + p.lng.toFixed(6) + ',17z';
-  }
   function gmap() {
     var p = sel && find(sel), el = !p ? null : wide() === 3 ? $('exG') : google ? $('panelBody') : null;
-    if (!Host || !Host.gmap) return;
-    if (!el) { if (gUrl) { gUrl = ''; Host.gmap('', 0, 0, 0, 0, 1); } return; }
-    var r = el.getBoundingClientRect(); gUrl = mapsUrl(p);
-    Host.gmap(gUrl, r.left, r.top, r.right, r.bottom, window.devicePixelRatio || 1);
+    if (el) Panels.gShow(Panels.mapsUrl(p), el); else Panels.gHide();
   }
 
   function choose(id) {
@@ -159,7 +152,7 @@ var Explore = (function () {
   PANELS.Explore = {
     title: ' ',
     enter: function () { tab = 'pit'; kind = {}; D = null; sel = null; more = {}; V = null; google = false; last = ''; $('second').classList.add('exmode'); load(); },
-    leave: function () { $('second').classList.remove('exmode'); if (gUrl && Host) Host.gmap('', 0, 0, 0, 0, 1); gUrl = ''; google = false; },
+    leave: function () { $('second').classList.remove('exmode'); Panels.gHide(); google = false; },
     render: function (body) {
       var n = wide(), p = sel && find(sel); if (sel && D && !p) sel = null; tabs();
       if (!$('exList') || body.getAttribute('data-n') !== '' + n) {

@@ -139,6 +139,33 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         }
     }
 
+    private var gone = 0
+    private val broughtBack = ArrayDeque<Long>()
+    /** Every ~10 s: its app has no window anywhere any more (closed, crashed) → start it again, at most 4 times in 10 min. [onGone] runs first. */
+    fun watch(onGone: () -> Unit) {
+        val p = pkg ?: return
+        if (failed != null || !hosted || watching) return
+        watching = true
+        worker.execute {
+            try {
+                val list = DockLink.call(app, "stacks")?.getString("out")?.let { StackList.parse(it) }.orEmpty()
+                gone = if (list.isEmpty() || list.any { it.pkg == p }) 0 else gone + 1
+                if (gone < 2 || !hosted) return@execute
+                gone = 0; val now = SystemClock.elapsedRealtime()
+                while (broughtBack.isNotEmpty() && now - broughtBack.first() > 10 * 60_000L) broughtBack.removeFirst()
+                hosted = false
+                if (broughtBack.size >= 4) { method = "closes by itself again and again: tap to open it"; HomeLog.add("ZONE", "$p keeps closing — left alone"); return@execute }
+                broughtBack.addLast(now)
+                HomeLog.add("ZONE", "$p has closed — starting it again")
+                onGone()
+                runCatching { host(p, null) }.onFailure { fail("watch: ${it.message}") }
+            } finally { watching = false }
+        }
+    }
+    @Volatile private var watching = false
+    /** Its card was tapped: the app that kept closing gets another try. */
+    fun reopen() { val p = pkg ?: return; if (!hosted && failed == null) { broughtBack.clear(); restart(p) {} } }
+
     /** Car home really closes: the app goes back to the main screen by itself (no DESTROY flag). */
     fun release() {
         runCatching { display?.release() }
@@ -162,7 +189,11 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         val id = displayId
         if (id < 0) return fail("virtual display not ready")
         // The previous app goes back to the main screen.
-        if (old != null && old != p) stackOf(old, id)?.let { DockLink.root(app, "am display move-stack ${it.stackId} 0") }
+        if (old != null && old != p) stackOf(old, id)?.let {
+            DockLink.root(app, "am display move-stack ${it.stackId} 0")
+            // It lands full screen on top of Car home: behind it instead.
+            runCatching { (activity.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).moveTaskToFront(activity.taskId, 0) }
+        }
         lockRotation(id)
         // Right after a start of the car Dock may not have root yet: wait for it (up to 2 min) rather than
         // giving up on the map area for good (2026-12-21: "no root?" → floating window until a restart).

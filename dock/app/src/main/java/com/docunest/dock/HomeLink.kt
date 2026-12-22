@@ -28,6 +28,8 @@ import android.os.Looper
  *  - `log` (arg = one line)  Car home's events in Dock's debug log (uploaded with it).
  *  - `freeform` (arg "<package> <l> <t> <r> <b>")  that app's running task into a freeform window
  *    with these bounds ([RootSplit]), keeping its state (a running route).
+ *  - `frozen`, `freeze`, `thaw`, `unfreeze` ([Freezer]); `ownApps`, `ownCheck`, `ownUpdate`, `homeScreen`, `homeRestart`,
+ *    `reboot` ([OwnApps], [HomeScreen]): the task manager's and the Updates page's buttons; `stacks`  the window list.
  *  - `root` (arg = one of [ROOT_ALLOWED])  a short allowlist of root commands Car home needs
  *    (freeform windows, moving its zone windows, granting its own permissions). Nothing else.
  *
@@ -262,6 +264,19 @@ class HomeLink : ContentProvider() {
             "cpu" -> { AdbShell.init(app); out.putString("json", Tasks.cpuJson()) }
             "tasks" -> { AdbShell.init(app); out.putString("json", Tasks.json(app)) }
             "taskStop" -> { AdbShell.init(app); out.putBoolean("ok", Tasks.stop(app, arg.orEmpty())) }
+            // Frozen apps: "frozen" lists them, "thaw" = open one for now, "unfreeze" = for good.
+            "frozen" -> out.putString("json", Freezer.json(app))
+            "freeze" -> { AdbShell.init(app); out.putBoolean("ok", Freezer.freeze(app, arg.orEmpty())) }
+            "thaw", "unfreeze" -> { AdbShell.init(app); out.putBoolean("ok", Freezer.thaw(app, arg.orEmpty(), method == "unfreeze")) }
+            // Car home's Updates page: the owner's own apps, the HOME screen, restarts.
+            "ownApps" -> out.putString("json", OwnApps.json(app))
+            "ownCheck" -> OwnApps.checkNow(app)
+            "ownUpdate" -> { AdbShell.init(app); out.putBoolean("ok", OwnApps.force(app, arg.orEmpty())) }
+            "homeScreen" -> { AdbShell.init(app); out.putBoolean("ok", HomeScreen.set(app, arg.orEmpty())) }
+            "homeRestart" -> { AdbShell.init(app); DebugLog.log("HOME", "owner: restart Car home"); Thread { OwnApps.restartHome() }.start() }
+            "reboot" -> { AdbShell.init(app); DebugLog.log("HOME", "owner: restart the head unit"); out.putBoolean("ok", Root.run("svc power reboot || reboot")) }
+            // The window list, without a log line: Car home looks every few seconds whether its map app still has a window.
+            "stacks" -> { AdbShell.init(app); out.putString("out", Root.output("am stack list").orEmpty().take(64_000)) }
             "tasksFree" -> { AdbShell.init(app); out.putBoolean("ok", Tasks.free()) }
             "root" -> {
                 val cmd = arg.orEmpty()
