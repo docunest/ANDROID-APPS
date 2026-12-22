@@ -85,6 +85,10 @@ class Filmai(private val login: Login, private val http: (String, Int) -> Pair<I
             return a.substringBefore('?').removeSuffix("/manifest.json")
         }
 
+        /** What to search for, from a filmai.in page's address ("/filmai/123-ledynmetis-2-online.html" → "ledynmetis 2"); "" = nothing in it. */
+        fun wanted(url: String): String = url.substringBefore('?').substringBefore('#').removePrefix("https://").substringAfter('/', "").trimEnd('/').substringAfterLast('/').removeSuffix(".html").replace(Regex("^\\d+-"), "")
+            .split('-', '_', '+').filter { w -> w.isNotEmpty() && w.lowercase() !in setOf("online", "internetu", "lietuviskai", "nemokamai", "lt", "hd") && !Regex("(19|20)\\d\\d").matches(w) }.joinToString(" ")
+
         fun toTitle(series: Boolean, x: JSONObject): Title? {
             val ext = x.str(if (series) "series_id" else "stream_id"); if (!Regex("\\d{1,10}").matches(ext)) return null
             val raw = x.str("name"); val year = x.str("year").take(4).toIntOrNull()?.takeIf { it > 0 } ?: Regex("\\((\\d{4})\\)\\s*$").find(raw)?.groupValues?.get(1)?.toInt()

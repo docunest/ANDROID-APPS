@@ -491,7 +491,7 @@ class HomeActivity : Activity() {
 
     private fun videoApps(): String {
         val pm = packageManager
-        val known = listOf("com.google.android.youtube", "org.videolan.vlc", "com.netflix.mediaclient", "com.amazon.avod.thirdpartyclient", "com.disney.disneyplus",
+        val known = listOf(FI, "com.google.android.youtube", "org.videolan.vlc", "com.netflix.mediaclient", "com.amazon.avod.thirdpartyclient", "com.disney.disneyplus",
             "tv.twitch.android.app", "com.mxtech.videoplayer.ad", "com.google.android.apps.youtube.kids", "com.teamsmart.videomanager.tv", "app.revanced.android.youtube")
         val arr = JSONArray()
         known.forEach { p -> pm.getLaunchIntentForPackage(p)?.let { arr.put(JSONObject().put("pkg", p).put("name", pm.getApplicationLabel(pm.getApplicationInfo(p, 0)).toString())) } }
@@ -671,6 +671,14 @@ class HomeActivity : Activity() {
             com.docunest.dock.home.radio.Radio.pause()
             val rect = rectOf(l, t, r, b, dpr)
             main.post { beside.place(rect, pkg) }
+        }
+
+        /** FI, the film app, beside the map; [url] = a filmai.in link to look up there, "" = just open it. */
+        @JavascriptInterface
+        fun fiBeside(url: String, l: Double, t: Double, r: Double, b: Double, dpr: Double) {
+            com.docunest.dock.home.radio.Radio.pause()
+            val rect = rectOf(l, t, r, b, dpr)
+            main.post { if (url.startsWith("https://")) beside.place(rect, FI, Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).setPackage(FI)) else beside.place(rect, FI) }
         }
 
         /** One of Explore's tabs, off the page's thread; answered with Explore.onData(json). */
@@ -917,6 +925,7 @@ class HomeActivity : Activity() {
     companion object {
         const val MAPS = "com.google.android.apps.maps"
         const val CHROME = "com.android.chrome"
+        const val FI = "com.docunest.fi"
         private const val YT_TOGGLE = "(function(){var v=document.querySelector('video');if(!v)return;if(v.paused)v.play();else v.pause();})()"
         private const val YT_NEXT = "(function(){var b=document.querySelector('button[aria-label*=\"Next\" i],.ytp-next-button');" +
             "if(b){b.click();return;}document.dispatchEvent(new KeyboardEvent('keydown',{key:'N',code:'KeyN',shiftKey:true,keyCode:78,bubbles:true}));})()"

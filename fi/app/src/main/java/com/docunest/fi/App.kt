@@ -54,6 +54,9 @@ class App : Application() {
     val seen = ConcurrentHashMap<String, Title>()
     fun title(id: String): Title? = seen[id] ?: library.shelf.value.titles[id] ?: downloads.items.value.firstOrNull { it.title.id == id }?.title
 
+    /** What a link asked Search for. */
+    val query = MutableStateFlow("")
+
     /** What the player should play. */
     var play: Play? = null
     class Play(val title: Title, val detail: Detail?, val episode: Episode?, val version: Version, val pos: Int)

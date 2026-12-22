@@ -289,6 +289,10 @@ var Panels = (function () {
   // here, Chrome beside the map, or a video app.
   var SITES = [{ id: 'youtube', name: 'YouTube', url: 'https://m.youtube.com/', mono: 'Y', color: '#FF6B6B' },
     { id: 'filmai', name: 'Filmai.in', url: 'https://filmai.in/', mono: 'F', color: '#7FE0F0' }];
+  // filmai.in has its own app (fi/ in this repo): used when it's installed, else the website.
+  var FI = 'com.docunest.fi';
+  function hasFi() { return (data.videoapps || []).some(function (a) { return a.pkg === FI; }); }
+  function fiLink(l) { return hasFi() && /(^|\.)filmai\.in$/.test(l.host || ''); }
   var videoOn = null, videoPending = null;
   function videoRect() { var r = bodyRect(); return [r.left, r.top, r.right, r.bottom, window.devicePixelRatio || 1]; }
   function videoStop() { if (Host) { Host.video(false, 0, 0, 0, 0, 1); Host.closeBeside(); } videoOn = null; }
@@ -299,6 +303,7 @@ var Panels = (function () {
     setTimeout(function () {
       if (S.panel !== 'Video' || !Host) return;
       if (l.kind === 'yt') Host.videoOpen.apply(Host, [l.url].concat(videoRect()));
+      else if (fiLink(l)) { Host.video(false, 0, 0, 0, 0, 1); Host.fiBeside.apply(Host, [l.url].concat(videoRect())); }
       else { Host.video(false, 0, 0, 0, 0, 1); Host.urlBeside.apply(Host, [l.url].concat(videoRect())); }
     }, 350);
   }
@@ -322,17 +327,17 @@ var Panels = (function () {
       if (videoOn) { body.innerHTML = '<div class="vframe"></div>'; return; }
       var links = sentLinks(data.sent).slice(0, 30);
       PANELS.Video.links = links;
-      var apps = (data.videoapps || []).filter(function (a) { return a.pkg !== 'com.google.android.youtube'; });
+      var apps = (data.videoapps || []).filter(function (a) { return a.pkg !== 'com.google.android.youtube' && a.pkg !== FI; });
       var tile = function (attr, name, mono, color) {
         return '<div class="appt"><button class="open" ' + attr + ' aria-label="Open ' + esc(name) + '"><span class="mono96" style="width:56px;height:56px;border-radius:15px;font-size:28px;background:' + color + '">' + esc(mono) + '</span><span class="nm ell">' + esc(name) + '</span></button></div>';
       };
       body.innerHTML = '<div class="vg12">' +
-        '<div class="appgrid">' + SITES.map(function (s) { return tile('data-site="' + s.id + '"', s.name, s.mono, s.color); }).join('') +
+        '<div class="appgrid">' + SITES.map(function (s) { return tile('data-site="' + s.id + '"', s.id === 'filmai' && hasFi() ? 'FI' : s.name, s.mono, s.color); }).join('') +
         tile('data-chrome="1"', 'Chrome', 'C', '#F2C46B') +
         apps.map(function (a) { return tile('data-app="' + esc(a.pkg) + '"', a.name, a.name.charAt(0), '#9CC8FF'); }).join('') + '</div>' +
         (links.length ? '<span style="font-size:20px;color:#8D9AAB">Sent to the car</span><div class="vg8">' + links.map(function (l, i) {
           return '<div class="row"><button class="main" data-link="' + i + '"><span class="t ell">' + (l.kind === 'yt' ? (l.yt === 'playlist' ? '▶▶ ' : '▶ ') : '🌐 ') + esc(l.title) + '</span><span class="i ell">' +
-            esc((l.kind === 'yt' ? (l.yt === 'playlist' ? 'YouTube playlist' : 'YouTube video') : l.host + ' · opens in Chrome') + ' · ' + ago(l.created)) + '</span></button></div>';
+            esc((l.kind === 'yt' ? (l.yt === 'playlist' ? 'YouTube playlist' : 'YouTube video') : l.host + (fiLink(l) ? ' · opens in FI' : ' · opens in Chrome')) + ' · ' + ago(l.created)) + '</span></button></div>';
         }).join('') + '</div>' : '<span style="font-size:20px;color:#8D9AAB">Share a YouTube video, playlist or any web page to the car and it shows here.</span>') + '</div>';
     },
     onClick: function (e) {
@@ -342,6 +347,7 @@ var Panels = (function () {
       var site = b.getAttribute('data-site');
       if (site) {
         videoOn = SITES.filter(function (s) { return s.id === site; })[0];
+        if (site === 'filmai' && hasFi()) { videoOn = { name: 'FI' }; renderPanel(); Host.fiBeside.apply(Host, [''].concat(videoRect())); return; }
         renderPanel();
         setTimeout(function () { if (S.panel === 'Video' && videoOn) Host.videoOpen.apply(Host, [videoOn.url].concat(videoRect())); }, 350);
       } else {

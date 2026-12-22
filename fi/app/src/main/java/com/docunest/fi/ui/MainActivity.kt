@@ -46,8 +46,10 @@ class MainActivity : ComponentActivity() {
         i.getStringExtra("tab")?.let { wantTab.value = it }
         val text = i.dataString ?: i.getStringExtra(Intent.EXTRA_TEXT) ?: return
         val token = Regex("[?&]t=([A-Za-z0-9_-]{20,})").find(text)?.groupValues?.get(1)
+        val page = Regex("https://(?:www\\.)?filmai\\.in(?:/\\S*)?", RegexOption.IGNORE_CASE).find(text)?.value
         val a = Regex("(?:stremio|https)://\\S+/manifest\\.json", RegexOption.IGNORE_CASE).find(text)?.value
         if (a != null) { addon.value = a; wantTab.value = "settings" } else if (token != null && ("/kino" in text || text.startsWith("fi:"))) { app.link(token); wantTab.value = "home" }
+        else if (page != null) com.docunest.fi.data.Filmai.wanted(page).let { q -> if (q.isNotEmpty()) { app.query.value = q; wantTab.value = "search" } }
     }
 
     @Composable private fun Root() {

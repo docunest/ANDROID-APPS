@@ -108,6 +108,7 @@ fun LazyGridScope.full(f: @Composable () -> Unit) = item(span = { GridItemSpan(m
     var list by remember { mutableStateOf<List<Title>?>(null) }; var more by remember { mutableStateOf(false) }; var pages by remember { mutableIntStateOf(1) }; var busy by remember { mutableStateOf(false) }; var error by remember { mutableStateOf("") }
     val s by app.library.shelf.collectAsState(); val linked by app.linked.collectAsState()
     var tries by remember { mutableIntStateOf(0) }
+    val asked by app.query.collectAsState(); LaunchedEffect(asked) { if (asked.isNotEmpty()) { q = asked; kind = ""; app.query.value = "" } }
     LaunchedEffect(q, kind, sort, tries, linked) {
         delay(if (list == null) 0 else 350); busy = true; error = ""; pages = 1
         try { val r = app.search(q.trim(), kind, sort, 0); list = r.titles; more = r.more } catch (e: HttpError) { error = e.message.orEmpty(); list = emptyList(); more = false }

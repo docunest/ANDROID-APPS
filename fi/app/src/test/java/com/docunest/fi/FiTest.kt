@@ -84,6 +84,11 @@ class FiTest {
         for (bad in listOf(listOf("http://filmai.in", "a", "b", ""), listOf("", "", "b", ""), listOf("", "a", "b", "https://x.test/"))) assertThrows(HttpError::class.java) { Filmai.parse(bad[0], bad[1], bad[2], bad[3]) }
     }
 
+    @Test fun pagesOfFilmai() {
+        assertEquals("ledynmetis 2", Filmai.wanted("https://filmai.in/filmai/123-ledynmetis-2-2006-online.html?x=1"))
+        for (u in listOf("https://filmai.in", "https://filmai.in/", "https://filmai.in/?pagalba")) assertEquals("", Filmai.wanted(u))
+    }
+
     @Test fun answersOfFilmai() {
         val t = Filmai.toTitle(false, JSONObject("""{"stream_id":67993,"name":"Ginčai per pūgą (2026)","rating":"5.7","added":"1795615152"}"""))!!
         assertEquals("m67993", t.id); assertEquals("Ginčai per pūgą", t.name); assertEquals(2026, t.year); assertNull(Filmai.toTitle(false, JSONObject("""{"name":"x"}""")))
