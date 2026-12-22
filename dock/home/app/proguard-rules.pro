@@ -4,6 +4,8 @@
 }
 # Called by name from cpp/cast.c.
 -keep class com.docunest.dock.home.cast.AirPlay { *; }
+# Started by its name in a process of its own (Dock's screenHost).
+-keep class com.docunest.dock.home.ScreenHost { public static void main(java.lang.String[]); }
 # mapsforge: optional parts it looks for but the app doesn't ship.
 -dontwarn org.mapsforge.**
 -dontwarn org.xmlpull.v1.**

@@ -159,7 +159,7 @@ var Panels = (function () {
     }
     if (!PV.p) {
       var w = curW();
-      el.style.left = '144px'; el.style.top = '16px'; el.style.width = w + 'px'; el.style.height = '688px'; el.style.display = 'block';
+      el.style.left = LEFT + 'px'; el.style.top = '16px'; el.style.width = w + 'px'; el.style.height = '688px'; el.style.display = 'block';
       if (Host && Host.overMap) Host.overMap(true); // Waze runs on underneath
     }
     if (PV.p === p) return;

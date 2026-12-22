@@ -122,51 +122,57 @@ function pickRail(name) {
 }
 
 // ---------- Priority slider and the drag handle (SPEC §3) ----------
-var SPLITS = [['Map only', 1760], ['Map first', 1160], ['Even', 872], ['Second first', 560], ['Second biggest', 380]];
+var SPLITS = [['Map only', 1800], ['Map first', 1200], ['Even', 880], ['Second first', 560], ['Second biggest', 400]];
 function curW() { return S.priW != null ? clampW(S.priW) : SPLITS[S.split][1]; }
 function activeStop() {
   if (S.priW == null) return S.split;
   var best = 0, bd = 1e9; SPLITS.forEach(function (x, i) { var d = Math.abs(x[1] - S.priW); if (d < bd) { bd = d; best = i; } }); return best;
 }
-/** Up to 1160 the status bar still fits beside the map; pulled well past that = map only. */
-function clampW(w) { w = Math.round(w); return w > 1400 ? 1760 : Math.max(380, Math.min(1160, w)); }
+/** Fixed steps of about 1 cm on the car's screen: Waze gets a new size only when a step is passed (owner, 2026-12-22).
+    Up to 1200 the status bar still fits beside the map; pulled well past that = map only. */
+var STEP = 80;
+function clampW(w) { return w > 1420 ? 1800 : Math.max(400, Math.min(1200, Math.round(w / STEP) * STEP)); }
 
 var drag = null;
 /** Tap sizes: the smallest where Waze still shows the turn, its distance, street and the one after (measured), and the largest with the status bar beside it. */
-var TAP_SMALL = 400, TAP_BIG = 1160;
+var TAP_SMALL = 400, TAP_BIG = 1200;
 /** The handle by the clock: drag = any size, tap = small or big. The one in the map-only bar brings the rest back. */
 ['gripA', 'gripB'].forEach(function (id) {
   var g = $(id);
   g.addEventListener('pointerdown', function (e) { try { g.setPointerCapture(e.pointerId); } catch (x) {} drag = { x: e.clientX, w: curW(), id: id }; g.classList.add('on'); });
-  g.addEventListener('pointermove', function (e) {
-    if (!drag || drag.id !== id || (!drag.moved && Math.abs(e.clientX - drag.x) < 10)) return; drag.moved = true; S.priW = clampW(drag.w + (e.clientX - drag.x) / scale);
-    var now = Date.now(), send = now - (drag.sent || 0) > 200; if (send) drag.sent = now;
-    layout(send); // the app's picture follows the finger (stretched); it re-lays itself out when the drag ends
-  });
-  function swap() { var w = curW(); S.priW = w < 1760 && w > (TAP_SMALL + TAP_BIG) / 2 ? TAP_SMALL : TAP_BIG; }
-  function end(e) { if (!drag || drag.id !== id) return; if (!drag.moved && e.type === 'pointerup') swap(); drag = null; g.classList.remove('on'); save(); layout(true); }
+  function follow(e) {
+    if (!drag || drag.id !== id || (!drag.moved && Math.abs(e.clientX - drag.x) < 10)) return; drag.moved = true;
+    var to = clampW(drag.w + (e.clientX - drag.x) / scale); if (to === curW()) return;
+    S.priW = to; layout(true); // the app's picture jumps with the step (stretched); it re-lays itself out when the finger rests
+  }
+  g.addEventListener('pointermove', follow);
+  function swap() { var w = curW(); S.priW = w < 1800 && w > (TAP_SMALL + TAP_BIG) / 2 ? TAP_SMALL : TAP_BIG; }
+  function end(e) { if (!drag || drag.id !== id) return; if (e.type === 'pointerup') { follow(e); if (!drag.moved) swap(); } // a quick flick: where the finger left counts
+    drag = null; g.classList.remove('on'); save(); layout(true); }
   g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
   g.addEventListener('keydown', function (e) {
     if (e.key === 'Enter') { e.preventDefault(); swap(); save(); layout(true); $('gripA').focus(); return; }
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault(); var w = curW(), left = e.key === 'ArrowLeft';
-      S.priW = w >= 1760 ? (left ? 1160 : 1760) : w >= 1160 && !left ? 1760 : clampW(w + (left ? -40 : 40)); save(); layout(true);
-      $(S.priW >= 1760 ? 'gripB' : 'gripA').focus();
+      S.priW = w >= 1800 ? (left ? 1200 : 1800) : w >= 1200 && !left ? 1800 : clampW(w + (left ? -STEP : STEP)); save(); layout(true);
+      $(S.priW >= 1800 ? 'gripB' : 'gripA').focus();
     }
   });
 });
 
 /** Sizes the zones, cuts the ground around the app window, and (when [send]) tells the app where its window goes. */
 var lastZone = '';
+/** Where the app's area starts: the menu (90, from the screen's edge) and the gap beside it. */
+var LEFT = 104;
 function layout(send) {
-  var w = curW(), mapOnly = w >= 1760;
+  var w = curW(), mapOnly = w >= 1800;
   $('primary').style.width = w + 'px';
   // A handle being dragged stays on screen, or the finger would lose it.
   $('second').style.display = mapOnly && !(drag && drag.id === 'gripA') ? 'none' : 'flex';
   $('mapOnlyBar').style.display = mapOnly || (drag && drag.id === 'gripB') ? 'flex' : 'none';
   $('priHole').style.height = mapOnly ? 'calc(100% - 88px)' : '100%';
   // The app window: the whole zone (minus the clock strip in Map only).
-  var x0 = 16 + 112 + 16, y0 = 16, x1 = x0 + w, y1 = 720 - 16 - (mapOnly ? 88 : 0);
+  var x0 = LEFT, y0 = 16, x1 = x0 + w, y1 = 720 - 16 - (mapOnly ? 88 : 0);
   var bg = { bgT: [0, 0, 1920, y0], bgB: [0, y1, 1920, 720], bgL: [0, y0, x0, y1], bgR: [x1, y0, 1920, y1] };
   Object.keys(bg).forEach(function (k) { var r = bg[k], el = $(k); el.style.left = r[0] + 'px'; el.style.top = r[1] + 'px'; el.style.width = (r[2] - r[0]) + 'px'; el.style.height = (r[3] - r[1]) + 'px'; el.style.backgroundPosition = (-r[0]) + 'px ' + (-r[1]) + 'px'; });
   if (send !== false) sendZone();
@@ -404,7 +410,8 @@ $('travelCenter').addEventListener('click', function () { TV = null; $('travelCe
 
 // ---- Last 5 km (owner, 2026-12-22: "to show a kid how we drive there"): the map stands still, only the car
 // moves and leaves its green trail, circles through one-way streets and all. By itself from 5 km before the
-// destination; the button starts it earlier or ends it. ----
+// destination; the button starts it earlier or ends it. Only the zoom differs from the normal map: the whole route, every
+// drive and the numbers stay (owner, 2026-12-22). ----
 var LM = null, LM_KM = 5, lmOff = '';
 function lmDest() { return H.trip && H.trip.dest; }
 function lmKey() { var d = lmDest(); return d ? d.lat.toFixed(4) + ',' + d.lng.toFixed(4) : ''; }
@@ -425,18 +432,18 @@ function lmTick() {
   if (!LM && d && left != null && left <= LM_KM && left > 0.15 && lmOff !== lmKey()) lmStart();
   b.style.display = d || LM ? '' : 'none'; b.classList.toggle('on', !!LM); setA(b, 'aria-pressed', LM ? 'true' : 'false');
   setT(b, LM ? '✕ ' + (left != null ? (left < 0.95 ? Math.round(left * 20) * 50 + ' m' : left.toFixed(1) + ' km') + ' to go' : 'Last 5 km') : '🏁 Last 5 km');
-  $('travelMap').parentNode.classList.toggle('lm', !!LM); // no numbers over the kid's map
   if (LM && H.pos) { var l = LM.trail[LM.trail.length - 1], p = [H.pos[0], H.pos[1]]; if (!l || metres(l, p) > 4) LM.trail.push(p); }
 }
 $('lmBtn').addEventListener('click', function () { if (LM) { lmOff = LM.key; lmStop(); } else { lmOff = ''; lmStart(); } lmTick(); drawTravel(true); });
 function lmDraw(el, m, z) {
   var w = el.clientWidth, h = el.clientHeight, P = function (l) { return l.map(function (p, i) { var q = m.p(p[0], p[1]); return (i && (l !== LM.trail || metres(l[i - 1], p) < 300) ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(' '); }; // a GPS jump isn't a road
   var end = LM.line[LM.line.length - 1] || (lmDest() && [lmDest().lat, lmDest().lng]), e = end && m.p(end[0], end[1]);
-  m.svg.innerHTML = (LM.line.length > 1 ? '<path d="' + P(LM.line) + '" fill="none" stroke="#2E8BFF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"></path>' : '') + riskPaths(m) +
+  var full = route.length > 1 ? route : LM.line; // Waze forgets the route on arrival: the last stretch stays then
+  m.svg.innerHTML = (full.length > 1 ? '<path d="' + P(full) + '" fill="none" stroke="#2E8BFF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"></path>' : '') + riskPaths(m) +
     (LM.trail.length > 1 ? '<path d="' + P(LM.trail) + '" fill="none" stroke="#39FF6E" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"></path>' : '') +
     (e ? '<circle cx="' + e[0] + '" cy="' + e[1] + '" r="7" fill="#FFFFFF" stroke="#04060A" stroke-width="3"></circle><text x="' + (e[0] - 6) + '" y="' + (e[1] - 6) + '" font-size="48">🏁</text>' : '');
   // The car; still outside the picture = at its edge, on the side it will come from.
-  var c = m.p(H.pos[0], H.pos[1]), x = Math.max(44, Math.min(w - 44, c[0])), y = Math.max(60, Math.min(h - 44, c[1])), out = Math.abs(x - c[0]) + Math.abs(y - c[1]) > 60, car = $('lmCar');
+  var c = m.p(H.pos[0], H.pos[1]), x = Math.max(44, Math.min(w - 44, c[0])), y = Math.max(60, Math.min(h - 150, c[1])), out = Math.abs(x - c[0]) + Math.abs(y - c[1]) > 60, car = $('lmCar');
   if (!out) { x = c[0]; y = c[1]; }
   if (H.pos[2] != null) LM.lb = H.pos[2];
   var a = out ? Math.atan2(c[0] - x, y - c[1]) * 180 / Math.PI : LM.lb;
@@ -446,6 +453,7 @@ function lmDraw(el, m, z) {
 
 /** What's hard with a caravan on our own navigation's route (nav.js); a hairpin is a dot from far away. */
 function riskPaths(m) {
+  if (!window.NavUI) return ''; // the first picture may come before nav.js
   return [false, true].map(function (red) {
     var d = NavUI.risks().filter(function (r) { return r.red === red; }).map(function (r) { return r.pts.map(function (p, i) { var q = m.p(p[0], p[1]); return (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(''); }).join('');
     return d ? '<path d="' + d + '" fill="none" stroke="' + RISK[red ? 1 : 0] + '" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"></path>' : '';
@@ -469,7 +477,7 @@ function drawTravel(force) {
   var cx = (lon2x(minLo, z) + lon2x(maxLo, z)) / 2, cy = (lat2y(minLa, z) + lat2y(maxLa, z)) / 2 + 50;
   if (LM) {
     // Framed once (again only when the map's own size changes), then never moved.
-    if (!LM.v || LM.w !== el.clientWidth) { LM.v = Panels.fitView(LM.line.length > 1 ? LM.line : [[H.pos[0], H.pos[1]]].concat(lmDest() ? [[lmDest().lat, lmDest().lng]] : []), el.clientWidth, el.clientHeight, 50, 80, 50, 17); LM.w = el.clientWidth; }
+    if (!LM.v || LM.w !== el.clientWidth) { LM.v = Panels.fitView(LM.line.length > 1 ? LM.line : [[H.pos[0], H.pos[1]]].concat(lmDest() ? [[lmDest().lat, lmDest().lng]] : []), el.clientWidth, el.clientHeight, 50, 80, 150, 17); LM.w = el.clientWidth; }
     z = LM.v.z; cx = LM.v.cx; cy = LM.v.cy;
   } else if (TV) { z = TV.z; cx = TV.cx; cy = TV.cy; }
   travelView = { z: z, cx: cx, cy: cy };
@@ -678,7 +686,7 @@ window.onHost = function (json) {
   if (S.page === 4 && window.Wx) Wx.poll();
   if (window.Radio) Radio.onHost(H);
   // Much higher ground with worse weather ahead: on the pill, instead of the usual when there's no room for both.
-  var hi = H.height, pill = $('wxBtn'), warn = !!hi && hi.level === 2, tight = 1744 - curW() < 800;
+  var hi = H.height, pill = $('wxBtn'), warn = !!hi && hi.level === 2, tight = 1784 - curW() < 800;
   pill.classList.toggle('warn', warn); pill.classList.toggle('tight', tight); document.querySelector('#second .statusbar').classList.toggle('tight', tight);
   $('wxPillHigh').style.display = warn ? 'flex' : 'none';
   if (warn) { var ht = '<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' + PEAK + '"></path></svg>' + hi.short; if ($('wxPillHigh').getAttribute('data-t') !== ht) { setA('wxPillHigh', 'data-t', ht); $('wxPillHigh').innerHTML = ht; } }

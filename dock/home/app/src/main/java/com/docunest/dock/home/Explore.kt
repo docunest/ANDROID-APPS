@@ -115,7 +115,7 @@ class Explore(private val context: Context) {
                 missing.put(JSONObject().put("osm", h.p.id).put("name", h.p.title.take(120)).put("kind", h.p.kind).put("category", tab).put("lat", h.p.lat).put("lng", h.p.lng))
         }
         val way = a.way; val line = JSONArray()
-        if (way != null) { val step = maxOf(1, way.size / 250); for (i in 0 until way.size) if (i % step == 0 || i == way.size - 1) line.put(JSONArray().put(way.lat[i]).put(way.lng[i])) }
+        if (way != null) { val step = way.size / 250 + 1; for (i in 0 until way.size) if (i % step == 0 || i == way.size - 1) line.put(JSONArray().put(way.lat[i]).put(way.lng[i])) }
         val body = JSONObject().put("device", device).put("pos", JSONArray().put(t.lat).put(t.lng)).put("heading", t.heading ?: JSONObject.NULL).put("speed", t.speed).put("tz", TimeZone.getDefault().id)
             .put("country", cc ?: JSONObject.NULL).put("dest", t.dest?.let { JSONObject().put("lat", it.first).put("lng", it.second).put("title", it.third.take(200)) } ?: JSONObject.NULL)
             .put("eta", t.eta ?: JSONObject.NULL).put("route", line).put("missing", missing)

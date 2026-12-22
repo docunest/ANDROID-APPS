@@ -19,7 +19,7 @@ var NavUI = (function () {
     return open + '<path d="M' + x0 + ' 92V' + y0 + 'L' + x.toFixed(1) + ' ' + y.toFixed(1) + ' M' + h(0.7) + 'L' + x.toFixed(1) + ' ' + y.toFixed(1) + 'L' + h(-0.7) + '"></path></svg>';
   }
   function mText(m) { return m < 1000 ? Math.max(0, Math.round(m / 10) * 10) + ' m' : (m < 9950 ? (m / 1000).toFixed(1) : Math.round(m / 1000)) + ' km'; }
-  function place() { var el = $('navView'), mo = curW() >= 1760; el.style.width = curW() + 'px'; el.style.height = (688 - (mo ? 88 : 0)) + 'px'; }
+  function place() { var el = $('navView'), mo = curW() >= 1800; el.style.width = curW() + 'px'; el.style.height = (688 - (mo ? 88 : 0)) + 'px'; }
 
   /** The map: a big square of tiles around an anchor, laid once and then only moved and turned. */
   function lay(p, z) {

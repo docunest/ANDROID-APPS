@@ -143,6 +143,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         tripWatch.save() // keeps counting while another app is in front; stops when Car home closes
         films?.pause()
         backAfterDvr()
+        main.postDelayed({ embed.check(true) {} }, 700) // covered by Waze that Android threw full screen? Back into its area
         super.onStop()
     }
 
@@ -172,7 +173,6 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         videoKeys(false) // the wheel goes back to the radio
         films?.close()
         cast?.close()
-        if (isFinishing) embed.release() // the app moves back to the main screen by itself
         super.onDestroy()
     }
 
@@ -359,7 +359,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         // Where Waze is heading (Dock reads it from Waze), every 5 s.
         if (pushCount % 4 == 0) load.tick()
         // Waze closed or crashed: no black map area until somebody restarts it (seen on the emulator, 2026-12-22).
-        if (pushCount % 10 == 9 && restartAt == 0L) embed.watch { routeRestored = false }
+        if (pushCount % 10 == 9 && restartAt == 0L) embed.check(false) { routeRestored = false }
         s.put("load", load.state)
         if (pushCount++ % 5 == 0) dockTrip = DockLink.call(this, "trip")?.getString("json")?.let { runCatching { JSONObject(it) }.getOrNull() }
         val dt = dockTrip
@@ -727,7 +727,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
                     .recoverCatching { if (opts != null) startActivity(i) else throw it }
                     .onFailure { HomeLog.add("NAV", "Waze: ${it.message}") }
                 // Whatever Android did with it: Waze back into the map area.
-                if (inZone) main.postDelayed({ embed.recheck() }, 2500)
+                if (inZone) main.postDelayed({ embed.check(true) {} }, 2500)
             }
         }
 

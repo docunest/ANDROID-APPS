@@ -29,7 +29,7 @@ import android.os.Looper
  *  - `freeform` (arg "<package> <l> <t> <r> <b>")  that app's running task into a freeform window
  *    with these bounds ([RootSplit]), keeping its state (a running route).
  *  - `frozen`, `freeze`, `thaw`, `unfreeze` ([Freezer]); `ownApps`, `ownCheck`, `ownUpdate`, `homeScreen`, `homeRestart`,
- *    `reboot` ([OwnApps], [HomeScreen]): the task manager's and the Updates page's buttons; `stacks`  the window list.
+ *    `reboot` ([OwnApps], [HomeScreen]): the task manager's and the Updates page's buttons; `stacks`  the window list; `screenHost`  starts Car home's ScreenHost.
  *  - `root` (arg = one of [ROOT_ALLOWED])  a short allowlist of root commands Car home needs
  *    (freeform windows, moving its zone windows, granting its own permissions). Nothing else.
  *
@@ -275,6 +275,15 @@ class HomeLink : ContentProvider() {
             "homeScreen" -> { AdbShell.init(app); out.putBoolean("ok", HomeScreen.set(app, arg.orEmpty())) }
             "homeRestart" -> { AdbShell.init(app); DebugLog.log("HOME", "owner: restart Car home"); Thread { OwnApps.restartHome() }.start() }
             "reboot" -> { AdbShell.init(app); DebugLog.log("HOME", "owner: restart the head unit"); out.putBoolean("ok", Root.run("svc power reboot || reboot")) }
+            // Car home's ScreenHost: a process of the system user that owns the display Waze runs on. Everything in the command is ours.
+            "screenHost" -> {
+                AdbShell.init(app)
+                val i = runCatching { app.packageManager.getPackageInfo(HOME_PACKAGE, 0) }.getOrNull(); val a = i?.applicationInfo
+                val ver = if (i == null) 0 else if (android.os.Build.VERSION.SDK_INT >= 28) i.longVersionCode else @Suppress("DEPRECATION") i.versionCode.toLong()
+                val ok = a != null && Root.run("(setsid su 1000 sh -c 'CLASSPATH=${a.sourceDir} exec app_process /system/bin --nice-name=docunest_screen $HOME_PACKAGE.ScreenHost ${a.uid} $ver' </dev/null >/dev/null 2>&1 &)")
+                DebugLog.log("HOME", "screen host started: $ok")
+                out.putBoolean("ok", ok)
+            }
             // The window list, without a log line: Car home looks every few seconds whether its map app still has a window.
             "stacks" -> { AdbShell.init(app); out.putString("out", Root.output("am stack list").orEmpty().take(64_000)) }
             "tasksFree" -> { AdbShell.init(app); out.putBoolean("ok", Tasks.free()) }

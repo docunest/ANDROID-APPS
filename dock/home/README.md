@@ -33,10 +33,13 @@ draws and shows "Dock not reachable".
    for the next 3 h from Open-Meteo, Wi-Fi + GPS from Dock, volume), swipeable pages (overview with
    radio + trip map, radio directory, caravan placeholder, sunrise/sunset, rain radar, Wi-Fi, GPS,
    sound), priority slider + drag handle. iDrive/D-pad focus ring. Fonts bundled (Barlow, OFL).
-2. **Primary app embedded** (`Embed.kt`): a virtual display drawn in the zone; Dock (root) moves the
-   app's running task onto it (route kept). Touch: InputManager's input forwarder (Android 10;
-   `hidden_api_policy=1` set once, Car home restarts once), else root `input -d`. Fallbacks:
-   freeform window (`Zone.kt`), then full screen. The method used is in Settings and the log.
+2. **Primary app embedded** (`Embed.kt`, `ScreenHost.kt`): a virtual display drawn in the zone; Dock (root) moves the
+   app's running task onto it (route kept). The display belongs to a process of Android's system user, `docunest_screen`,
+   started by Dock (`screenHost`). It must: on a display owned by an app, Android 10 refuses every screen Waze opens by
+   itself ("does not support launch on secondary displays") and throws it full screen. It also outlives a restart of Car
+   home, and passes touches on. After each new size two more changes of 2 px, or Waze keeps painting its map at the old one.
+   Needs SELinux permissive (the car is; on the emulator `adb shell setenforce 0`). Fallbacks, tried again after some
+   minutes: freeform window (`Zone.kt`), then full screen. The method used is in Settings and the log.
 3. **Radio** (`radio/`): real stations from radio-browser.info (first run: Vilnius), Favourites /
    Lithuanian / Local / Global / Saved, block a station or a whole language/country, taste learned
    from 3-min keeps and early skips, ICY song titles, recording with the 3-minute rule, 4 GB cap
@@ -122,7 +125,7 @@ draws and shows "Dock not reachable".
   Car home when it's switched, Dock opens it again. Not up within 3 min of a start → the launcher before goes back.
 - **Frozen apps** (❄ in the task manager; Dock's `Freezer.kt`): switched off in Android, still in Apps; opening one switches it
   on, it freezes again when unused and at the next start. `Frozen.wake` before every start of another app.
-- **Waze closed or crashed**: noticed within ~20 s (`Embed.watch`) and started again, at most 4 times in 10 min.
+- **Waze closed or crashed**: noticed within ~20 s (`Embed.check`; thrown to the main screen: put back at once) and started again, at most 4 times in 10 min.
 - **Google Maps' website**: one browser for all pages, hidden instead of closed (`gmap` bridge). No page changes the split any more.
 - **Load and task manager** (`Load.kt`, `load.js`; Dock's `Tasks.kt`): CPU and memory beside the clock, every 4 s;
   orange when the CPU stays at 85 % or more for four readings, or less than a tenth of the memory is free. A tap
@@ -167,7 +170,7 @@ draws and shows "Dock not reachable".
   Meteo-France, GFS and UK Met Office: band on the chart, triangle where they differ (rain 3+ mm and 3x, 5+ degrees,
   wind 20+ km/h); the source button shows one of them. MET Norway steps in for the chart and the weather pill at
   Open-Meteo's free limit (429; per address, shared behind iPhone/Starlink): after one, nothing asks until the wait is over.
-- Tap on the handle by the clock: Waze 400 (smallest that still shows turn, distance, street and "and then") or 1160.
+- Tap on the handle by the clock: Waze 400 (smallest that still shows turn, distance, street and "and then") or 1200. Dragging goes in steps of 80 (about 1 cm).
 - Heights (`HeightWatch.kt`): forecast and height for points on the route ahead (150 km), or 7 and 15 km around.
   300 m or more of difference with worse weather there = amber on the weather pill, the maps and the weather page;
   the same weather = only told on the maps. Close up in hills the map shows temperature + height per spot.

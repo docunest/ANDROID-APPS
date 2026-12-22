@@ -10,7 +10,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent}
 button{font-family:inherit;cursor:pointer;color:#E6ECF3;outline:none}
 button:disabled{opacity:.4;cursor:default}
 #stage{position:absolute;left:0;top:0;width:1920px;height:720px;transform-origin:0 0}
-#home{width:1920px;height:720px;box-sizing:border-box;padding:16px;font-family:'Barlow',system-ui,sans-serif;color:#E6ECF3;display:flex;gap:16px;overflow:hidden;position:relative}
+#home{width:1920px;height:720px;box-sizing:border-box;padding:16px 16px 16px 0;font-family:'Barlow',system-ui,sans-serif;color:#E6ECF3;display:flex;gap:16px;overflow:hidden;position:relative}
 /* The page's ground, cut around the primary app's window (positioned by home.js). */
 .bg{position:absolute;z-index:0;background:radial-gradient(120% 90% at 50% -10%,#0E1622 0%,#04060A 60%) no-repeat;background-size:1920px 720px}
 #rail,#primary,#second{position:relative;z-index:1}
@@ -26,13 +26,13 @@ button:disabled{opacity:.4;cursor:default}
 body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 
 /* Menu strip */
-.rail{width:112px;flex:none;display:flex;flex-direction:column;gap:10px;overflow-y:auto;scrollbar-width:none}.rail::-webkit-scrollbar{display:none}
-.nav{flex:1 1 0;min-height:0;height:auto;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#B6C1CE;background:rgba(255,255,255,0.03);border:2px solid rgba(255,255,255,0.06);padding:0}
-.nav.on{color:#FFFFFF;background:rgba(46,139,255,0.16);border-color:#2E8BFF;box-shadow:0 0 24px rgba(46,139,255,0.35)}
-.nav span{font-size:18px;font-weight:600;text-align:center;line-height:1.1}
+.rail{width:90px;margin-right:-2px;flex:none;display:flex;flex-direction:column;gap:10px;overflow-y:auto;scrollbar-width:none}.rail::-webkit-scrollbar{display:none}
+.nav{flex:1 1 0;min-height:0;height:auto;border-radius:0 22px 22px 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#B6C1CE;background:linear-gradient(90deg,rgba(255,255,255,0.11),rgba(255,255,255,0.03) 70%);border:2px solid rgba(255,255,255,0.08);border-left:none;padding:0}
+.nav.on{color:#FFFFFF;background:linear-gradient(90deg,rgba(46,139,255,0.5),rgba(46,139,255,0.14) 75%);border-color:#2E8BFF;box-shadow:0 0 24px rgba(46,139,255,0.35)}
+.nav span{font-size:16px;font-weight:600;text-align:center;line-height:1.1}
 
 /* Primary zone: see-through where the app's window is */
-#primary{flex:none;width:1160px;border-radius:20px;overflow:hidden}
+#primary{flex:none;width:1200px;border-radius:20px;overflow:hidden}
 .hole{position:absolute;left:0;top:0;width:100%;height:100%;background:transparent;outline:none}
 .priborder{position:absolute;left:0;top:0;right:0;bottom:0;border:1px solid rgba(255,255,255,0.07);border-radius:20px;pointer-events:none}
 .pricard{position:absolute;left:0;top:0;right:0;bottom:0;background:#0B1017;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
@@ -99,7 +99,6 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 #travelMap svg{will-change:transform}
 .osm canvas.trk{position:absolute;left:0;top:0;pointer-events:none}
 .lmbtn{position:absolute;top:12px;right:12px;background:rgba(6,10,16,0.88)}
-.travel.lm .stats{display:none}
 .lmbtn.on{border-color:#39FF6E;color:#39FF6E}
 /* The car on the still map: glides from fix to fix. */
 .lmcar{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;transition:transform 1.1s linear}
@@ -356,7 +355,7 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .offask .go{background:#2E8BFF;border-color:#2E8BFF;color:#FFFFFF}
 
 /* Backup navigation (nav.js) */
-.navview{position:absolute;z-index:5;left:144px;top:16px;overflow:hidden;border-radius:20px;background:#0B1017}
+.navview{position:absolute;z-index:5;left:104px;top:16px;overflow:hidden;border-radius:20px;background:#0B1017}
 .navlay{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;transition:transform 1.05s linear;will-change:transform}
 .navtiles{position:absolute;left:0;top:0}
 .navtiles img{position:absolute;width:257px;height:257px}
@@ -383,7 +382,7 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .navrisk i:not(:first-child){margin-left:18px}
 /* Long press on Home */
 .hmback{position:absolute;z-index:9;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,0.55)}
-.hmenu{position:absolute;z-index:10;left:160px;top:24px;width:660px;box-sizing:border-box;padding:16px;border-radius:20px;background:#0B1017;border:2px solid #2A3646;box-shadow:0 18px 60px rgba(0,0,0,0.7);flex-direction:column}
+.hmenu{position:absolute;z-index:10;left:120px;top:24px;width:660px;box-sizing:border-box;padding:16px;border-radius:20px;background:#0B1017;border:2px solid #2A3646;box-shadow:0 18px 60px rgba(0,0,0,0.7);flex-direction:column}
 .hmrow{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-height:100px;margin-bottom:12px;padding:8px 20px;border:2px solid #2A3646;border-radius:16px;background:#141C26;color:#E6ECF3;font-family:inherit;text-align:left}
 .hmrow:disabled{opacity:.5}
 .hmrow b{font-size:30px;font-weight:600}.hmrow em{font-style:normal;color:#8D9AAB;margin-left:10px}

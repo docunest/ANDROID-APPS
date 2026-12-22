@@ -1,14 +1,13 @@
 package com.docunest.dock.home
 
 import android.app.Activity
-import android.os.SystemClock
+import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Rect
-import android.hardware.display.DisplayManager
-import android.hardware.display.VirtualDisplay
-import android.view.InputEvent
+import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
+import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
@@ -16,28 +15,24 @@ import android.widget.FrameLayout
 import java.util.concurrent.Executors
 
 /**
- * True embedding of the primary app (SPEC §5, first choice) — what Android's hidden ActivityView
- * does, built from its parts so each step can fall back:
+ * The primary app (Waze) inside Car home (SPEC §5, first choice):
  *
- *  - Car home owns a virtual display that draws into a SurfaceView exactly over the primary zone.
- *  - Dock (root) moves the app's running task onto that display (`am display move-stack`, the
- *    route stays) or starts it there (`am start --display`). Root may launch on any display, so no
- *    ACTIVITY_EMBEDDING grant is needed.
- *  - Touches on the SurfaceView go to that display: InputManager's input forwarder (allowed for
- *    the display's owner; a hidden API, so hidden_api_policy=1 is set through Dock first), else
- *    `input -d <display> tap/swipe` as root.
- *  - The display is made without DESTROY_CONTENT_ON_REMOVAL: if Car home closes or crashes,
- *    Android moves the app back to the main screen instead of killing it.
+ *  - A display of its own that draws into a SurfaceView exactly over the primary zone. Android's system user owns it
+ *    ([ScreenHost], started by Dock), else Android refuses every screen Waze opens by itself and throws it full screen.
+ *  - Dock (root) moves the app's running task onto it (`am display move-stack`, the route stays) or starts it there.
+ *  - Touches go to that display as they are, several fingers too.
+ *  - Its size follows the zone in one way only: zone → the view (at once, the picture stretches) → when the finger rests the
+ *    view's buffer → [surfaceChanged] → the display. Never the display before the buffer, and never without a surface in
+ *    between: both left Waze at an old size, and one crashed it (2026-12-22).
  *
- * Anything failing → [onFail], and the caller falls back to a freeform window ([Zone]).
+ * Anything failing → [onFail], the caller falls back to a freeform window ([Zone]); tried again after some minutes.
  */
 class Embed(private val activity: Activity, parent: FrameLayout, private val onFail: (String) -> Unit) : SurfaceHolder.Callback {
     private val app = activity.applicationContext
-    private val worker = Executors.newSingleThreadExecutor()
+    private val worker = Executors.newSingleThreadExecutor() // moves the app; may take many seconds
+    private val pen = Executors.newSingleThreadExecutor()    // the display's size and surface; never waits for the worker
     val view = SurfaceView(activity)
-    private var display: VirtualDisplay? = null
-    private var forwarder: Any? = null
-    private var forward: java.lang.reflect.Method? = null
+    @Volatile private var link: ScreenHost.Link? = null
     @Volatile var pkg: String? = null
         private set
     @Volatile var method = "off"
@@ -46,6 +41,11 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         private set
     @Volatile private var hosted = false
     private var rect = Rect()
+    /** What the display draws into now, and its size. */
+    @Volatile private var surface: Surface? = null
+    @Volatile private var bufW = 0
+    @Volatile private var bufH = 0
+    private val dpi get() = activity.resources.displayMetrics.densityDpi
 
     init {
         view.holder.addCallback(this)
@@ -54,22 +54,21 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         view.setOnTouchListener { _, e -> touch(e); true }
     }
 
-    val displayId: Int get() = display?.display?.displayId ?: -1
+    val displayId: Int get() = link?.takeIf { it.alive }?.displayId ?: -1
     val active: Boolean get() = hosted && failed == null
 
     /** Show the zone at [r] (screen px) with [newPkg] inside. */
     fun place(r: Rect, newPkg: String) {
         if (failed != null) return onFail(failed!!)
-        val moved = r != rect
-        rect = Rect(r)
-        val lp = view.layoutParams as FrameLayout.LayoutParams
-        if (moved || view.visibility != View.VISIBLE) {
+        val first = view.visibility != View.VISIBLE
+        if (r != rect || first) {
+            rect = Rect(r)
+            val lp = view.layoutParams as FrameLayout.LayoutParams
             lp.leftMargin = r.left; lp.topMargin = r.top; lp.width = r.width(); lp.height = r.height()
             view.layoutParams = lp
             view.visibility = View.VISIBLE
-            // While the zone is being dragged the picture stretches; the app re-lays itself out once it settles.
             view.removeCallbacks(settle)
-            view.postDelayed(settle, 400)
+            if (first) settle.run() else view.postDelayed(settle, SETTLE_MS)
         }
         if (newPkg != pkg || !hosted) {
             val old = pkg
@@ -78,42 +77,55 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         }
     }
 
-    /** The display takes the zone's size once it stops changing; meanwhile Android scales its picture into the view. */
-    private val settle = Runnable {
-        val d = display
-        if (d != null && rect.width() > 0 && rect.height() > 0) {
-            // Detach, resize, attach: Android then rebuilds the display's output at the new size
-            // (resizing while attached kept drawing into the old width, squeezed).
-            d.surface = null
-            d.resize(rect.width(), rect.height(), activity.resources.displayMetrics.densityDpi)
-            view.postDelayed({ if (display === d) d.surface = view.holder.surface }, 50)
-        }
-    }
+    /** The zone rests: the buffer gets its size, the display follows in [surfaceChanged]. */
+    private val settle = Runnable { if (rect.width() > 0 && rect.height() > 0) view.holder.setFixedSize(rect.width(), rect.height()) }
 
-    override fun surfaceCreated(holder: SurfaceHolder) {
-        if (display != null) { display?.surface = holder.surface; return }
-        runCatching {
-            val dm = app.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
-            val w = maxOf(1, view.width); val h = maxOf(1, view.height)
-            // PUBLIC | OWN_CONTENT_ONLY, as ActivityView. No DESTROY_CONTENT_ON_REMOVAL: the app survives us.
-            display = dm.createVirtualDisplay("CarHomePrimary", w, h, activity.resources.displayMetrics.densityDpi, holder.surface,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY)
-            HomeLog.add("EMBED", "virtual display ${display?.display?.displayId} ${w}×$h")
-            forwarder = runCatching {
-                val im = Class.forName("android.hardware.input.InputManager").getMethod("getInstance").invoke(null)!!
-                im.javaClass.getMethod("createInputForwarder", Int::class.javaPrimitiveType).invoke(im, displayId)
-            }.onFailure { HomeLog.add("EMBED", "no input forwarder (${it.cause?.javaClass?.simpleName ?: it.javaClass.simpleName}) — taps go through root") }.getOrNull()
-            forward = forwarder?.javaClass?.methods?.firstOrNull { it.name == "forwardEvent" }
-            pkg?.let { p -> if (!hosted) worker.execute { runCatching { host(p, null) }.onFailure { fail("embed error: ${it.message}") } } }
-        }.onFailure { fail("no virtual display: ${it.message}") }
-    }
-
+    override fun surfaceCreated(holder: SurfaceHolder) {} // surfaceChanged always follows
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        display?.surface = holder.surface
+        surface = holder.surface; bufW = width; bufH = height
+        pen.execute { if (connect()) draw() }
+        nudges.forEach { (r, ms) -> view.removeCallbacks(r); view.postDelayed(r, ms) }
+    }
+    /** Waze often keeps painting its map for the old size after it grew (4 of 12 times, black beside it): a tiny change once it's calm makes it look again; once more later, as one missed 1 in 28. */
+    private val nudges = listOf(700L to 2, 2500L to 4).map { (ms, less) ->
+        Runnable { val w = bufW; val h = bufH; pen.execute { if (surface != null && w == bufW && h == bufH && h > 100) link?.screen(w, h - less, dpi, surface) } } to ms
+    }
+    /** Keep the display (and the app on it) while Car home is in the background. */
+    override fun surfaceDestroyed(holder: SurfaceHolder) { surface = null; pen.execute { link?.screen(0, 0, 0, null) } }
+
+    private fun draw() {
+        val s = surface ?: return; val w = bufW; val h = bufH; val l = link ?: return
+        val had = l.displayId
+        if (l.screen(w, h, dpi, s) < 0) HomeLog.add("EMBED", "no display from the screen host")
+        else if (had != l.displayId) HomeLog.add("EMBED", "display ${l.displayId} ${w}×$h (system's)")
     }
 
-    override fun surfaceDestroyed(holder: SurfaceHolder) {
-        display?.surface = null // keep the display (and the app on it) while Car home is in the background
+    /** The screen host: the running one if it's this version's, else a fresh one through Dock. Waits for Dock's root after a start. Blocking. */
+    @Synchronized private fun connect(): Boolean {
+        link?.let { if (it.alive) return true }
+        link = null
+        val until = SystemClock.uptimeMillis() + 120_000; var told = false
+        while (SystemClock.uptimeMillis() < until) {
+            val l = ScreenHost.Link.find()
+            if (l != null && l.version == BuildConfig.VERSION_CODE) { link = l; if (l.displayId >= 0) HomeLog.add("EMBED", "display ${l.displayId} still there"); return true }
+            if (l != null) { HomeLog.add("EMBED", "screen host of build ${l.version} → new one"); l.quit(); Thread.sleep(700) }
+            if (DockLink.call(app, "screenHost")?.getBoolean("ok") == true) for (i in 0 until 40) {
+                Thread.sleep(200)
+                if (ScreenHost.Link.find()?.let { it.version == BuildConfig.VERSION_CODE } == true) break
+            } else { if (!told) { told = true; HomeLog.add("EMBED", "no root via Dock yet — waiting for it") }; Thread.sleep(3000) }
+        }
+        return false
+    }
+
+    /** Connected and with a display to put the app on. Blocking. */
+    private fun ready(): Int {
+        if (!connect()) return -1
+        for (i in 0 until 50) {
+            if (displayId >= 0) return displayId
+            if (surface != null) pen.execute { draw() }
+            Thread.sleep(100)
+        }
+        return displayId
     }
 
     /** Restart: the app was force-stopped; start it again on our display. [done] runs on the worker. */
@@ -126,128 +138,79 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         }
     }
 
-    /** After something started the app again (a destination sent to Waze): still on our display? Else move it back. */
-    fun recheck() {
-        val p = pkg ?: return
-        if (failed != null) return
-        worker.execute {
-            val l = StackList.parse(DockLink.root(app, "am stack list").orEmpty())
-            if (l.any { it.pkg == p && it.displayId == displayId }) return@execute
-            HomeLog.add("ZONE", "$p left the map area — putting it back")
-            hosted = false
-            runCatching { host(p, null) }.onFailure { fail("recheck: ${it.message}") }
-        }
-    }
+    private fun stacks() = DockLink.call(app, "stacks")?.getString("out")?.let { StackList.parse(it) }.orEmpty()
+    private fun front() { runCatching { (activity.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).moveTaskToFront(activity.taskId, 0) } }
 
     private var gone = 0
     private val broughtBack = ArrayDeque<Long>()
-    /** Every ~10 s: its app has no window anywhere any more (closed, crashed) → start it again, at most 4 times in 10 min. [onGone] runs first. */
-    fun watch(onGone: () -> Unit) {
+    @Volatile private var checking = false
+
+    /**
+     * Is the app still where it belongs? Every ~10 s ([quick] = false), after a destination was sent to it, and when Car home
+     * was covered by it. Elsewhere → moved back, no window any more (closed, crashed) → started again, at most 4 times in 10
+     * minutes. [onGone] runs before a new start.
+     */
+    fun check(quick: Boolean, onGone: () -> Unit) {
         val p = pkg ?: return
-        if (failed != null || !hosted || watching) return
-        watching = true
+        if (failed != null || !hosted || checking) return
+        checking = true
         worker.execute {
             try {
-                val list = DockLink.call(app, "stacks")?.getString("out")?.let { StackList.parse(it) }.orEmpty()
-                gone = if (list.isEmpty() || list.any { it.pkg == p }) 0 else gone + 1
-                if (gone < 2 || !hosted) return@execute
-                gone = 0; val now = SystemClock.elapsedRealtime()
+                if (link?.alive != true) { HomeLog.add("EMBED", "the screen host is gone"); if (!connect()) return@execute; pen.execute { draw() } }
+                val list = stacks(); if (list.isEmpty() || !hosted) return@execute
+                val mine = list.filter { it.pkg == p }; val id = displayId
+                if (mine.any { it.displayId == id } && mine.none { it.displayId == 0 && it.visible }) { gone = 0; return@execute }
+                if (mine.isEmpty() && !quick && ++gone < 2) return@execute // it may only be changing screens
+                if (mine.isEmpty() && quick) return@execute
+                gone = 0
+                val now = SystemClock.elapsedRealtime()
                 while (broughtBack.isNotEmpty() && now - broughtBack.first() > 10 * 60_000L) broughtBack.removeFirst()
                 hosted = false
-                if (broughtBack.size >= 4) { method = "closes by itself again and again: tap to open it"; HomeLog.add("ZONE", "$p keeps closing — left alone"); return@execute }
-                broughtBack.addLast(now)
-                HomeLog.add("ZONE", "$p has closed — starting it again")
-                onGone()
-                runCatching { host(p, null) }.onFailure { fail("watch: ${it.message}") }
-            } finally { watching = false }
+                if (broughtBack.size >= 4 && mine.isEmpty()) { method = "closes by itself again and again: tap to open it"; HomeLog.add("ZONE", "$p keeps closing — left alone"); return@execute }
+                if (mine.isEmpty()) { broughtBack.addLast(now); HomeLog.add("ZONE", "$p has closed — starting it again"); onGone() }
+                else HomeLog.add("ZONE", "$p left the map area (display ${mine.first().displayId}) — putting it back")
+                runCatching { host(p, null) }.onFailure { fail("check: ${it.message}") }
+                front()
+            } finally { checking = false }
         }
     }
-    @Volatile private var watching = false
     /** Its card was tapped: the app that kept closing gets another try. */
     fun reopen() { val p = pkg ?: return; if (!hosted && failed == null) { broughtBack.clear(); restart(p) {} } }
 
-    /** Car home really closes: the app goes back to the main screen by itself (no DESTROY flag). */
-    fun release() {
-        runCatching { display?.release() }
-        display = null
-        hosted = false
-    }
-
-    /** Give the primary zone back: the app returns to the main screen, full screen. */
-    fun handBack() {
-        val p = pkg ?: return
-        val id = displayId
-        worker.execute {
-            stackOf(p, id)?.let { DockLink.root(app, "am display move-stack ${it.stackId} 0") }
-            hosted = false
-        }
-    }
-
     private fun host(p: String, old: String?) {
-        var waited = 0
-        while (display == null && waited < 5000) { Thread.sleep(100); waited += 100 }
-        val id = displayId
-        if (id < 0) return fail("virtual display not ready")
-        // The previous app goes back to the main screen.
-        if (old != null && old != p) stackOf(old, id)?.let {
-            DockLink.root(app, "am display move-stack ${it.stackId} 0")
-            // It lands full screen on top of Car home: behind it instead.
-            runCatching { (activity.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).moveTaskToFront(activity.taskId, 0) }
-        }
+        val id = ready()
+        if (id < 0) return fail("no display for it (Dock too old, or no root?)")
         lockRotation(id)
-        // Right after a start of the car Dock may not have root yet: wait for it (up to 2 min) rather than
-        // giving up on the map area for good (2026-12-21: "no root?" → floating window until a restart).
-        var list = DockLink.root(app, "am stack list")
-        var waitedRoot = 0
-        while (list == null && waitedRoot < 120_000) {
-            if (waitedRoot == 0) HomeLog.add("EMBED", "no root via Dock yet — waiting for it")
-            Thread.sleep(3000); waitedRoot += 3000
-            list = DockLink.root(app, "am stack list")
-        }
-        if (list == null) return fail("Dock can't read the window list (no root?)")
-        if (waitedRoot > 0) { HomeLog.add("EMBED", "root there after ${waitedRoot / 1000} s"); lockedDisplay = -1; lockRotation(id) }
-        val onUs = StackList.parse(list).firstOrNull { it.pkg == p && it.displayId == id }
-        if (onUs != null) {
-            if (onUs.mode != "fullscreen") DockLink.call(app, "fullscreen", p)
-            return ok("embedded (already)")
-        }
-        val t = StackList.parse(list).firstOrNull { it.pkg == p }
-        if (t != null) {
-            DockLink.root(app, "am display move-stack ${t.stackId} $id")
-        } else {
-            val comp = app.packageManager.getLaunchIntentForPackage(p)?.component?.flattenToString() ?: return fail("$p not installed")
-            DockLink.root(app, "am start --display $id -n $comp")
-            // On the car Android sometimes says "ok" but opens the app on the main screen (Waze's
-            // launcher activity hands over to a new task there). Moving its stack works: do that.
-            // A cold start (after a restart of Waze or the car) can take seconds: watch for it up to 10 s,
-            // never give up just because it isn't there yet (2026-12-21: gave up after 1.2 s → floating window).
-            val until = SystemClock.uptimeMillis() + 10_000
-            while (SystemClock.uptimeMillis() < until) {
-                Thread.sleep(500)
-                val landed = StackList.parse(DockLink.root(app, "am stack list").orEmpty()).firstOrNull { it.pkg == p } ?: continue
-                if (landed.displayId == id) break
-                HomeLog.add("EMBED", "$p opened on display ${landed.displayId}, moving it here")
-                DockLink.root(app, "am display move-stack ${landed.stackId} $id")
-                break
+        var list = stacks()
+        for (i in 0 until 10) { if (list.isNotEmpty()) break; Thread.sleep(500); list = stacks() }
+        if (list.isEmpty()) return fail("Dock can't read the window list (no root?)")
+        // The previous app goes back to the main screen; it lands on top of Car home: behind it instead.
+        if (old != null && old != p) list.firstOrNull { it.pkg == old && it.displayId == id }?.let { DockLink.root(app, "am display move-stack ${it.stackId} 0"); front() }
+        val here = list.firstOrNull { it.pkg == p && it.displayId == id }
+        var how = "embedded (already)"
+        if (here == null) {
+            val t = list.firstOrNull { it.pkg == p }
+            if (t != null) { how = "embedded (moved, state kept)"; DockLink.root(app, "am display move-stack ${t.stackId} $id") }
+            else {
+                how = "embedded (started)"
+                val comp = app.packageManager.getLaunchIntentForPackage(p)?.component?.flattenToString() ?: return fail("$p not installed")
+                DockLink.root(app, "am start --display $id -n $comp")
             }
         }
-        Thread.sleep(1200)
-        // A window that was freeform keeps its old bounds on the new display: make it fill ours.
-        if (StackList.parse(DockLink.root(app, "am stack list").orEmpty()).any { it.pkg == p && it.displayId == id && it.mode != "fullscreen" }) {
-            HomeLog.add("EMBED", "fill display: ${DockLink.call(app, "fullscreen", p)?.getString("out") ?: DockLink.lastError}")
-            Thread.sleep(500)
+        // A cold start (after a restart of Waze or the car) can take seconds; one that lands elsewhere is moved, at most 3 times.
+        val until = SystemClock.uptimeMillis() + 15_000; var moves = 0; var calm = 0
+        while (SystemClock.uptimeMillis() < until && calm < 2) {
+            if (here == null) Thread.sleep(500)
+            val now = stacks().firstOrNull { it.pkg == p }
+            when {
+                now == null -> calm = 0
+                now.displayId != id -> { calm = 0; if (moves++ >= 3) break; HomeLog.add("EMBED", "$p is on display ${now.displayId}, moving it here"); DockLink.root(app, "am display move-stack ${now.stackId} $id"); front() }
+                // A window that was freeform keeps its old bounds on the new display: make it fill ours.
+                now.mode != "fullscreen" -> { calm = 0; HomeLog.add("EMBED", "fill display: ${DockLink.call(app, "fullscreen", p)?.getString("out") ?: DockLink.lastError}") }
+                else -> calm += if (here != null) 2 else 1
+            }
         }
-        var now = DockLink.root(app, "am stack list")?.let { StackList.parse(it) }.orEmpty()
-        // Last try before the floating window: wherever the app is now, move it here once more.
-        now.firstOrNull { it.pkg == p && it.displayId != id }?.let { elsewhere ->
-            HomeLog.add("EMBED", "$p still on display ${elsewhere.displayId}: moving it once more")
-            DockLink.root(app, "am display move-stack ${elsewhere.stackId} $id")
-            Thread.sleep(1200)
-            if (StackList.parse(DockLink.root(app, "am stack list").orEmpty()).any { it.pkg == p && it.displayId == id && it.mode != "fullscreen" }) DockLink.call(app, "fullscreen", p)
-            now = DockLink.root(app, "am stack list")?.let { StackList.parse(it) }.orEmpty()
-        }
-        if (now.any { it.pkg == p && it.displayId == id }) ok(if (t != null) "embedded (moved, state kept)" else "embedded (started)")
-        else fail("Android didn't put $p on the embedded display")
+        if (calm > 0) ok(how) else fail("Android didn't put $p on the embedded display")
     }
 
     @Volatile private var lockedDisplay = -1
@@ -265,55 +228,38 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         else HomeLog.add("EMBED", "rotation lock refused (Dock too old?) — Waze may be letterboxed")
     }
 
-    private fun stackOf(p: String, displayId: Int) =
-        DockLink.root(app, "am stack list")?.let { l -> StackList.parse(l).firstOrNull { it.pkg == p && it.displayId == displayId } }
-
     /** The app was started fresh on our display (not moved): e.g. right after the car was switched on. */
     @Volatile var onStarted: (() -> Unit)? = null
 
     private fun ok(how: String) {
-        hosted = true
+        hosted = true; tries = 0
         method = how
         if (how.contains("started")) onStarted?.invoke()
         HomeLog.add("ZONE", "$pkg: $how on display $displayId")
     }
 
+    private var tries = 0
     private fun fail(why: String) {
-        failed = why
+        failed = why; hosted = false
         method = "embedding failed"
-        HomeLog.add("ZONE", "embedding failed: $why — falling back to a freeform window")
+        val again = listOf(1, 2, 5, 10).getOrElse(tries++) { 15 }
+        HomeLog.add("ZONE", "embedding failed: $why — a freeform window for now, next try in $again min")
         activity.runOnUiThread {
             view.visibility = View.GONE
-            release()
             onFail(why)
+            view.postDelayed({ if (failed != null && !activity.isDestroyed) { failed = null; pkg?.let { p -> val r = Rect(rect); rect = Rect(); place(r, p) } } }, again * 60_000L)
         }
     }
 
-    // ---- Touch → the embedded display ----
-    private var downX = 0f
-    private var downY = 0f
-    private var downAt = 0L
-
+    // ---- Touch → the display, all fingers. New events with the view's own coordinates, in the display's pixels. ----
     private fun touch(e: MotionEvent) {
-        val f = forwarder
-        val m = forward
-        if (f != null && m != null) {
-            val copy = MotionEvent.obtain(e)
-            copy.source = InputDevice.SOURCE_TOUCHSCREEN
-            val ok = runCatching { m.invoke(f, copy as InputEvent) }.isSuccess
-            copy.recycle()
-            if (ok) return
-        }
-        // Root fallback: a tap or a swipe when the finger lifts.
-        when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; downAt = e.eventTime }
-            MotionEvent.ACTION_UP -> {
-                val id = displayId
-                val dx = e.x - downX; val dy = e.y - downY
-                val cmd = if (dx * dx + dy * dy < 400) "input -d $id tap ${e.x.toInt()} ${e.y.toInt()}"
-                else "input -d $id swipe ${downX.toInt()} ${downY.toInt()} ${e.x.toInt()} ${e.y.toInt()} ${(e.eventTime - downAt).coerceIn(50, 2000)}"
-                worker.execute { DockLink.root(app, cmd) }
-            }
-        }
+        val l = link ?: return; if (view.width == 0 || view.height == 0 || bufW == 0) return
+        val kx = bufW.toFloat() / view.width; val ky = bufH.toFloat() / view.height; val n = e.pointerCount
+        val props = Array(n) { MotionEvent.PointerProperties().also { p -> e.getPointerProperties(it, p) } }
+        val at = Array(n) { MotionEvent.PointerCoords().also { c -> e.getPointerCoords(it, c); c.x *= kx; c.y *= ky } }
+        val copy = MotionEvent.obtain(e.downTime, e.eventTime, e.action, n, props, at, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
+        l.touch(copy); copy.recycle()
     }
+
+    private companion object { const val SETTLE_MS = 220L }
 }
