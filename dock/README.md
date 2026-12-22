@@ -419,3 +419,13 @@ Token: MapPal `lib/dock/auth.ts` (`DEFAULT_DOCK_TOKEN`), or the
 Without "display over other apps" (e.g. a phone) new places arrive as a notification with a **Drive** button instead of the on-screen card. The server address is built in (`https://map-pal-mike-base.vercel.app`); change it in ⚙ if MapPal moves.
 
 **Browser fallback**: `https://<mappal>/dock` (logged in) — paste a link, see/delete history.
+
+## Head unit settings changed by hand (2026-12-22)
+
+- **Starts in Android, not DVR:** KSW's "mode memory" setting `Default_PowerBoot` was 0 (reopen the
+  last screen, so DVR came back after every ignition). It's now 2 (always Android; 1 = original BMW
+  screen): `service call wits_pms 12 s16 Default_PowerBoot i32 2`. KSW sends the saved value to the
+  car's controller at every start. `PowerOn.kt` stays as a fallback, but it needs root, about 34 s in.
+- **Boot animation:** `/mnt/vendor/persist/bootanimation.zip` (a path KSW added; the partition is
+  writable, `/system` isn't touched). The panel is 1280×480; the zip must be stored, not compressed.
+  Delete the file to get the Android one back. The zip isn't in this public repo (BMW logo).
