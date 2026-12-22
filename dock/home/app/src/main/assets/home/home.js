@@ -165,6 +165,7 @@ function layout(send) {
   var bg = { bgT: [0, 0, 1920, y0], bgB: [0, y1, 1920, 720], bgL: [0, y0, x0, y1], bgR: [x1, y0, 1920, y1] };
   Object.keys(bg).forEach(function (k) { var r = bg[k], el = $(k); el.style.left = r[0] + 'px'; el.style.top = r[1] + 'px'; el.style.width = (r[2] - r[0]) + 'px'; el.style.height = (r[3] - r[1]) + 'px'; el.style.backgroundPosition = (-r[0]) + 'px ' + (-r[1]) + 'px'; });
   if (send !== false) sendZone();
+  if (window.NavUI) NavUI.resize();
   if (!mapOnly) drawTravel();
   if (!mapOnly && S.page === 4 && window.Wx && send !== false) setTimeout(Wx.resize, 60); // the map's size changed
   if (!mapOnly && window.Panels && send !== false) Panels.resize();
@@ -327,7 +328,7 @@ function worldToLatLng(x, y, z) {
 // Light green = every other day and the FindPenguins trips, dark green = earlier today, bright green =
 // since this start of the head unit, blue = the route still to drive. Framed on this start's drive and
 // the route ahead (never all of Europe). History is drawn on a canvas, only when the view or the data changes.
-var path = [], route = [], routeEnd = null;
+var path = [], route = [], routeEnd = null, wazeRoute = [[], null], navLine = null;
 var travelKey = '';
 var DRV = { p: -1, t: -1, past: [], before: [], boot: [] };
 function decPoly(s) {
@@ -397,10 +398,13 @@ var LM = null, LM_KM = 5, lmOff = '';
 function lmDest() { return H.trip && H.trip.dest; }
 function lmKey() { var d = lmDest(); return d ? d.lat.toFixed(4) + ',' + d.lng.toFixed(4) : ''; }
 function metres(a, b) { var k = Math.cos(a[0] * Math.PI / 180), y = (b[0] - a[0]) * 111320, x = (b[1] - a[1]) * 111320 * k; return Math.sqrt(x * x + y * y); }
-function lmStart() {
-  var d = lmDest(), src = routeEnd && routeEnd.length > 1 ? routeEnd : route, line = [], m = 0;
+function lmLine() {
+  var src = routeEnd && routeEnd.length > 1 ? routeEnd : route, line = [], m = 0;
   for (var i = src.length - 1; i >= 0; i--) { if (line.length) m += metres(src[i], line[0]); if (m > LM_KM * 1000 && line.length > 1) break; line.unshift(src[i]); }
-  LM = { key: lmKey(), line: line, trail: [], v: null, w: 0, lb: null }; TV = null; $('travelCenter').style.display = 'none';
+  return line;
+}
+function lmStart() {
+  LM = { key: lmKey(), line: lmLine(), trail: [], v: null, w: 0, lb: null }; TV = null; $('travelCenter').style.display = 'none';
 }
 function lmStop() { LM = null; $('lmCar').style.display = 'none'; }
 /** Every update: starts by itself near the destination, ends when there's a new one, keeps the trail. */
@@ -608,7 +612,12 @@ function setBars(el, n) { el.classList.remove('lit1', 'lit2', 'lit3'); if (n > 0
 window.onHost = function (json) {
   try { H = JSON.parse(json); } catch (e) { return; }
   if (H.path) path = H.path;
-  if (H.route) { route = H.route; routeEnd = H.routeEnd || null; travelKey = ''; }
+  if (H.route) { wazeRoute = [H.route, H.routeEnd || null]; if (!navLine) { route = H.route; routeEnd = wazeRoute[1]; travelKey = ''; } }
+  // Backup navigation: this map goes where that goes, not where Waze was going.
+  var n = H.nav || {};
+  if (n.on && n.line) { navLine = route = routeEnd = n.line; travelKey = ''; if (LM) LM.line = lmLine(); }
+  else if (navLine && !n.on) { navLine = null; route = wazeRoute[0]; routeEnd = wazeRoute[1]; travelKey = ''; }
+  if (navLine && H.trip) { H.trip.dest = { lat: n.dest[0], lng: n.dest[1], title: n.to }; if (n.left != null) { H.trip.leftKm = n.left / 1000; H.trip.eta = Date.now() + n.leftS * 1000; } }
   lmTick();
   var w = H.wifi || {}, g = H.gps || {};
   Array.prototype.forEach.call(document.querySelectorAll('.wifiIcon'), function (el) { setBars(el, w.bars || 0); });
@@ -655,6 +664,7 @@ window.onHost = function (json) {
   $('wxPillHigh').style.display = warn ? 'flex' : 'none';
   if (warn) { var ht = '<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' + PEAK + '"></path></svg>' + hi.short; if ($('wxPillHigh').getAttribute('data-t') !== ht) { $('wxPillHigh').setAttribute('data-t', ht); $('wxPillHigh').innerHTML = ht; } }
   offlineAsk();
+  if (window.NavUI) NavUI.onHost(H.nav);
   if (window.Panels) Panels.onHost(H);
 };
 

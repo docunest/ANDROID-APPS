@@ -284,6 +284,7 @@ class HomeActivity : Activity() {
     }
 
     private val offline by lazy { OfflineMaps(applicationContext).also { m -> m.onChange = { OfflineTiles.open(application, m.installed()) }; m.onChange?.invoke() } }
+    private val navi by lazy { Nav(applicationContext, offline) }
     private val explore by lazy { Explore(this) }
     private val exploreIo by lazy { Handler(HandlerThread("home-explore").apply { start() }.looper) }
     @Volatile private var exploreTrip: Explore.Trip2? = null
@@ -380,6 +381,7 @@ class HomeActivity : Activity() {
             offline.tick(ends, way, online, ssid)
         }
         s.put("online", online).put("offline", offline.state)
+        s.put("nav", navi.tick(loc, trip.speedKmh, online))
         // Explore: checked places in, position and missing hours out.
         if (loc != null) {
             val line = if (dest != null) dt?.optJSONArray("route")?.let { r -> (0 until r.length()).map { r.getJSONArray(it).let { p -> p.getDouble(0) to p.getDouble(1) } } }.orEmpty() else emptyList()
@@ -545,7 +547,24 @@ class HomeActivity : Activity() {
          * is see-through except where it draws, so it only has to be the upper view. False = Waze gets the touches back.
          */
         @JavascriptInterface
-        fun overMap(on: Boolean) { main.post { if (on && embed.active) web.bringToFront() else if (!on) embed.view.bringToFront() } }
+        fun overMap(on: Boolean) {
+            main.post {
+                if (on && embed.active) { web.bringToFront(); video?.bringToFront(); gmap?.bringToFront() } else if (!on) embed.view.bringToFront()
+            }
+        }
+
+        /** Backup navigation: yes | no (the question without internet), waze | stay (the one after), stop, mute. */
+        @JavascriptInterface
+        fun nav(what: String) {
+            when (what) {
+                "yes" -> navi.start()
+                "no" -> navi.refuse()
+                "stay" -> navi.stay()
+                "stop" -> navi.stop()
+                "mute" -> navi.mute = !navi.mute
+                "waze" -> navi.dest?.let { d -> navi.stop(); navigate(d.title, "", d.lat, d.lng) }
+            }
+        }
 
         /** Driven to from Bookmarks: opened in Dock and MapPal, and the trip's destination. */
         @JavascriptInterface
@@ -651,6 +670,7 @@ class HomeActivity : Activity() {
         /** Navigate with Waze to a place: by name + address (the form that starts a named route, Dock's tests), else by point. */
         @JavascriptInterface
         fun navigate(name: String, address: String, lat: Double, lng: Double) {
+            navi.chosen(name.ifBlank { "the destination" }, lat, lng)
             val q = listOf(name, address).filter { it.isNotBlank() }.joinToString(", ")
             val url = if (q.isNotBlank() && lat.isNaN()) "https://waze.com/ul?q=${android.net.Uri.encode(q)}&navigate=yes"
             else if (q.isNotBlank()) "https://waze.com/ul?q=${android.net.Uri.encode(q)}&ll=$lat,$lng&navigate=yes"

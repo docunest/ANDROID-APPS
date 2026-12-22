@@ -45,19 +45,26 @@ object ExploreRule {
     class Way(val lat: DoubleArray, val lng: DoubleArray) {
         val cum = DoubleArray(lat.size).also { for (i in 1 until lat.size) it[i] = it[i - 1] + Trip.distanceM(lat[i - 1], lng[i - 1], lat[i], lng[i]) }
         val size get() = lat.size
-        val lengthM get() = cum.last()
 
         class On(val alongM: Double, val offM: Double, val right: Boolean, val bearing: Double)
         fun project(la: Double, ln: Double, upToM: Double): On? {
-            var best = Double.MAX_VALUE; var out: On? = null; val kx = 111_320.0 * cos(Math.toRadians(la)); val ky = 111_320.0
-            for (i in 0 until size - 1) {
-                if (cum[i] > upToM) break
-                val ax = (lng[i] - ln) * kx; val ay = (lat[i] - la) * ky; val dx = (lng[i + 1] - lng[i]) * kx; val dy = (lat[i + 1] - lat[i]) * ky
-                val l2 = dx * dx + dy * dy; if (l2 == 0.0) continue
-                val u = (-(ax * dx + ay * dy) / l2).coerceIn(0.0, 1.0); val d = hypot(ax + u * dx, ay + u * dy)
-                if (d < best) { best = d; out = On(cum[i] + u * (cum[i + 1] - cum[i]), d, dx * -ay - dy * -ax < 0, (Math.toDegrees(atan2(dx, dy)) + 360) % 360) }
-            }
+            var out: On? = null
+            for (i in 0 until size - 1) { if (cum[i] > upToM) break; val o = segment(i, la, ln) ?: continue; if (out == null || o.offM < out.offM) out = o }
             return out
+        }
+        /** The point of piece [i] nearest to a place. */
+        fun segment(i: Int, la: Double, ln: Double): On? {
+            val kx = 111_320.0 * cos(Math.toRadians(la)); val ky = 111_320.0
+            val ax = (lng[i] - ln) * kx; val ay = (lat[i] - la) * ky; val dx = (lng[i + 1] - lng[i]) * kx; val dy = (lat[i + 1] - lat[i]) * ky
+            val l2 = dx * dx + dy * dy; if (l2 == 0.0) return null
+            val u = (-(ax * dx + ay * dy) / l2).coerceIn(0.0, 1.0)
+            return On(cum[i] + u * (cum[i + 1] - cum[i]), hypot(ax + u * dx, ay + u * dy), dx * -ay - dy * -ax < 0, (Math.toDegrees(atan2(dx, dy)) + 360) % 360)
+        }
+        val lengthM get() = cum.last()
+        fun at(m: Double): Pair<Double, Double> {
+            var i = cum.indexOfFirst { it >= m }; if (i < 0) i = size - 1; if (i == 0) return lat[0] to lng[0]
+            val u = ((m - cum[i - 1]) / (cum[i] - cum[i - 1]).coerceAtLeast(0.01)).coerceIn(0.0, 1.0)
+            return lat[i - 1] + u * (lat[i] - lat[i - 1]) to lng[i - 1] + u * (lng[i] - lng[i - 1])
         }
 
         companion object {

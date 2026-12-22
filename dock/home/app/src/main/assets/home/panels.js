@@ -193,7 +193,7 @@ var Panels = (function () {
   function pvClose() {
     if (!PV.p) return;
     PV.p = null; PV.lock = false; $('placeView').style.display = 'none';
-    if (Host && Host.overMap) Host.overMap(false);
+    if (Host && Host.overMap && !NavUI.active()) Host.overMap(false);
     Array.prototype.forEach.call(document.querySelectorAll('.bm.held'), function (b) { b.classList.remove('held'); });
     if (PV.dirty) { PV.dirty = false; loading.bookmarks = 0; setTimeout(function () { load('bookmarks'); }, 400); }
   }
@@ -493,6 +493,7 @@ var Panels = (function () {
   };
 
   return {
+    placeOpen: function () { return !!PV.p; },
     sentLinks: sentLinks, fitView: fitView, packsView: packsView, askPacks: askPacks,
     packsInstall: function () { Host.dockDo('packsInstall'); packs = null; packsAsked = 0; askPacks(); },
     /** The zones changed size: Bookmarks may get or lose its map. */

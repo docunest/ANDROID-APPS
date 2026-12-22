@@ -55,6 +55,8 @@ android {
 }
 
 dependencies {
+    // Routes without internet (MIT, github.com/abrensch/brouter v1.7.11, used unmodified).
+    implementation(files("libs/brouter-1.7.11-all.jar"))
     // Draws map tiles from offline OpenStreetMap files (LGPL-3.0, used unmodified).
     for (m in listOf("mapsforge-core", "mapsforge-map", "mapsforge-map-reader", "mapsforge-map-android", "mapsforge-themes"))
         implementation("org.mapsforge:$m:0.25.0") { exclude(group = "net.sf.kxml") } // Android has its own XML parser

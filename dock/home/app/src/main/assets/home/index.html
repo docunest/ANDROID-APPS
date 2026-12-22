@@ -194,12 +194,21 @@
 <!-- A place from Bookmarks on a map, over the primary app (panels.js) -->
 <!-- Offline map wanted, but the car is on the iPhone's data: asks first (home.js) -->
 <div id="offAsk" class="offask" style="display:none" role="alertdialog" aria-label="Offline map"></div>
+<!-- Backup navigation over Waze, and its questions (nav.js) -->
+<div id="navView" class="navview" style="display:none">
+  <div id="navLay" class="navlay"><div id="navTiles" class="navtiles"></div><svg id="navSvg" width="1" height="1"></svg></div>
+  <div id="navCar" class="navcar"><svg width="76" height="76" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 8L84 90 50 72 16 90z" fill="#FFFFFF" stroke="#2E8BFF" stroke-width="9" stroke-linejoin="round"></path></svg></div>
+  <div id="navTop" class="navtop" role="status"></div>
+  <div class="navbar"><button id="navEnd" class="chip" aria-label="End navigation">✕</button><div id="navInfo" class="navinfo"></div><button id="navNorth" class="chip" aria-label="North up or driving direction up"></button><button id="navMute" class="chip" aria-label="Voice on or off"></button></div>
+</div>
+<div id="navAsk" class="offask navask" style="display:none" role="alertdialog" aria-label="Navigation"></div>
 <div id="placeView" class="placeview" style="display:none"></div>
 </div>
 </div>
 <script src="home.js"></script>
 <script src="radio.js"></script>
 <script src="panels.js"></script>
+<script src="nav.js"></script>
 <script src="brands.js"></script>
 <script src="explore.js"></script>
 <script src="gps.js"></script>

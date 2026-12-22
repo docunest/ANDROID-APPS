@@ -15,6 +15,8 @@ object OfflineRule {
     class Item(val path: String, val bytes: Long, val s: Double, val w: Double, val n: Double, val e: Double) {
         fun has(la: Double, lo: Double) = la in s..n && lo in w..e
         val area get() = (n - s) * (e - w)
+        /** Road data for the backup navigation (5° squares) or a map to look at. */
+        val road get() = path.startsWith("road/")
     }
 
     /**
@@ -23,7 +25,15 @@ object OfflineRule {
      */
     fun needed(all: List<Item>, points: List<Pair<Double, Double>>): List<Item> {
         val out = LinkedHashSet<Item>()
-        for ((la, lo) in points) out += all.filter { it.has(la, lo) }.sortedBy { it.area }.take(2)
+        for ((la, lo) in points) out += all.filter { it.road && it.has(la, lo) }
+        // Every square between them too: the way there may cross one that has neither end.
+        if (points.size > 1) {
+            val s = points.minOf { it.first }; val n = points.maxOf { it.first }; val w = points.minOf { it.second }; val e = points.maxOf { it.second }
+            val box = all.filter { it.road && it.s <= n && it.n >= s && it.w <= e && it.e >= w }
+            if (box.size <= 6) out += box
+        }
+        // Roads first: they're what gets the van there.
+        for ((la, lo) in points) out += all.filter { !it.road && it.has(la, lo) }.sortedBy { it.area }.take(2)
         return out.toList()
     }
 
@@ -44,14 +54,17 @@ object OfflineRule {
  * data) only after a yes. Downloads resume: the car is switched off in the middle all the time.
  */
 class OfflineMaps(private val context: Context) {
-    private val base = "https://download.mapsforge.org/maps/v5/europe/"
+    private fun url(i: OfflineRule.Item) = if (i.road) "https://brouter.de/brouter/segments4/" + i.path.removePrefix("road/") else "https://download.mapsforge.org/maps/v5/europe/" + i.path
+    val roadDir = File(context.filesDir, "road").apply { mkdirs() }
     val dir = File(context.filesDir, "maps").apply { mkdirs() }
     private val sp = context.getSharedPreferences("offlineMaps", Context.MODE_PRIVATE)
     private val all: List<OfflineRule.Item> by lazy {
         val a = JSONArray(context.assets.open("offline-maps.json").bufferedReader().readText())
         (0 until a.length()).map { a.getJSONArray(it) }.map { OfflineRule.Item(it.getString(0), it.getLong(1), it.getDouble(2), it.getDouble(3), it.getDouble(4), it.getDouble(5)) }
     }
-    private fun file(i: OfflineRule.Item) = File(dir, i.path.replace('/', '-'))
+    private fun file(i: OfflineRule.Item) = if (i.road) File(roadDir, i.path.removePrefix("road/")) else File(dir, i.path.replace('/', '-'))
+    /** Is the road data between these two places on the unit? */
+    fun roadsFor(a: Pair<Double, Double>, b: Pair<Double, Double>) = OfflineRule.needed(all, listOf(a, b)).filter { it.road }.all { file(it).exists() }
     fun installed(): List<File> = dir.listFiles { f -> f.name.endsWith(".map") }.orEmpty().toList()
 
     @Volatile private var busy = false
@@ -73,9 +86,9 @@ class OfflineMaps(private val context: Context) {
         this.online = online; starlink = ssid?.contains("starlink", ignoreCase = true) == true
         val now = System.currentTimeMillis()
         val need = OfflineRule.needed(all, if (starlink) ends + way else ends).filter { !file(it).exists() }
-        val rest = if (starlink && need.isEmpty()) all.filter { (it.path.startsWith("spain/") || it.path == "portugal.map") && !file(it).exists() }.sortedBy { it.bytes } else emptyList()
+        val rest = if (starlink && need.isEmpty()) all.filter { (it.path.startsWith("spain/") || it.path == "portugal.map" || (it.road && it.s < 45 && it.n > 35 && it.w < 0)) && !file(it).exists() }.sortedBy { (if (it.road) 0 else 1_000_000_000L) + it.bytes } else emptyList()
         val act = OfflineRule.act(need.isNotEmpty() || rest.isNotEmpty(), online, starlink, now < agreedUntil, now - sp.getLong("refused", 0) < 24 * 3_600_000L)
-        state = JSONObject().put("act", act.name.lowercase()).put("needMb", need.sumOf { it.bytes } / 1_000_000).put("need", JSONArray(need.map { name(it) }))
+        state = JSONObject().put("act", act.name.lowercase()).put("needMb", need.sumOf { it.bytes } / 1_000_000).put("need", JSONArray(need.map { name(it) }.distinct()))
             .put("have", installed().size).put("now", current?.let { name(it) } ?: JSONObject.NULL).put("pct", pct).put("error", error ?: JSONObject.NULL)
         val next = need.firstOrNull() ?: rest.firstOrNull() ?: return
         if (act != OfflineRule.Act.GET || busy || now < retryAt) return
@@ -85,14 +98,14 @@ class OfflineMaps(private val context: Context) {
             current = null; pct = 0; busy = false
         }.start()
     }
-    private fun name(i: OfflineRule.Item) = i.path.substringAfter('/').removeSuffix(".map").split('-').joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
+    private fun name(i: OfflineRule.Item) = if (i.road) "Roads" else i.path.substringAfter('/').removeSuffix(".map").split('-').joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
 
     private fun get(i: OfflineRule.Item) {
         val f = file(i); val part = File(f.path + ".part")
         // The radio's recordings and the system need room too.
         if (StatFs(dir.path).availableBytes < i.bytes - part.length() + 1_500_000_000L) throw IOException("not enough space for ${name(i)} (${i.bytes / 1_000_000} MB)")
         current = i
-        val c = URL(base + i.path).openConnection() as HttpURLConnection
+        val c = URL(url(i)).openConnection() as HttpURLConnection
         c.connectTimeout = 20_000; c.readTimeout = 30_000; c.setRequestProperty("User-Agent", "DockCarHome/${BuildConfig.VERSION_NAME}")
         // Another version of the file since the first part: begin again (If-Range).
         val tag = File(part.path + ".tag"); val from = if (tag.exists()) part.length() else 0L
@@ -116,8 +129,8 @@ class OfflineMaps(private val context: Context) {
                 }
                 if (done != total) throw IOException("broke off at $pct %")
             }
-            val magic = part.inputStream().use { s -> ByteArray(20).also { s.read(it) } }
-            if (String(magic) != "mapsforge binary OSM") { part.delete(); throw IOException("damaged file") }
+            if (!i.road) { val magic = part.inputStream().use { s -> ByteArray(20).also { s.read(it) } }
+            if (String(magic) != "mapsforge binary OSM") { part.delete(); throw IOException("damaged file") } }
             if (!part.renameTo(f)) throw IOException("can't store ${f.name}")
             tag.delete()
             HomeLog.add("MAPS", "${name(i)} is on the unit (${total / 1_000_000} MB)")

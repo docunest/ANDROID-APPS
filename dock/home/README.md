@@ -99,6 +99,13 @@ draws and shows "Dock not reachable".
   Starlink they come by themselves (here, the way ahead, the destination, then all of Spain and Portugal, 1.6 GB);
   on any other network a card asks first and names the size ("Wait for Starlink" holds for a day). Downloads resume.
   Settings → Offline maps shows what's there.
+- **Backup navigation** (`Nav.kt`, `Road.kt`, `Guide.kt`, `nav.js`): when a place is chosen and there's no internet, a
+  card asks whether to navigate without Waze. Routes are worked out on the unit with BRouter 1.7.11 (MIT,
+  `app/libs/`, unmodified) and drawn over Waze's area with turns, voice (if the unit has a speech engine) and a new
+  way after leaving the route. Once the internet has worked for 20 s a second card offers Waze again. Never switches
+  by itself. No traffic, no street names. Road data (`files/road/*.rd5`, 5° squares from brouter.de, about 415 MB for
+  Spain and Portugal) downloads with the offline maps, by the same rules, and first. Rules in `Guide`, `Course` and
+  `BackupOffer` are pure and tested (`GuideTest.kt`). R8: `KinematicModel` must be kept, the profile names it.
 - **Last 5 km** (for the kid): the button on the trip map, or by itself from 5 km before the destination. The map is
   framed once and stands still; the car glides over it and leaves a green trail. ✕ ends it for this destination.
   Dock sends the route's last 6 km with every point (`trip` → `end`), MapPal keeps them to 3 m.
