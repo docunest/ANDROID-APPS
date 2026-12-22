@@ -415,7 +415,7 @@ function lmTick() {
 }
 $('lmBtn').addEventListener('click', function () { if (LM) { lmOff = LM.key; lmStop(); } else { lmOff = ''; lmStart(); } lmTick(); drawTravel(true); });
 function lmDraw(el, m, z) {
-  var w = el.clientWidth, h = el.clientHeight, P = function (l) { return l.map(function (p, i) { var q = m.p(p[0], p[1]); return (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(' '); };
+  var w = el.clientWidth, h = el.clientHeight, P = function (l) { return l.map(function (p, i) { var q = m.p(p[0], p[1]); return (i && (l !== LM.trail || metres(l[i - 1], p) < 300) ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(' '); }; // a GPS jump isn't a road
   var end = LM.line[LM.line.length - 1] || (lmDest() && [lmDest().lat, lmDest().lng]), e = end && m.p(end[0], end[1]);
   m.svg.innerHTML = (LM.line.length > 1 ? '<path d="' + P(LM.line) + '" fill="none" stroke="#2E8BFF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"></path>' : '') +
     (LM.trail.length > 1 ? '<path d="' + P(LM.trail) + '" fill="none" stroke="#39FF6E" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"></path>' : '') +
