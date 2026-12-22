@@ -14,6 +14,12 @@ import android.view.accessibility.AccessibilityWindowInfo
 class SplitService : AccessibilityService() {
     override fun onServiceConnected() {
         instance = this
+        // Power-on: Android binds this service ~10 s before it gets round to telling Dock "boot finished"
+        // (measured on the car, 2026-12-22: 10:07:28.8 against 10:07:38.8). Start Dock and Car home now.
+        if (android.os.SystemClock.elapsedRealtime() < PowerOn.EARLY_MS && Prefs(this).startOnBoot) {
+            runCatching { DockService.start(this) }.onFailure { DebugLog.log("APP", "early start refused: ${it.message}") }
+            PowerOn.onIgnition(this, "early")
+        }
     }
 
     /** What the floating button needs to know about the other windows. */

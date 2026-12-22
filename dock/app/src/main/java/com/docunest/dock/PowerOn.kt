@@ -12,6 +12,10 @@ import android.os.SystemClock
 object PowerOn {
     const val ANDROID_MODE = "service call wits_pms 1 s16 '{\"command\":1,\"subCommand\":602}'"
     private const val HOME_ACTIVITY = "${HomeLink.HOME_PACKAGE}/.HomeActivity"
+    /** The unit's own launcher: it may come up after an early start and cover Car home. */
+    private const val KSW = "com.wits.ksw/"
+    /** Up to this long after power-on, the split-screen service's start counts as the power-on itself. */
+    const val EARLY_MS = 90_000L
     @Volatile private var lastRunAt = -1L
 
     fun onIgnition(context: Context, why: String) {
@@ -19,7 +23,16 @@ object PowerOn {
         if (runCatching { app.packageManager.getPackageInfo(HomeLink.HOME_PACKAGE, 0) }.isFailure) return
         val now = SystemClock.elapsedRealtime()
         // Once per power-on (boot, quick-boot and power can all arrive for the same one).
-        if (lastRunAt >= 0 && now - lastRunAt < 10 * 60_000L) return
+        if (lastRunAt >= 0 && now - lastRunAt < 10 * 60_000L) {
+            // Started early, and now Android says "boot finished": the KSW launcher may have come up over Car home since.
+            if (now < EARLY_MS) Thread({
+                val top = Root.output("dumpsys activity activities | grep mResumedActivity").orEmpty()
+                val covered = top.contains(KSW)
+                if (covered) Root.run("am start -n $HOME_ACTIVITY")
+                DebugLog.log("APP", "power-on ($why), ${now / 1000} s: ${if (covered) "KSW launcher was in front → Car home" else "nothing to do"}")
+            }, "power-on-2").start()
+            return
+        }
         lastRunAt = now
         Thread({
             AdbShell.init(app)
