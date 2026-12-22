@@ -20,6 +20,9 @@
     <!-- Film downloads go on while the screen is off or another app is in front. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Video → Screen: iPhones and Macs on the Wi-Fi find the car. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Keyboard: the iDrive straight from the car's controller log (granted through Dock's root). -->
     <uses-permission android:name="android.permission.READ_LOGS"

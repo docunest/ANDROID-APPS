@@ -10,6 +10,7 @@ val buildNumber: Int = (project.findProperty("buildNumber") as String?)?.toIntOr
 android {
     namespace = "com.docunest.dock.home"
     compileSdk = 35
+    ndkVersion = "27.2.12479018" // Video → Screen (cpp/)
 
     defaultConfig {
         // Its own app next to Dock (com.docunest.dock): either can break without taking the other down.
@@ -18,6 +19,9 @@ android {
         targetSdk = 35
         versionCode = buildNumber
         versionName = "2.$buildNumber"
+        // The head unit and the test emulators are both 64-bit ARM.
+        ndk { abiFilters += "arm64-v8a" }
+        externalNativeBuild { cmake { arguments += "-DANDROID_STL=none" } }
         buildConfigField("String", "KINO_URL", "\"${project.findProperty("kinoUrl") ?: "https://map-pal-mike-base.vercel.app"}\"") // -PkinoUrl= for tests
     }
 
@@ -48,7 +52,8 @@ android {
         includeInApk = false
         includeInBundle = false
     }
-    buildFeatures { buildConfig = true; compose = true }
+    buildFeatures { buildConfig = true; compose = true; prefab = true }
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -69,6 +74,8 @@ dependencies {
     // Draws map tiles from offline OpenStreetMap files (LGPL-3.0, used unmodified).
     for (m in listOf("mapsforge-core", "mapsforge-map", "mapsforge-map-reader", "mapsforge-map-android", "mapsforge-themes"))
         implementation("org.mapsforge:$m:0.25.0") { exclude(group = "net.sf.kxml") } // Android has its own XML parser
+    // Encryption for the AirPlay receiver (cpp/).
+    implementation("io.github.vvb2060.ndk:boringssl:20251124")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20261213") // Android's own is an empty stub in unit tests
 }

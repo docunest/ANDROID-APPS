@@ -4,3 +4,4 @@ app/build/
 local.properties
 .kotlin/
 __pycache__/
+app/.cxx/

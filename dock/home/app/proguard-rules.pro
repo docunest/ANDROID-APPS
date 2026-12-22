@@ -2,6 +2,8 @@
 -keepclassmembers class com.docunest.dock.home.HomeActivity$Bridge {
     @android.webkit.JavascriptInterface <methods>;
 }
+# Called by name from cpp/cast.c.
+-keep class com.docunest.dock.home.cast.AirPlay { *; }
 # mapsforge: optional parts it looks for but the app doesn't ship.
 -dontwarn org.mapsforge.**
 -dontwarn org.xmlpull.v1.**

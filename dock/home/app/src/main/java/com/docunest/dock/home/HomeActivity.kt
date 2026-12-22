@@ -38,6 +38,8 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
     private var video: WebView? = null
     /** Video → FI: the films of filmai.in (fi/). */
     private var films: com.docunest.dock.home.fi.ui.FiView? = null
+    /** Video → Screen: the iPhone's or Mac's screen (cast/). */
+    private var cast: com.docunest.dock.home.cast.CastView? = null
     private lateinit var rootView: android.widget.FrameLayout
     private var zoneRect: Rect? = null
     private lateinit var tripWatch: TripWatch
@@ -169,6 +171,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         tripStarted = false
         videoKeys(false) // the wheel goes back to the radio
         films?.close()
+        cast?.close()
         if (isFinishing) embed.release() // the app moves back to the main screen by itself
         super.onDestroy()
     }
@@ -748,6 +751,16 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
             }
         }
 
+        /** Video → Screen in the given rectangle of the page; again = a new place or size. */
+        @JavascriptInterface
+        fun cast(l: Double, t: Double, r: Double, b: Double, dpr: Double) {
+            main.post {
+                val rect = rectOf(l, t, r, b, dpr)
+                val v = cast ?: com.docunest.dock.home.cast.CastView(this@HomeActivity).also { cast = it; rootView.addView(it) }
+                v.layoutParams = android.widget.FrameLayout.LayoutParams(rect.width(), rect.height()).apply { leftMargin = rect.left; topMargin = rect.top }
+            }
+        }
+
         /** One of Explore's tabs, off the page's thread; answered with Explore.onData(json). */
         @JavascriptInterface
         fun exploreLoad(tab: String, kind: String) {
@@ -808,6 +821,8 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
                 video = null
                 films?.let { it.close(); rootView.removeView(it) }
                 films = null
+                cast?.let { it.close(); rootView.removeView(it) }
+                cast = null
                 videoKeys(false)
             }
         }

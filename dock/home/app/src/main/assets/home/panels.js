@@ -298,7 +298,8 @@ var Panels = (function () {
   // Video starts with a choice: links sent to the car, YouTube in a full browser, films (FI)
   // here, Chrome beside the map, or a video app.
   var SITES = [{ id: 'youtube', name: 'YouTube', url: 'https://m.youtube.com/', mono: 'Y', color: '#FF6B6B' },
-    { id: 'filmai', name: 'FI', url: '', mono: 'F', color: '#7FE0F0' }];
+    { id: 'filmai', name: 'FI', url: '', mono: 'F', color: '#7FE0F0' },
+    { id: 'cast', name: 'iPhone / Mac', url: '', mono: '▣', color: '#B9E3A8' }]; // their screen here, over AirPlay (cast/)
   // Films of filmai.in: our own player inside Car home (fi/ in the Kotlin code), not the website. It also takes
   // filmai.in pages, the add-on's address and this car's Kino link when they are sent to the car.
   function fiLink(l) { return /(^|\.)filmai\.in$/.test(l.host || '') || /\/kino\?(.*&)?t=/.test(l.url || ''); }
@@ -354,7 +355,7 @@ var Panels = (function () {
       if (site) {
         videoOn = SITES.filter(function (s) { return s.id === site; })[0];
         renderPanel();
-        setTimeout(function () { if (S.panel !== 'Video' || !videoOn) return; if (site === 'filmai') Host.films.apply(Host, [''].concat(videoRect())); else Host.videoOpen.apply(Host, [videoOn.url].concat(videoRect())); }, 350);
+        setTimeout(function () { if (S.panel !== 'Video' || !videoOn) return; if (site === 'filmai') Host.films.apply(Host, [''].concat(videoRect())); else if (site === 'cast') Host.cast.apply(Host, videoRect()); else Host.videoOpen.apply(Host, [videoOn.url].concat(videoRect())); }, 350);
       } else {
         videoOn = { name: b.querySelector('.nm').textContent, pkg: b.getAttribute('data-app') }; renderPanel();
         Host.appBeside.apply(Host, [b.getAttribute('data-app')].concat(videoRect()));
@@ -533,7 +534,7 @@ var Panels = (function () {
     packsInstall: function () { Host.dockDo('packsInstall'); packs = null; packsAsked = 0; askPacks(); },
     /** The zones changed size: Bookmarks may get or lose its map. */
     mapsUrl: mapsUrl, gShow: gShow, gHide: gHide,
-    resize: function () { Explore.resize(); if (S.panel === 'Video' && videoOn && Host) { if (videoOn.id === 'filmai') Host.films.apply(Host, [''].concat(videoRect())); else if (videoOn.pkg) Host.appBeside.apply(Host, [videoOn.pkg].concat(videoRect())); else if (Host.videoMove) Host.videoMove.apply(Host, videoRect()); } if (S.panel === "What's here") renderPanel(); if (S.panel === 'Bookmarks' && !PV.p) { BV.v = null; renderPanel(); } },
+    resize: function () { Explore.resize(); if (S.panel === 'Video' && videoOn && Host) { if (videoOn.id === 'filmai') Host.films.apply(Host, [''].concat(videoRect())); else if (videoOn.id === 'cast') Host.cast.apply(Host, videoRect()); else if (videoOn.pkg) Host.appBeside.apply(Host, [videoOn.pkg].concat(videoRect())); else if (Host.videoMove) Host.videoMove.apply(Host, videoRect()); } if (S.panel === "What's here") renderPanel(); if (S.panel === 'Bookmarks' && !PV.p) { BV.v = null; renderPanel(); } },
     /** Back key: a held place's map goes first. */
     closePlace: function () { if (!PV.p) return false; pvClose(); return true; },
     /** From the radio's Videos list: open Video and play it there. */
