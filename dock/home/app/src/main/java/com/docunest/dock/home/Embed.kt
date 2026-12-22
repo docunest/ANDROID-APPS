@@ -45,6 +45,8 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
     @Volatile private var surface: Surface? = null
     @Volatile private var bufW = 0
     @Volatile private var bufH = 0
+    /** Over the map area until the app is there: it used to be a black hole for up to 20 s after switching the car on (owner, 2026-12-22). */
+    private val cover = android.widget.TextView(activity).apply { setBackgroundColor(0xFF0A0F16.toInt()); setTextColor(0xFFB6C1CE.toInt()); textSize = 20f; gravity = android.view.Gravity.CENTER; visibility = View.GONE }
     private val dpi get() = activity.resources.displayMetrics.densityDpi
 
     init {
@@ -52,6 +54,12 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         view.visibility = View.GONE
         parent.addView(view, FrameLayout.LayoutParams(1, 1))
         view.setOnTouchListener { _, e -> touch(e); true }
+        parent.addView(cover, FrameLayout.LayoutParams(1, 1))
+    }
+
+    private fun covered(on: Boolean) = activity.runOnUiThread {
+        if (on) cover.text = (runCatching { app.packageManager.run { getApplicationLabel(getApplicationInfo(pkg.orEmpty(), 0)) } }.getOrNull() ?: "Map").toString() + " is starting…"
+        cover.visibility = if (on) View.VISIBLE else View.GONE
     }
 
     val displayId: Int get() = link?.takeIf { it.alive }?.displayId ?: -1
@@ -66,6 +74,7 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
             val lp = view.layoutParams as FrameLayout.LayoutParams
             lp.leftMargin = r.left; lp.topMargin = r.top; lp.width = r.width(); lp.height = r.height()
             view.layoutParams = lp
+            cover.layoutParams = FrameLayout.LayoutParams(lp.width, lp.height).also { it.leftMargin = lp.leftMargin; it.topMargin = lp.topMargin }
             view.visibility = View.VISIBLE
             view.removeCallbacks(settle)
             if (first) settle.run() else view.postDelayed(settle, SETTLE_MS)
@@ -73,6 +82,7 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         if (newPkg != pkg || !hosted) {
             val old = pkg
             pkg = newPkg
+            covered(true)
             worker.execute { runCatching { host(newPkg, old) }.onFailure { fail("embed error: ${it.message}") } }
         }
     }
@@ -133,6 +143,7 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
     fun restart(p: String, done: () -> Unit) {
         hosted = false
         pkg = p
+        covered(true)
         worker.execute {
             runCatching { host(p, null) }.onFailure { fail("restart: ${it.message}") }
             done()
@@ -175,6 +186,41 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
             } finally { checking = false }
         }
     }
+    /**
+     * A destination was sent: Waze shows the trip and waits for its blue button. Press it, once, while exactly that page is
+     * on top; never on Waze's own "Driving to …?" guesses. Gives up after 45 s.
+     */
+    fun startDrive() {
+        val run = ++drive
+        Thread {
+            var last: GoButton.Box? = null; val until = SystemClock.uptimeMillis() + 45_000
+            while (run == drive && SystemClock.uptimeMillis() < until) {
+                Thread.sleep(700)
+                val here = stacks().firstOrNull { it.pkg == pkg && it.displayId == displayId }
+                if (here == null || !here.top.contains("TripOverview")) { last = null; continue }
+                val w = bufW; val h = bufH; val b = if (w > 0 && surface != null) picture(w, h) else null
+                val box = b?.let { p -> GoButton.find(p, w, h, dpi / 160f) }
+                val was = last; last = box
+                if (box == null || was == null || Math.abs(was.x - box.x) + Math.abs(was.y - box.y) > 8) continue // it's still sliding in
+                val t = SystemClock.uptimeMillis()
+                for ((a, dt) in listOf(MotionEvent.ACTION_DOWN to 0L, MotionEvent.ACTION_UP to 60L)) {
+                    if (dt > 0) Thread.sleep(dt)
+                    val e = MotionEvent.obtain(t, t + dt, a, box.x.toFloat(), box.y.toFloat(), 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
+                    link?.touch(e); e.recycle()
+                }
+                HomeLog.add("ZONE", "Waze's start button pressed at ${box.x},${box.y}")
+                return@Thread
+            }
+        }.start()
+    }
+    @Volatile private var drive = 0
+    private fun picture(w: Int, h: Int): IntArray? {
+        val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888); val done = java.util.concurrent.CountDownLatch(1); var ok = false
+        runCatching { android.view.PixelCopy.request(view, bmp, { ok = it == android.view.PixelCopy.SUCCESS; done.countDown() }, view.handler ?: return null) }.onFailure { return null }
+        done.await(2, java.util.concurrent.TimeUnit.SECONDS)
+        return if (ok) IntArray(w * h).also { bmp.getPixels(it, 0, w, 0, 0, w, h) } else null
+    }
+
     /** Its card was tapped: the app that kept closing gets another try. */
     fun reopen() { val p = pkg ?: return; if (!hosted && failed == null) { broughtBack.clear(); restart(p) {} } }
 
@@ -235,6 +281,7 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
 
     private fun ok(how: String) {
         hosted = true; tries = 0
+        covered(false)
         method = how
         if (how.contains("started")) onStarted?.invoke()
         HomeLog.add("ZONE", "$pkg: $how on display $displayId")
@@ -243,6 +290,7 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
     private var tries = 0
     private fun fail(why: String) {
         failed = why; hosted = false
+        covered(false)
         method = "embedding failed"
         val again = listOf(10, 30, 60, 300).getOrElse(tries++) { 900 }
         HomeLog.add("ZONE", "embedding failed: $why — a freeform window for now, next try in $again s")

@@ -113,6 +113,10 @@ var NavUI = (function () {
 var HomeMenu = (function () {
   var el = $('homeMenu'), M = null, SIZE = [['h', 'Height', 'm', 2], ['b', 'Width', 'm', 2], ['l', 'Total length', 'm', 1], ['w', 'Total weight', 't', 1]];
   function dest() { var d = H.trip && H.trip.dest; return d && d.lat != null && d.lng != null ? [d.title || '', d.lat, d.lng] : ['', NaN, NaN]; }
+  function lookRows() {
+    return '<div class="hmsize hmlook"><div><span>Map style</span>' + MAP.all.map(function (x) { return '<button class="chip' + (x[0] === MAP.style ? ' sel' : '') + '" data-look="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div><div><span>Map text</span>' +
+      [['big', 'Large', true], ['small', 'Small', false]].map(function (x) { return '<button class="chip' + (MAP.big === x[2] ? ' sel' : '') + '" data-look="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div>';
+  }
   function draw() {
     if (Host && Host.navMenu) { var d = dest(); try { M = JSON.parse(Host.navMenu(d[0], d[1], d[2])); } catch (e) { Host.log('menu: ' + e.message); } }
     if (!M) M = { caravan: false };
@@ -120,13 +124,14 @@ var HomeMenu = (function () {
       (M.on ? '<button class="hmrow" data-h="waze"><b>Change to Waze</b><span class="ell">' + esc(M.to) + '</span></button>'
         : '<button class="hmrow" data-h="osm"' + (M.to ? '' : ' disabled') + '><b>Change to OSM navigation</b><span class="ell">' + (M.to ? 'To ' + esc(M.to) : 'Choose a place in Bookmarks or Explore first') + '</span></button>') +
       '<button class="hmrow' + (M.caravan ? ' on' : '') + '" data-h="caravan" role="switch" aria-checked="' + !!M.caravan + '"><b>Caravan mode <em>' + (M.caravan ? 'On' : 'Off') + '</em></b><span>' + (M.caravan ? 'OSM navigation goes around risky roads where it can.' : 'Risky roads are shown, the route stays as it is.') + '</span></button>' +
-      '<div class="hmsize">' + SIZE.map(function (s) { return '<div><span>' + s[1] + '</span><button class="chip" data-s="' + s[0] + '-" aria-label="' + s[1] + ' less">−</button><b>' + (M[s[0]] || 0).toFixed(s[3]) + ' ' + s[2] + '</b><button class="chip" data-s="' + s[0] + '+" aria-label="' + s[1] + ' more">+</button></div>'; }).join('') + '</div>';
+      lookRows() + '<div class="hmsize hmtwo">' + SIZE.map(function (s) { return '<div><span>' + s[1] + '</span><button class="chip" data-s="' + s[0] + '-" aria-label="' + s[1] + ' less">−</button><b>' + (M[s[0]] || 0).toFixed(s[3]) + ' ' + s[2] + '</b><button class="chip" data-s="' + s[0] + '+" aria-label="' + s[1] + ' more">+</button></div>'; }).join('') + '</div>';
     fixGaps(el);
   }
   function open(on) { el.style.display = on ? 'flex' : 'none'; $('homeMenuBack').style.display = on ? 'block' : 'none'; if (on) draw(); mapCover(); }
   $('homeMenuBack').addEventListener('click', function () { open(false); });
   el.addEventListener('click', function (e) {
     var s = e.target.closest('[data-s]'), b = e.target.closest('[data-h]'); if (!Host) return;
+    var k = e.target.closest('[data-look]'); if (k) { mapLook(k.getAttribute('data-look')); draw(); return; }
     if (s) { Host.caravanSize(s.getAttribute('data-s')); draw(); return; }
     if (!b || b.disabled) return; var w = b.getAttribute('data-h'), d = dest();
     if (w === 'caravan') { Host.caravan(!M.caravan); draw(); return; }

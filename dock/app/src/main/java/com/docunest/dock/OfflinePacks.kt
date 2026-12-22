@@ -24,14 +24,14 @@ import java.util.zip.GZIPInputStream
  *
  * Downloads resume where they stopped (HTTP Range) — the car turns off mid-download all the time —
  * and are checked against the manifest's SHA-256 before the old pack is replaced.
- * On Starlink the dock looks for newer packs once a week and updates the installed ones by itself.
+ * On Starlink the dock looks for newer packs once a day (at once when an installed one is too old for Explore) and updates the installed ones by itself.
  */
 object OfflinePacks {
     val COUNTRIES = linkedMapOf(
         "es" to "🇪🇸 Spain", "pt" to "🇵🇹 Portugal", "fr" to "🇫🇷 France", "it" to "🇮🇹 Italy", "de" to "🇩🇪 Germany",
     )
     private const val BASE = "https://github.com/${BuildConfig.UPDATE_REPO}/releases/download/dock-poi/"
-    private const val CHECK_EVERY_MS = 7 * 24 * 3600_000L
+    private const val CHECK_EVERY_MS = 24 * 3600_000L
 
     data class Pack(val cc: String, val file: String, val bytes: Long, val sqliteBytes: Long, val sha256: String,
                     val count: Int, val sourceDate: String)
@@ -48,6 +48,8 @@ object OfflinePacks {
         private set
     /** Owner said "download now on this network" — until this run ends. */
     @Volatile private var anyNetwork = false
+    /** … and only this country then (null = all wanted): 15 MB over the phone instead of 140. */
+    @Volatile private var only: String? = null
 
     private val listeners = mutableSetOf<() -> Unit>()
     private val main = Handler(Looper.getMainLooper())
@@ -94,8 +96,9 @@ object OfflinePacks {
     private fun allowed(ctx: Context) = anyNetwork || onStarlink(ctx)
 
     /** Settings button. [now] = don't wait for Starlink (uses whatever network the car is on). */
-    fun install(ctx: Context, now: Boolean = false) {
+    fun install(ctx: Context, now: Boolean = false, country: String? = null) {
         val app = ctx.applicationContext
+        only = country?.takeIf { it in COUNTRIES && now && !onStarlink(app) }
         sp(app).edit().putBoolean("queued", true).apply()
         if (now) anyNetwork = true
         if (!allowed(app)) say("Waiting for Starlink Wi-Fi — starts by itself when the car is on it")
@@ -123,7 +126,8 @@ object OfflinePacks {
         if (busy || !onStarlink(app)) return
         val s = sp(app)
         if (s.getBoolean("queued", false)) { worker.post { run(app) }; return }
-        if (installed(app).isEmpty() || System.currentTimeMillis() - s.getLong("checkedAt", 0) < CHECK_EVERY_MS) return
+        val every = if (OfflinePois.old(app).isEmpty()) CHECK_EVERY_MS else 3600_000L
+        if (installed(app).isEmpty() || System.currentTimeMillis() - s.getLong("checkedAt", 0) < every) return
         worker.post {
             val m = runCatching { fetchManifest() }.getOrNull() ?: return@post
             s.edit().putLong("checkedAt", System.currentTimeMillis()).apply()
@@ -163,13 +167,15 @@ object OfflinePacks {
         try {
             val m = fetchManifest()
             val have = installed(app)
-            val todo = wanted(app).filter { cc -> m[cc] != null && have[cc]?.sha256 != m[cc]!!.sha256 }
+            val one = only
+            val todo = wanted(app).filter { cc -> m[cc] != null && have[cc]?.sha256 != m[cc]!!.sha256 && (one == null || cc == one) }
             val missing = wanted(app).filter { m[it] == null }
             for (cc in COUNTRIES.keys.filter { it in todo }) {
                 if (!allowed(app)) throw Paused()
                 installOne(app, m.getValue(cc))
             }
-            sp(app).edit().putBoolean("queued", false).putLong("checkedAt", System.currentTimeMillis()).apply()
+            // One country fetched over the phone: the rest still waits for Starlink.
+            sp(app).edit().putBoolean("queued", one != null).putLong("checkedAt", System.currentTimeMillis()).apply()
             say(when {
                 todo.isEmpty() && missing.isEmpty() -> "All up to date ✓"
                 missing.isNotEmpty() -> "Done ✓ — not built yet: ${missing.joinToString { COUNTRIES[it] ?: it }}"
@@ -182,6 +188,7 @@ object OfflinePacks {
         } finally {
             busy = false
             anyNetwork = false
+            only = null
             progress = null
             changed()
         }

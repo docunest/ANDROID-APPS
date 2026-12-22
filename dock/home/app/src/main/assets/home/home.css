@@ -102,9 +102,19 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .lmbtn.on{border-color:#39FF6E;color:#39FF6E}
 /* The car on the still map: glides from fix to fix. */
 .lmcar{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;transition:transform 1.1s linear}
-.lmcar span{position:absolute;left:-32px;top:-32px;width:64px;height:64px;box-sizing:border-box;border-radius:50%;background:#FFFFFF;border:5px solid #2E8BFF;font-size:36px;line-height:52px;text-align:center}
-.lmcar i{position:absolute;left:-14px;top:-52px;border-left:14px solid transparent;border-right:14px solid transparent;border-bottom:24px solid #2E8BFF;transform-origin:14px 52px}
+.lmcar span{position:absolute;left:-14px;top:-14px;width:28px;height:28px;box-sizing:border-box;border-radius:50%;background:rgba(46,139,255,0.3);border:4px solid #FFFFFF;box-shadow:0 0 0 2px #04060A}
+.lmcar i{position:absolute;left:-9px;top:-31px;border-left:9px solid transparent;border-right:9px solid transparent;border-bottom:14px solid #FFFFFF;transform-origin:9px 31px}
 .lmcar.out span{border-color:#F2C46B}
+.avgpop{position:absolute;left:12px;right:12px;bottom:110px;z-index:6;flex-direction:column;gap:8px;padding:12px;border-radius:16px;background:#0A0F16;border:1px solid rgba(255,255,255,0.18)}
+.avhead,.avrow{display:flex;align-items:center;font-size:19px;color:#8D9AAB;padding:0 14px}
+.avhead b{flex:1;color:#E6ECF3;font-size:22px}
+.avhead span,.avrow i{flex:none;width:112px;text-align:right;font-style:normal}
+.avrow{min-height:76px;border-radius:14px;border:2px solid rgba(255,255,255,0.1);background:rgba(255,255,255,0.04);text-align:left}
+.avrow.sel{border-color:#2E8BFF;background:rgba(46,139,255,0.16)}
+.avrow .tx{flex:1;min-width:0;display:flex;flex-direction:column}
+.avrow b{font-size:24px;font-weight:600;color:#FFFFFF}
+.avrow small{font-size:18px}
+.avrow i{font-size:26px;font-weight:600;color:#FFFFFF}
 .poibtn{position:absolute;top:12px;right:12px;width:56px;padding:0;justify-content:center;color:#B6C1CE;display:none}
 .stats{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-wrap:wrap;justify-content:space-between;padding:10px 16px;border-radius:16px;background:rgba(6,10,16,0.88);border:1px solid rgba(255,255,255,0.1)}
 .stat{display:flex;flex-direction:column}
@@ -320,6 +330,7 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .exmode .panel>.hg10{display:none}
 .exmode .vg12>#panelBody{margin-top:0!important}
 .extab{font-size:22px;padding:0 18px;height:60px}
+.bm .ic.disc,.exinfo .ic.disc{flex:none;width:52px;height:52px;line-height:52px;border-radius:50%;font-size:28px;font-weight:700;color:#FFFFFF;text-align:center}
 .exlogo{flex:none;width:52px;height:52px;border-radius:12px;background:#FFFFFF;box-sizing:border-box;padding:4px;object-fit:contain}
 .exsel{position:absolute;left:10px;right:10px;bottom:10px;max-height:calc(100% - 20px);display:flex;flex-direction:column;border-radius:18px;background:rgba(6,10,16,0.93);border:1px solid rgba(255,255,255,0.16);overflow:hidden}
 .exmore{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:14px 16px 6px}
@@ -421,3 +432,16 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .upbtns{display:flex;flex-wrap:wrap;gap:10px}.upnote{font-size:19px;color:#8D9AAB}
 .tk .chip.ice{width:64px;color:#9CC8FF;font-size:26px}.tk .chip.ice.sure{color:#FFFFFF}.icegap{flex:none;width:74px}.appt.cold{opacity:.55}
 .chip.go{background:#2E8BFF;border-color:#2E8BFF}
+.hmlook{display:flex;flex-direction:column;gap:10px}
+.hmlook>div{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.hmlook>div>span{width:100%}
+.hmlook .chip{height:56px;padding:0 16px;font-size:20px;width:auto}
+.hmlook .chip.sel{border-color:#2E8BFF;background:rgba(46,139,255,0.25)}
+.hmlook>div>span{width:130px;flex:none;font-size:20px;padding-left:6px}
+.hmlook>div{height:auto;min-height:60px;font-size:20px}
+.hmlook .chip{padding:0 13px;font-size:19px}
+.hmtwo{display:flex;flex-wrap:wrap;margin-top:6px}
+.hmtwo>div{width:50%;height:62px;font-size:18px;box-sizing:border-box}
+.hmtwo>div>span{padding-left:6px}
+.hmtwo b{width:74px;font-size:20px}
+.hmtwo .chip{width:58px;height:54px;font-size:28px}

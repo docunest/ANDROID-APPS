@@ -6,7 +6,7 @@ package com.docunest.dock.home
  * a freeform window with the zone's bounds, not assumed.
  */
 object StackList {
-    data class Task(val id: Int, val pkg: String, val mode: String, val l: Int, val t: Int, val r: Int, val b: Int, val visible: Boolean, val stackId: Int, val displayId: Int = 0)
+    data class Task(val id: Int, val pkg: String, val mode: String, val l: Int, val t: Int, val r: Int, val b: Int, val visible: Boolean, val stackId: Int, val displayId: Int = 0, val top: String = "")
 
     private val stackRe = Regex("""^\s*Stack id=(\d+)""")
     private val displayRe = Regex("""displayId=(\d+)""")
@@ -23,7 +23,7 @@ object StackList {
             if (!line.trimStart().startsWith("taskId=")) modeRe.find(line)?.let { if (mode == "?") mode = it.groupValues[1] }
             taskRe.find(line)?.let { m ->
                 val g = m.groupValues
-                out += Task(g[1].toInt(), g[2], mode, g[3].toInt(), g[4].toInt(), g[5].toInt(), g[6].toInt(), !g[7].contains("visible=false"), stack, display)
+                out += Task(g[1].toInt(), g[2], mode, g[3].toInt(), g[4].toInt(), g[5].toInt(), g[6].toInt(), !g[7].contains("visible=false"), stack, display, g[7].substringAfter("topActivity=ComponentInfo{", "").substringBefore("}"))
             }
         }
         return out

@@ -126,6 +126,18 @@ class ExploreTest {
         assertEquals(4, ExploreRule.mixed(ExploreRule.pick("pit", null, around(Pace.CITY)) { many }.hits).size)
     }
 
+    @Test fun theMapsOwnAreaIsListed() {
+        val l = listOf(p("here", 40.0, -3.0, "bazaar", "shopping", null), p("far", 40.5, -3.0, "bazaar", "shopping", null), p("mid", 40.51, -3.0, "bazaar", "shopping", null), p("food", 40.5, -3.0, "grocery", "shopping", null))
+        val r = ExploreRule.area("shopping", "bazaar", 40.51, -3.0, 5.0, around(Pace.CITY), l)
+        assertEquals(listOf("mid", "far"), r.map { it.p.id }); assertEquals(73.0, r[0].km, 2.0) // nearest to the map's middle first, km from the car
+    }
+
+    @Test fun severalWithoutHoursStopTheSearch() {
+        val l = (1..4).map { p("b$it", 40.0 + it / 1000.0, -3.0, "bazaar", "shopping", null) }
+        val r = ExploreRule.pick("shopping", "bazaar", around(Pace.CITY, null)) { l }
+        assertEquals(0, r.doubled); assertEquals(4, r.hits.size)
+    }
+
     @Test fun coolPlacesBestFirst() {
         val l = listOf(p("map", 40.01, -3.0, "castle", "explore", null), p("good", 40.2, -3.0, "nature", "explore", null, checked = true, score = 90), p("ok", 40.05, -3.0, "beach", "explore", null, checked = true, score = 60), p("far", 41.0, -3.0, "nature", "explore", null, checked = true, score = 99))
         assertEquals(listOf("good", "ok"), ExploreRule.cool(l, "nature", 40.0, -3.0, { t(22, 10) }).map { it.p.id }) // beaches are nature

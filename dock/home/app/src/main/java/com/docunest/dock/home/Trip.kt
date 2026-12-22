@@ -2,14 +2,11 @@ package com.docunest.dock.home
 
 import kotlin.math.asin
 import kotlin.math.cos
-import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * The journey as Car home sees it: driven path, km driven, speed, and the average speed over the
- * last 15 minutes (distance covered in that window ÷ the window, so a short stop doesn't drop it to
- * zero). Pure: fed GPS fixes, tested without a device.
+ * The journey as Car home sees it: driven path, km driven, speed, and the average speeds. Pure: fed GPS fixes, tested without a device.
  *
  * A new trip starts when the last fix is more than [NEW_TRIP_MS] old (the car was off).
  */
@@ -48,30 +45,36 @@ class Trip {
         if (path.size > MAX_POINTS) thin()
     }
 
-    /** km/h over the last 15 min (or since the trip started, if shorter). */
-    fun avg15Kmh(now: Long): Double {
-        if (path.size < 2) return 0.0
-        val from = now - WINDOW_MS
-        var m = 0.0
-        for (i in 1 until path.size) {
-            val a = path[i - 1]
-            val b = path[i]
-            if (b.t <= from) continue
-            // Only the part of a step inside the window counts. A long step (Car home was restarted and
-            // its saved path ended far back, or the fix stream paused) would otherwise put kilometres
-            // driven earlier into the last 15 minutes: 111 km/h towing at 90 (owner, 2026-12-20).
-            val share = if (a.t >= from || b.t <= a.t) 1.0 else (b.t - from).toDouble() / (b.t - a.t)
-            m += distanceM(a.lat, a.lon, b.lat, b.lon) * share
-        }
-        val span = min(WINDOW_MS, now - startedAt).coerceAtLeast(60_000L)
-        return m / (span / 1000.0) * 3.6
-    }
+    /**
+     * How the averages are counted (owner 2026-12-22: "1–2 km/h while I drive 25"): the page offers all three.
+     * DRIVE: without stops of over 2 minutes and without the first slow minutes (garage, gate). ROLL: only while the
+     * wheels turn. ALL: everything since the start, stops included.
+     */
+    enum class Count { DRIVE, ROLL, ALL }
 
-    /** km/h over the whole trip: km driven ÷ time since it started (stops included, like a car's trip computer). */
-    fun avgKmh(now: Long): Double {
-        if (startedAt == 0L || path.size < 2) return 0.0
-        val secs = maxOf(60.0, (now - startedAt) / 1000.0)
-        return drivenM / secs * 3.6
+    /** [whole trip, last 15 min] in km/h; NaN = nothing to count yet. For DRIVE and ROLL the 15 minutes are counted ones too. */
+    fun averages(now: Long, how: Count): Pair<Double, Double> {
+        if (startedAt == 0L || path.isEmpty()) return Double.NaN to Double.NaN
+        val n = path.size; val m = DoubleArray(n + 1); val t = DoubleArray(n + 1) // steps; the last one = standing since the last point
+        for (i in 1 until n) { m[i] = distanceM(path[i - 1].lat, path[i - 1].lon, path[i].lat, path[i].lon); t[i] = (path[i].t - path[i - 1].t) / 1000.0 }
+        t[n] = ((now - path[n - 1].t) / 1000.0).coerceAtLeast(0.0)
+        if (how != Count.ALL) {
+            var i = 1
+            // Out of the garage: counting starts with the first real driving, after 5 minutes in any case.
+            while (i <= n && (if (i < n) path[i].t else now) - startedAt < SLOW_START_MS && (t[i] <= 0 || m[i] / t[i] < REAL_MS)) { m[i] = 0.0; t[i] = 0.0; i++ }
+            // Standing: slow steps in a row belong together (a parked car's position wanders).
+            while (i <= n) {
+                if (t[i] <= 0 || m[i] / t[i] >= SLOW_MS) { i++; continue }
+                var k = i; var secs = 0.0
+                while (k <= n && (t[k] <= 0 || m[k] / t[k] < SLOW_MS)) secs += t[k++]
+                if (secs > (if (how == Count.ROLL) 10.0 else LONG_STOP_S)) for (j in i until k) { m[j] = 0.0; t[j] = 0.0 }
+                i = k
+            }
+        }
+        var left = WINDOW_MS / 1000.0; var m15 = 0.0; var t15 = 0.0
+        for (i in n downTo 1) { if (left <= 0) break; if (t[i] <= 0) continue; val part = minOf(1.0, left / t[i]); m15 += m[i] * part; t15 += t[i] * part; left -= t[i] }
+        val kmh = { d: Double, s: Double -> if (s < 20) Double.NaN else d / s * 3.6 }
+        return kmh(m.sum(), t.sum()) to kmh(m15, t15)
     }
 
     fun reset() {
@@ -95,6 +98,10 @@ class Trip {
         const val MAX_ACC_M = 50f
         const val MAX_SPEED_MS = 70.0 // 252 km/h
         const val MIN_STEP_M = 15.0
+        const val SLOW_MS = 1.1 // 4 km/h
+        const val REAL_MS = 4.2 // 15 km/h
+        const val LONG_STOP_S = 120.0
+        const val SLOW_START_MS = 5 * 60_000L
         const val MAX_POINTS = 4000
 
         fun distanceM(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {

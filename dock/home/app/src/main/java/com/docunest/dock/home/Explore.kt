@@ -41,11 +41,12 @@ class Explore(private val context: Context) {
 
     /** Dock's places of a tab in [boxes]. Null = Dock doesn't answer. */
     private var packs = true
+    private var old = ""
     private fun map(tab: String, boxes: List<ExploreRule.Box>, per: Int): List<ExploreRule.Place>? {
         val out = LinkedHashMap<String, ExploreRule.Place>(); var answered = false
         for (b in boxes) {
             val r = DockLink.call(context, "explore", "${b.s} ${b.n} ${b.w} ${b.e} $per ${ExploreRule.LAYERS.getValue(tab).joinToString(",")}") ?: continue
-            packs = r.getBoolean("packs", true); val a = JSONArray(r.getString("json") ?: continue); answered = true
+            packs = r.getBoolean("packs", true); old = r.getString("old").orEmpty(); val a = JSONArray(r.getString("json") ?: continue); answered = true
             for (i in 0 until a.length()) a.getJSONObject(i).let { p ->
                 val id = osmId(p.getString("osm")); val layer = p.getString("layer")
                 out[id] = ExploreRule.Place(id, tabOf(layer), layer, p.getDouble("lat"), p.getDouble("lng"), p.str("name") ?: p.str("brand") ?: p.getString("label"), p.str("brand"), p.str("info"), p.str("sub"), p.str("hours"),
@@ -53,6 +54,11 @@ class Explore(private val context: Context) {
             }
         }
         return if (answered) out.values.toList() else null
+    }
+
+    /** The country the car is in, by the nearest fuel station on Dock's map: the one whose newer data is worth fetching first. */
+    private fun country(t: Trip2): String = ExploreRule.boxes(t.lat, t.lng, null, 40.0, 4.0).first().let { b ->
+        runCatching { JSONArray(DockLink.call(context, "explore", "${b.s} ${b.n} ${b.w} ${b.e} 1 fuel")?.getString("json")).getJSONObject(0).optString("cc") }.getOrDefault("")
     }
 
     private fun around(t: Trip2) = ExploreRule.Around(t.lat, t.lng, t.heading, ExploreRule.Way.ahead(t.route, t.lat, t.lng), ExploreRule.pace(t.speed, t.avg15), Calendar.getInstance(), Holidays::clock)
@@ -63,12 +69,18 @@ class Explore(private val context: Context) {
         ExploreRule.merge(map(tab, boxes, if (a.way == null || a.way.lengthM / 1000 < reach / 2) 150 else 40).orEmpty(), checked.filter { it.tab == tab })
     }
 
-    /** What the page shows for a tab. [kind]: one of its chips, "" = all. */
-    fun json(tab: String, kind: String, t: Trip2): String {
+    /** What the page shows for a tab. [kind]: one of its chips, "" = all. [area]: "lat lng km" = the part of the map on screen, "" = around the car or its way. */
+    fun json(tab: String, kind: String, t: Trip2, area: String = ""): String {
         val a = around(t); val k = kind.ifEmpty { null }
-        val o = JSONObject().put("tab", tab).put("kind", kind).put("pace", a.pace.word).put("syncedAt", syncedAt).put("route", a.way != null)
+        val o = JSONObject().put("tab", tab).put("kind", kind).put("pace", a.pace.word).put("syncedAt", syncedAt).put("route", a.way != null).put("area", area)
+        val ar = area.split(' ').mapNotNull { it.toDoubleOrNull() }.takeIf { it.size == 3 }
         val hits: List<ExploreRule.Hit>
-        if (tab == "explore") {
+        if (ar != null) {
+            val km = ar[2].coerceIn(1.5, 80.0)
+            val l = ExploreRule.merge(map(tab, ExploreRule.boxes(ar[0], ar[1], null, km, 4.0), 150).orEmpty(), checked.filter { it.tab == tab })
+            hits = if (tab == "explore") ExploreRule.cool(l, k, ar[0], ar[1], a.clock).filter { it.offM <= km * 1000 } else ExploreRule.area(tab, k, ar[0], ar[1], km, a, l).let { if (tab == "pit" && k == null) ExploreRule.mixed(it) else it }
+            o.put("center", JSONArray().put(ar[0]).put(ar[1])).put("centerName", "").put("reachKm", km).put("doubled", 0)
+        } else if (tab == "explore") {
             val c = t.dest ?: Triple(t.lat, t.lng, "")
             val l = ExploreRule.merge(map(tab, ExploreRule.boxes(c.first, c.second, null, ExploreRule.COOL_KM, 4.0), 40).orEmpty(), checked.filter { it.tab == tab })
             hits = ExploreRule.cool(l, k, c.first, c.second, a.clock)
@@ -81,7 +93,7 @@ class Explore(private val context: Context) {
         a.way?.let { w -> val line = JSONArray(); val max = o.getDouble("reachKm") * 1000; for (i in 0 until w.size) { if (w.cum[i] > max && i > 1) break; line.put(JSONArray().put(w.lat[i]).put(w.lng[i])) }; o.put("line", line) }
         // Enough of each group, so closed ones don't push the open ones out.
         val shown = hits.groupBy { it.group }.flatMap { (g, l) -> l.take(if (g == 0) 60 else 25) }
-        o.put("closed", hits.count { it.group == 3 }).put("packs", packs).put("list", JSONArray().also { arr -> shown.forEach { arr.put(hit(it, a.clock(it.p.cc))) } })
+        o.put("closed", hits.count { it.group == 3 }).put("packs", packs).put("old", old).put("here", if (old.isEmpty()) "" else country(t)).put("list", JSONArray().also { arr -> shown.forEach { arr.put(hit(it, a.clock(it.p.cc))) } })
         return o.toString()
     }
 

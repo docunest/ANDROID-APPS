@@ -92,6 +92,16 @@ object Trip {
         worker.post { dest?.let { begin(app, it, keepStart = false) } }
     }
 
+    private var quickAt = 0L
+    /** While Car home shows the trip (it asks every 5 s): a destination picked in Waze is there within seconds, not after half a minute. */
+    fun quick(ctx: Context) {
+        val now = System.currentTimeMillis()
+        if (now - quickAt < 4_500) return
+        quickAt = now
+        val app = ctx.applicationContext
+        worker.post { runCatching { pollWaze(app) } }
+    }
+
     /** Every ~30 s from the dock service: Waze's destination, arrival, off-route, fetch the real route. */
     fun tick(ctx: Context) {
         val app = ctx.applicationContext

@@ -23,15 +23,39 @@ object TilePaint {
     private const val GROUND = 0.42
     private const val LIFT = 1.3
 
+    /** The looks to choose from (Home button held → Map style; owner 2026-12-22: "low contrast"). CLEAR is the default. */
+    enum class Style(val label: String) { CLEAR("Clear"), NAVY("Navy"), MONO("Black & white"), DAY("Daylight"), SOFT("Soft (before)") }
+    @Volatile var style = Style.CLEAR
+
     /** 0xRRGGBB → 0xRRGGBB. */
-    fun color(rgb: Int): Int {
+    fun color(rgb: Int, style: Style = this.style): Int {
+        // OSM's brown peak triangles, twice as large now, only clutter: the land's colour.
+        run { val r = rgb shr 16 and 255; val g = rgb shr 8 and 255; val b = rgb and 255; if (r in 185..225 && g in 120..165 && b in 60..115) return color(0xF2EFE9, style) }
+        if (style == Style.DAY) { // OSM's own light map, its ink darker
+            val o = DoubleArray(3) { ((rgb shr (16 - 8 * it)) and 255) / 255.0 }; val l = .2126 * o[0] + .7152 * o[1] + .0722 * o[2]
+            val ink = ((.80 - l) / .25).coerceIn(0.0, 1.0)
+            return o.fold(0) { a, v -> (a shl 8) or ((v * (1 - .45 * ink)).coerceIn(0.0, 1.0) * 255).roundToInt() }
+        }
+        // Streets (white) and main roads (pale yellow to orange) turn out darker than the land when inverted: lighter than it instead.
+        if (style != Style.SOFT) {
+            val r = rgb shr 16 and 255; val g = rgb shr 8 and 255; val b = rgb and 255
+            val road = if (r >= 251 && g >= 251 && b >= 251) intArrayOf(104, 110, 118) else if (r >= 240 && g >= 205 && b in 150..200) intArrayOf(168, 142, 92) else null
+            if (road != null) { val y = (road[0] + road[1] + road[2]) / 3; return if (style == Style.MONO) (y shl 16) or (y shl 8) or y else (road[0] shl 16) or (road[1] shl 8) or road[2] }
+        }
         var c = DoubleArray(3) { ((rgb shr (16 - 8 * it)) and 255) / 255.0 * .55 }
         c = mul(HUE, mul(SAT, c))
         c = DoubleArray(3) { (((1 - c[it]) * .9 - .5) * .9 + .5).coerceIn(0.0, 1.0) }
         val lum = .2126 * c[0] + .7152 * c[1] + .0722 * c[2]
         val t = ((lum - GROUND - .10) / .08).coerceIn(0.0, 1.0) // 0 = ground (land, sea, woods), 1 = lettering, borders
+        // The ground much darker and the ink near white; SOFT is how it was until 2.71.
+        val dim = when (style) { Style.NAVY -> doubleArrayOf(.34, .46, .78); Style.MONO -> doubleArrayOf(.36, .36, .36); else -> doubleArrayOf(.52, .55, .60) }
+        val lift = when (style) { Style.SOFT -> LIFT; Style.MONO -> 2.4; else -> 2.0 }
         var out = 0
-        for (v in c) out = (out shl 8) or (((v - .02) * (1 - t) + (GROUND + (v - GROUND) * LIFT) * t).coerceIn(0.0, 1.0) * 255).roundToInt()
+        for ((i, v0) in c.withIndex()) {
+            val v = if (style == Style.MONO) lum else v0
+            val low = if (style == Style.SOFT) v - .02 else v * dim[i]
+            out = (out shl 8) or ((low * (1 - t) + (GROUND + (v - GROUND) * lift) * t).coerceIn(0.0, 1.0) * 255).roundToInt()
+        }
         return out
     }
 

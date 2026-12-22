@@ -28,7 +28,7 @@ class TripTest {
         for (i in 0..20) { trip.add(fix(t, 38.70 + i * 0.01, -9.14, 27.8f)); t += 40_000L } // ~13 min at 100 km/h
         for (i in 0..3) { trip.add(fix(t, 38.90, -9.14, 0f)); t += 30_000L } // 2 min stopped
         assertEquals(0.0, trip.speedKmh, 0.5)
-        assertTrue("avg ${trip.avg15Kmh(t)}", trip.avg15Kmh(t) in 70.0..100.0)
+        val a = trip.averages(t, Trip.Count.DRIVE).second; assertTrue("avg $a", a in 70.0..101.0)
     }
 
     @Test fun average15MinIgnoresAStaleRestoredPath() {
@@ -40,7 +40,7 @@ class TripTest {
         t += 40 * 60_000L
         var lat = 38.70 // the first fix after the restart
         for (i in 0..60) { trip.add(fix(t, lat, -9.14, 25f)); lat += 0.00225; t += 10_000L } // 250 m / 10 s = 90 km/h
-        val avg = trip.avg15Kmh(t - 10_000L)
+        val avg = trip.averages(t - 10_000L, Trip.Count.DRIVE).second
         assertTrue("avg15 $avg (towing at 90)", avg in 60.0..95.0)
     }
 
@@ -162,8 +162,20 @@ class TripAverageTest {
         val trip = Trip()
         val t0 = 1_000_000L // real fixes carry wall-clock times; 0 means "no trip yet"
         for (i in 0..10) trip.add(Trip.Fix(t0 + i * 40_000L, 38.70 + i * 0.01, -9.14, 27.8f, 5f)) // ~11 km in 400 s
-        assertEquals(100.0, trip.avgKmh(t0 + 400_000L), 3.0)
-        assertEquals(50.0, trip.avgKmh(t0 + 800_000L), 2.0) // then parked as long again: half
+        assertEquals(100.0, trip.averages(t0 + 400_000L, Trip.Count.ALL).first, 3.0)
+        assertEquals(50.0, trip.averages(t0 + 800_000L, Trip.Count.ALL).first, 2.0) // then parked as long again: half
+    }
+
+    /** The owner's drive of 2026-12-22: 10 minutes standing, out of the gate, 25 km/h, a light, a shop. */
+    @Test fun averageIsAboutDriving() {
+        val trip = Trip(); var t = 1_000_000L; var lat = 36.73
+        val go = { ms: Double, secs: Int -> for (i in 0 until secs / 5) { t += 5_000; lat += ms * 5 / 111_195; trip.add(Trip.Fix(t, lat, -3.95, ms.toFloat(), 5f)) } }
+        go(0.0, 60); go(0.8, 100)          // garage and gate
+        go(7.0, 300); go(0.0, 90); go(7.0, 300) // 25 km/h with a red light
+        for (i in 1..40) { t += 30_000; trip.add(Trip.Fix(t, lat + (i % 2) * 0.0002, -3.95, 0f, 20f)) } // 20 min at the shop, the position wandering
+        val d = trip.averages(t, Trip.Count.DRIVE); val r = trip.averages(t, Trip.Count.ROLL); val a = trip.averages(t, Trip.Count.ALL)
+        assertEquals(22.0, d.first, 1.5); assertEquals(22.0, d.second, 1.5); assertEquals(25.0, r.first, 1.5); assertTrue("all ${a.first}", a.first < 12)
+        assertTrue(Trip().averages(t, Trip.Count.DRIVE).first.isNaN())
     }
 }
 

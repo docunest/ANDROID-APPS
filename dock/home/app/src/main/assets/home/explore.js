@@ -10,7 +10,7 @@ var Explore = (function () {
     pit: [['', 'All'], ['fuel', '⛽'], ['toilets', '🚻'], ['parking', '🅿️'], ['rest', '☕'], ['water', '💧'], ['dump', '🚐']],
     explore: [['', 'All'], ['nature', '🌿'], ['historic', '🏰'], ['industrial', '🏭'], ['kids', '🛝']],
     snack: [['', 'All'], ['pastry', '🧁'], ['fastfood', '🍔']],
-    shopping: [['', 'All'], ['grocery', '🛒'], ['bazaar', '🏮'], ['mall', '🏬']]
+    shopping: [['', 'All'], ['grocery', '🛒'], ['bazaar', '中'], ['mall', '🏬']]
   };
   var WORD = { fuel: 'Fuel', toilets: 'Toilets', parking: 'Parking', rest: 'Rest areas', water: 'Water', dump: 'Camper service', nature: 'Nature', historic: 'Old places', industrial: 'Industrial', kids: 'Kids', pastry: 'Sweets', fastfood: 'Fast food', grocery: 'Groceries', bazaar: 'Bazaars', mall: 'Malls' };
   var ICON = { fuel: '⛽', toilets: '🚻', parking: '🅿️', rest: '☕', water: '💧', dump: '🚐', castle: '🏰', viewpoint: '⛰️', beach: '🏖️', lighthouse: '🗼', dam: '🌊', quarry: '⛏️', works: '🏭', picnic: '🧺', nature: '🌿',
@@ -28,10 +28,24 @@ var Explore = (function () {
     }); });
     return (logos[key] = best && 'brands/' + best + '.png');
   }
-  function badge(p) { var l = logo(p); return l ? '<img class="exlogo" src="' + l + '" alt="">' : '<span class="ic">' + icon(p) + '</span>'; }
-  var tab = 'pit', kind = {}, D = null, sel = null, week = false, more = {}, V = null, marks = [], google = false, asked = 0, last = '';
+  // Without a logo: a plain coloured disc (owner 2026-12-22: outlines too heavy, the pale blue parking sign hard to spot).
+  var DISC = { parking: ['#1565E8', 'P'], toilets: ['#6B3FD4', 'WC'], fuel: ['#D9480F', ''], water: ['#0B7EA8', ''], rest: ['#7A4B24', ''], dump: ['#4B5A6B', ''], pastry: ['#C2447F', ''], ice_cream: ['#C2447F', ''], fastfood: ['#C77700', ''], grocery: ['#1E7F4D', ''], small_shop: ['#1E7F4D', ''], bazaar: ['#B3212D', '中'], mall: ['#4350B8', ''] };
+  function disc(p) { return DISC[p.kind] || ['#26323F', '']; }
+  function badge(p) { var l = logo(p); return l ? '<img class="exlogo" src="' + l + '" alt="">' : '<span class="ic disc" style="background:' + disc(p)[0] + '">' + (disc(p)[1] || icon(p)) + '</span>'; }
+  var tab = 'pit', kind = {}, D = null, sel = null, week = false, more = {}, V = null, marks = [], google = false, asked = 0, last = '', area = '', areaT = 0;
 
-  function load() { asked = Date.now(); if (Host && Host.exploreLoad) Host.exploreLoad(tab, kind[tab] || ''); }
+  function load() { asked = Date.now(); if (Host && Host.exploreLoad) Host.exploreLoad(tab, kind[tab] || '', area); }
+  /** The map was moved: list what's on it now (owner: scrolling to Málaga lists Málaga's shops). */
+  function look() {
+    clearTimeout(areaT); if (sel || !V) return;
+    areaT = setTimeout(function () {
+      var el = $('exMap'); if (!el || sel || S.panel !== 'Explore') return;
+      var n = 256 * Math.pow(2, V.z), lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * V.cy / n))) * 180 / Math.PI, lng = V.cx / n * 360 - 180;
+      var km = Math.min(el.clientWidth, el.clientHeight) / 2 * 40075 * Math.cos(lat * Math.PI / 180) / n * 1.15;
+      var a = lat.toFixed(4) + ' ' + lng.toFixed(4) + ' ' + Math.max(1.5, Math.min(80, km)).toFixed(1); if (a !== area) { area = a; $('exList').scrollTop = 0; load(); }
+    }, 500);
+  }
+  function home() { area = ''; V = null; clearTimeout(areaT); }
   function wide() { var w = $('panelBody').clientWidth; return w >= 1100 ? 3 : w >= 720 ? 2 : 1; }
   function icon(p) { return (p.kind === 'grocery' || p.kind === 'pastry') && SUB[p.sub] || ICON[p.kind] || '📍'; }
   function find(id) { return D && D.list.filter(function (p) { return p.id === id; })[0]; }
@@ -45,22 +59,29 @@ var Explore = (function () {
     var line = [p.open ? '<b style="color:' + stateColor(p) + '">' + esc(p.open) + '</b>' : '', p.side ? esc(SIDE[p.side]) : '', stars(p), p.info ? esc(p.info) : '', p.summary && !p.info ? esc(p.summary) : ''].filter(Boolean).join(' · ');
     return '<button class="bm ex' + (p.group > 1 && D.list.some(function (x) { return x.group === 0; }) ? ' dimmed' : '') + (sel === p.id ? ' sel' : '') + '" data-ex="' + esc(p.id) + '">' + badge(p) + '<span class="tx"><span class="t ell">' + esc(p.title) + (p.checked ? ' <i class="ck">✓</i>' : '') + '</span><span class="c ell">' + (line || esc(p.brand || '')) + '</span></span><span class="km">' + kmText(p.km) + '<em>' + p.min + ' min</em></span></button>';
   }
+  /** The unit's map file is from before shops and snacks were in it. */
+  function oldView() {
+    var p = Panels.packs(), b = p && (p.busy || p.progressCc);
+    return '<div class="card"><span class="t">' + (b ? 'Getting shops and snacks…' : 'Shops and snacks are missing') + '</span><span class="i">' + (b ? esc(p.status || '') + (p.progress ? ' · ' + Math.round(p.progress * 100) + '%' : '') : 'The map file on the unit is too old for them. It updates by itself on Starlink; now takes 15–50 MB of this connection.') + '</span>' +
+      (b ? '' : '<button class="chip" data-dl="' + (D.here || '1') + '" style="height:64px;font-size:24px;background:#2E8BFF;border-color:#2E8BFF">Download now</button>') + '</div>';
+  }
   /** Is a folded group open? Untouched: only when there's nothing better to show (at night: what opens when). */
-  function folded(k) { return more[k] == null ? !(D && !D.list.some(function (p) { return p.group === 0 && D.doubled === 0; }) && k !== 2 && tab !== 'pit') : !more[k]; }
+  function folded(k) { if (k === 1 && more[1] == null && (tab === 'snack' || tab === 'shopping')) return false; return more[k] == null ? !(D && !D.list.some(function (p) { return p.group === 0 && D.doubled === 0; }) && k !== 2 && tab !== 'pit') : !more[k]; }
   function head() {
-    var s = tab === 'explore' ? (D.centerName ? 'Around ' + esc(D.centerName) : 'Around you') + ' · about 1 h'
+    var s = D.area ? 'On the map · ' + Math.round(D.reachKm) + ' km around its middle' : tab === 'explore' ? (D.centerName ? 'Around ' + esc(D.centerName) : 'Around you') + ' · about 1 h'
       : (D.route ? 'On your way' : 'Around you') + (D.doubled && !D.list.some(function (p) { return p.group === 0; }) ? '' : ' · ' + (D.doubled ? 'nothing closer, so ' : '') + Math.round(D.reachKm) + ' km');
     return '<div class="exchips">' + CHIPS[tab].map(function (c) { return '<button class="chip' + ((kind[tab] || '') === c[0] ? ' sel' : '') + '" data-ek="' + c[0] + '" aria-label="' + (WORD[c[0]] || 'All') + '">' + c[1] + '</button>'; }).join('') + '</div><span class="exnote">' + s + '</span>';
   }
   function list() {
     var g = [[], [], [], []], s = head(); D.list.forEach(function (p) { g[p.group].push(p); });
     if (!D.packs) { Panels.askPacks(); s += Panels.packsView(); }
+    else if (D.old && (!D.here || D.old.split(',').indexOf(D.here) >= 0) && (tab === 'snack' || tab === 'shopping')) { Panels.askPacks(); s += oldView(); }
     if (tab === 'explore') {
       s += g[0].map(row).join('') || '<div class="card"><span class="i">Nothing checked here yet. Tell Claude: “index this area”.</span></div>';
       if (g[1].length) s += '<span class="exnote">From the map, not checked</span>' + g[1].map(row).join('');
       return s;
     }
-    s += g[0].map(row).join('') || '<span class="exnone">Nothing open' + (kind[tab] ? ' of this kind' : '') + ' within ' + Math.round(D.reachKm) + ' km when you get there</span>';
+    s += g[0].map(row).join('') || '<span class="exnone">' + (g[1].length ? 'None with known hours that are open now, but these are here:' : '') + '</span><span class="exnone"' + (g[1].length ? ' style="display:none"' : '') + '>Nothing open' + (kind[tab] ? ' of this kind' : '') + ' within ' + Math.round(D.reachKm) + ' km' + (D.area ? ' of the middle of the map' : ' when you get there') + '</span>';
     var G = [[1, 'Hours unknown'], [2, 'Other side of the motorway'], [3, g[0].length ? 'Closed when you get there' : 'Opens later']];
     if (!g[0].length) G = [G[2], G[1], G[0]]; // nothing open: what opens when is the best there is
     G.forEach(function (x) {
@@ -114,11 +135,13 @@ var Explore = (function () {
       var col = p.group === 3 ? '#FF8A8A' : p.group === 2 ? '#8D9AAB' : p.state === 'open' ? '#3DDC97' : '#F2C46B', at = 'transform="translate(' + q[0].toFixed(1) + ' ' + q[1].toFixed(1) + ')"';
       if (small) { s += '<circle ' + at + ' r="6" fill="' + col + '" stroke="#04060A" stroke-width="2"></circle>'; return; }
       var i = R * 0.68;
-      top = '<g ' + at + '><circle r="' + R + '" fill="' + (x.l ? '#FFFFFF' : '#0A0F16') + '" stroke="' + (on ? '#2E8BFF' : col) + '" stroke-width="' + (on ? 6 : 4) + '"></circle>' +
-        (x.l ? '<image href="' + x.l + '" x="' + -i + '" y="' + -i + '" width="' + 2 * i + '" height="' + 2 * i + '"></image>' : '<text y="' + (R * 0.38).toFixed(1) + '" font-size="' + (R * 1.1).toFixed(0) + '" text-anchor="middle">' + icon(p) + '</text>') + '</g>' + top;
+      top = '<g ' + at + '><circle r="' + R + '" fill="' + (x.l ? '#FFFFFF' : disc(p)[0]) + '" stroke="' + (on ? '#FFFFFF' : '#04060A') + '" stroke-width="' + (on ? 5 : 1.5) + '"></circle>' +
+        (x.l ? '<image href="' + x.l + '" x="' + -i + '" y="' + -i + '" width="' + 2 * i + '" height="' + 2 * i + '"></image>' : '<text y="' + (R * 0.38).toFixed(1) + '" font-size="' + (R * 1.1).toFixed(0) + '" text-anchor="middle" fill="#FFFFFF" font-weight="700">' + (disc(p)[1] ? (disc(p)[1].length > 1 ? '<tspan font-size="' + (R * 0.8).toFixed(0) + '">' + disc(p)[1] + '</tspan>' : disc(p)[1]) : icon(p)) + '</text>') +
+        // Open, unknown or closed: a small dot, not a ring around everything.
+        '<circle cx="' + (R * 0.72).toFixed(1) + '" cy="' + (-R * 0.72).toFixed(1) + '" r="7" fill="' + col + '" stroke="#04060A" stroke-width="2"></circle></g>' + top;
     });
     var c = H.pos && m.p(H.pos[0], H.pos[1]);
-    if (c) top += '<circle cx="' + c[0] + '" cy="' + c[1] + '" r="20" fill="#2E8BFF" opacity="0.3"></circle><circle cx="' + c[0] + '" cy="' + c[1] + '" r="10" fill="#FFFFFF" stroke="#2E8BFF" stroke-width="5"></circle>';
+    if (c) top += carMark(c[0], c[1], H.pos[2]);
     m.svg.innerHTML = s + top;
   }
 
@@ -135,7 +158,7 @@ var Explore = (function () {
     var x = lon2x(p.lng, V.z), y = lat2y(p.lat, V.z), dy = y - V.cy + m.clientHeight / 2;
     if (Math.abs(x - V.cx) > m.clientWidth / 2 - 50 || dy < 50 || dy > m.clientHeight - 170) { V = { z: V.z, cx: x, cy: y + 60 }; draw(); }
   }
-  function setTab(t) { tab = t; D = null; sel = null; week = false; more = {}; V = null; google = false; last = ''; renderPanel(); load(); }
+  function setTab(t) { tab = t; D = null; sel = null; week = false; more = {}; if (!area) V = null; google = false; last = ''; renderPanel(); load(); }
 
   function tabs() {
     var n = wide(); $('second').classList.toggle('exnarrow', $('panelBody').clientWidth < 900);
@@ -151,14 +174,14 @@ var Explore = (function () {
 
   PANELS.Explore = {
     title: ' ',
-    enter: function () { tab = 'pit'; kind = {}; D = null; sel = null; more = {}; V = null; google = false; last = ''; $('second').classList.add('exmode'); load(); },
+    enter: function () { home(); tab = 'pit'; kind = {}; D = null; sel = null; more = {}; V = null; google = false; last = ''; $('second').classList.add('exmode'); load(); },
     leave: function () { $('second').classList.remove('exmode'); Panels.gHide(); google = false; },
     render: function (body) {
       var n = wide(), p = sel && find(sel); if (sel && D && !p) sel = null; tabs();
       if (!$('exList') || body.getAttribute('data-n') !== '' + n) {
         body.setAttribute('data-n', n);
-        body.innerHTML = '<div class="exwrap c' + n + '"><div id="exList" class="exlist scrolly"></div><div class="exmap"><div id="exMap" class="osm"></div><button class="chip bmfit" data-fit="1">Show all</button><div id="exSel" class="exsel"></div></div><div id="exG" class="exg"></div></div>';
-        mapGestures($('exMap'), function () { return V; }, function (v) { V = v; draw(); }, 5, 18, { free: true, tap: function (x, y) {
+        body.innerHTML = '<div class="exwrap c' + n + '"><div id="exList" class="exlist scrolly"></div><div class="exmap"><div id="exMap" class="osm"></div><button class="chip bmfit" data-fit="1">Around me</button><div id="exSel" class="exsel"></div></div><div id="exG" class="exg"></div></div>';
+        mapGestures($('exMap'), function () { return V; }, function (v) { V = v; draw(); look(); }, 5, 18, { free: true, tap: function (x, y) {
           var best = null, bd = 46; marks.forEach(function (k) { var d = Math.sqrt((k.x - x) * (k.x - x) + (k.y - y) * (k.y - y)) + (k.small ? 12 : 0); if (d < bd) { bd = d; best = k; } }); if (best) choose(best.id);
         } });
       }
@@ -169,14 +192,14 @@ var Explore = (function () {
     },
     onClick: function (e) {
       var q = function (a) { var b = e.target.closest('[data-' + a + ']'); return b && b.getAttribute('data-' + a); }, x;
-      if (q('fit')) { V = null; draw(); }
+      if (q('fit')) { home(); last = ''; draw(); load(); }
       else if (q('back')) choose(null);
       else if (q('go')) { var p = find(sel); if (p && Host) { Host.navigate(p.title, p.addr || '', p.lat, p.lng); closePanel(); } }
       else if (q('week')) { week = !week; renderPanel(); }
       else if (q('g')) { google = true; renderPanel(); }
-      else if (q('dl')) { Panels.packsInstall(); renderPanel(); }
+      else if ((x = q('dl'))) { Panels.packsInstall(x.length === 2 ? x : ''); renderPanel(); }
       else if ((x = q('more'))) { more[x] = folded(+x); renderPanel(); }
-      else if ((x = q('ek')) != null) { kind[tab] = x; V = null; last = ''; $('exList').scrollTop = 0; load(); }
+      else if ((x = q('ek')) != null) { kind[tab] = x; if (!area) V = null; last = ''; $('exList').scrollTop = 0; load(); }
       else if ((x = q('ex'))) choose(x);
     }
   };
@@ -185,16 +208,16 @@ var Explore = (function () {
     onData: function (json) {
       var d = null; try { d = JSON.parse(json); } catch (e) {}
       if (!d) { setTimeout(function () { if (S.panel === 'Explore' && !D) load(); }, 2000); return; }
-      if (S.panel !== 'Explore' || d.tab !== tab || d.kind !== (kind[tab] || '')) return;
+      if (S.panel !== 'Explore' || d.tab !== tab || d.kind !== (kind[tab] || '') || d.area !== area) return;
       if (json === last) return; last = json;
       var y = $('exList') ? $('exList').scrollTop : 0; D = d; renderPanel(); $('exList').scrollTop = y;
     },
     /** Dock's download of the offline places: [done] = look again. */
-    onPacks: function (done) { if (done) load(); else if (D && !D.packs) renderPanel(); },
+    onPacks: function (done) { if (done) load(); else if (D && (!D.packs || D.old)) renderPanel(); },
     /** New checked places arrived. */
     fresh: function () { if (S.panel === 'Explore') load(); },
-    resize: function () { if (S.panel === 'Explore') { V = null; renderPanel(); } },
+    resize: function () { if (S.panel === 'Explore') { if (!area) V = null; renderPanel(); } },
     /** Once a second: the car moves on, so does the list. */
-    poll: function () { if (S.panel === 'Explore' && Date.now() - asked > (D && !D.packs ? 5000 : 15000)) load(); }
+    poll: function () { if (S.panel === 'Explore' && Date.now() - asked > (D && (!D.packs || D.old) ? 5000 : 15000)) load(); }
   };
 })();

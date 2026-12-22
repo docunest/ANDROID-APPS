@@ -9,7 +9,8 @@ import kotlin.math.roundToInt
 
 /**
  * "10 km further it's 500 m higher and other weather" (owner, 2026-12-22: 30 m → 560 m in 10 km). Looks at the
- * route ahead (150 km), or all around (7 and 15 km) without one: height and forecast at each point, for when
+ * route ahead (150 km); without a route it says nothing (mountains beside the way read like the car's own
+ * height, owner 2026-12-22): height and forecast at each point, for when
  * the car would be there. [HeightRule] decides whether that's worth a warning. Open-Meteo gives both, and
  * corrects temperatures for the height. Asked again after an hour or 8 km.
  */
@@ -21,7 +22,7 @@ object HeightWatch {
         val diff get() = (spot.elev - here.elev).roundToInt()
         fun json(): JSONObject = JSONObject().put("level", level).put("lat", spot.lat).put("lng", spot.lng).put("elev", spot.elev.roundToInt())
             .put("temp", spot.temp.roundToInt()).put("km", spot.km.roundToInt()).put("diff", diff).put("hereElev", here.elev.roundToInt()).put("hereTemp", here.temp.roundToInt())
-            .put("short", "${spot.elev.roundToInt()} m  ${spot.temp.roundToInt()}°").put("note", HeightRule.note(this))
+            .put("short", "in ${spot.km.roundToInt()} km: ${spot.elev.roundToInt()} m  ${spot.temp.roundToInt()}°").put("note", HeightRule.note(this))
     }
 
     @Volatile var alert: Alert? = null
@@ -38,15 +39,17 @@ object HeightWatch {
         val key = route?.let { "${it.length()}:${it.optJSONArray(it.length() - 1)}" }.orEmpty()
         if (busy || (now - at < 60 * 60_000L && key == routeKey && Trip.distanceM(lat, lng, lat0, lng0) < 8_000)) return
         if (now - at < 60_000L && key == routeKey) return // no signal: not every second
+        if (key != routeKey) alert = null // that was another destination's
+        if (key.isEmpty()) { routeKey = key; return }
         busy = true; at = now; lat0 = lat; lng0 = lng; routeKey = key
         val line = route?.let { r -> (0 until r.length()).map { r.getJSONArray(it).let { p -> p.getDouble(0) to p.getDouble(1) } } }
         Thread {
             try {
                 val ahead = line?.let { HeightRule.ahead(it, lat, lng, alongM) }.orEmpty()
-                val pts = ahead.ifEmpty { HeightRule.around(lat, lng) }
-                val spots = fetch(listOf(Triple(lat, lng, 0.0)) + pts, ahead.isNotEmpty(), now, ua)
-                alert = HeightRule.judge(spots.first(), spots.drop(1), ahead.isNotEmpty())
-                HomeLog.add("WX", "heights: here ${spots[0].elev.roundToInt()} m, ${if (ahead.isEmpty()) "around" else "route"} ${spots.drop(1).minOf { it.elev }.roundToInt()}–${spots.drop(1).maxOf { it.elev }.roundToInt()} m → ${alert?.let { "level ${it.level}: ${HeightRule.note(it)}" } ?: "nothing special"}")
+                if (ahead.isEmpty()) { alert = null; return@Thread }
+                val spots = fetch(listOf(Triple(lat, lng, 0.0)) + ahead, true, now, ua)
+                if (key == routeKey) alert = HeightRule.judge(spots.first(), spots.drop(1), true)
+                HomeLog.add("WX", "heights: here ${spots[0].elev.roundToInt()} m, route ${spots.drop(1).minOf { it.elev }.roundToInt()}–${spots.drop(1).maxOf { it.elev }.roundToInt()} m → ${alert?.let { "level ${it.level}: ${HeightRule.note(it)}" } ?: "nothing special"}")
             } catch (e: Exception) { HomeLog.add("WX", "heights: ${e.javaClass.simpleName} ${e.message}") } finally { busy = false }
         }.start()
     }

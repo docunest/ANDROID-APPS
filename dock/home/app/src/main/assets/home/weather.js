@@ -1,4 +1,4 @@
-/* Weather page (owner, 2026-12-22): the map fills the page. 500 km across with the route on it; a tap on the
+/* Weather page (owner, 2026-12-22): the map fills the page. 120 km across with the route on it; a tap on the
    car or the destination goes there, 50 km across, another tap back. The next 5 hours play in a loop. The ticks are
    24 hours: drag the white one to any hour, at the end they move on (14 days); holding play and sliding picks a day. Layers: Rain (mm/h), Wind (km/h, arrows blow
    that way), Clouds (with temperatures), live Radar (RainViewer). Ticks and layer buttons are dim and pulse until
@@ -30,12 +30,12 @@ var Wx = (function () {
   function zoomFor(km, lat) { return Math.log(156543.03 * Math.cos(lat * Math.PI / 180) * $('wxMap').clientWidth / (km * 1000)) / Math.LN2; }
   function dest() { return H.trip && H.trip.dest; }
   function kmTo(a, b) { var x = (b[1] - a[1]) * Math.cos((a[0] + b[0]) * Math.PI / 360), y = b[0] - a[0]; return Math.sqrt(x * x + y * y) * 111.2; }
-  /** 500 km across: the car, and the destination too if it fits; else the car with more room on the way there. */
+  /** 120 km across: near enough for temperatures and heights (owner 2026-12-22: 500 km showed no temperatures). The destination too if it fits, else more room on the way there. */
   function overview() {
     if (!H.pos) return;
     var c = [H.pos[0], H.pos[1]], d = dest();
-    if (d) { var km = kmTo(c, [d.lat, d.lng]), f = km < 260 ? 0.5 : 130 / km; c = [c[0] + (d.lat - c[0]) * f, c[1] + (d.lng - c[1]) * f]; }
-    V = { z: zoomFor(500, c[0]), lat: c[0], lon: c[1] }; focus = '';
+    if (d) { var km = kmTo(c, [d.lat, d.lng]), f = km < 62 ? 0.5 : 31 / km; c = [c[0] + (d.lat - c[0]) * f, c[1] + (d.lng - c[1]) * f]; }
+    V = { z: zoomFor(120, c[0]), lat: c[0], lon: c[1] }; focus = '';
   }
   function goTo(what) {
     var d = dest(), p = what === 'here' ? H.pos : what === 'dest' ? d && [d.lat, d.lng] : H.height && [H.height.lat, H.height.lng];
@@ -158,10 +158,9 @@ var Wx = (function () {
     if (!out) { x = p[0]; y = p[1]; }
     if (out) { var ang = Math.atan2(p[1] - y, p[0] - x) * 180 / Math.PI; s += '<path transform="translate(' + x + ' ' + y + ') rotate(' + ang.toFixed(0) + ')" d="M20 -9l13 9l-13 9z" fill="#E6ECF3"></path>'; }
     marks.push({ x: x, y: y, what: what });
-    if (what === 'here') s += '<circle cx="' + x + '" cy="' + y + '" r="19" fill="#2E8BFF" opacity="0.3"></circle><circle cx="' + x + '" cy="' + y + '" r="10" fill="#FFFFFF" stroke="#2E8BFF" stroke-width="5"></circle>';
-    else s += '<circle cx="' + x + '" cy="' + y + '" r="11" fill="#04060A" stroke="#3DDC97" stroke-width="5"></circle>';
+    s += what === 'here' ? carMark(x, y, H.pos && H.pos[2]) : destMark(x, y);
     if (card12 && where() === what) s += '<circle cx="' + x + '" cy="' + y + '" r="27" fill="none" stroke="#FFFFFF" stroke-width="4"></circle>';
-    if (focus !== what) s += '<text x="' + Math.max(60, Math.min(w - 60, x)) + '" y="' + (y + 36) + '" fill="' + (what === 'here' ? '#9CC8FF' : '#3DDC97') + '" font-size="20" font-weight="700" text-anchor="middle"' + outline(4) + '>' + (what === 'here' ? 'Here' : 'Destination') + '</text>';
+    if (focus !== what) s += '<text x="' + Math.max(60, Math.min(w - 60, x)) + '" y="' + (y + 36) + '" fill="' + (what === 'here' ? '#9CC8FF' : '#FF9A6B') + '" font-size="20" font-weight="700" text-anchor="middle"' + outline(4) + '>' + (what === 'here' ? 'Here' : 'Destination') + '</text>';
     return s;
   }
   function pinSvg(x, y) {
@@ -362,11 +361,12 @@ var Wx = (function () {
             ' M' + (ax - 8 * hx + 6 * hy).toFixed(1) + ' ' + (ay - 8 * hy - 6 * hx).toFixed(1) + ' L' + ax.toFixed(1) + ' ' + ay.toFixed(1) + ' L' + (ax - 8 * hx - 6 * hy).toFixed(1) + ' ' + (ay - 8 * hy + 6 * hx).toFixed(1) +
             '" fill="none" stroke="#E6ECF3" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"></path>';
           if (alt % 3 === 0) svg += '<text x="' + x.toFixed(1) + '" y="' + (y + ch * 0.42).toFixed(1) + '" fill="#E6ECF3" font-size="18" text-anchor="middle"' + outline(3) + '>' + Math.round(sp) + '</text>';
-        } else if (layer === 'cloud' || D.hilly) {
-          // Among hills the temperature shows on every layer, with the height: that's where 10 km make the difference.
+        }
+        if (layer !== 'wind') { // temperatures on rain and clouds alike, with the height among hills
           if (alt % 2 === 0 && c.temp[i] != null) svg += '<text x="' + x.toFixed(1) + '" y="' + (y + 4).toFixed(1) + '" fill="#E6ECF3" font-size="22" font-weight="700" text-anchor="middle"' + outline(4) + '>' + Math.round(c.temp[i]) + '°</text>' +
             (D.hilly && c.elev > 5 ? '<text x="' + x.toFixed(1) + '" y="' + (y + 24).toFixed(1) + '" fill="#D8C7A3" font-size="17" text-anchor="middle"' + outline(4) + '>' + c.elev + ' m</text>' : '');
-        } else if ((c.rain[i] || 0) >= 0.5 && alt % 2 === 0) {
+        }
+        if (layer === 'rain' && (c.rain[i] || 0) >= 0.5 && alt % 2 === 1) {
           svg += '<text x="' + x.toFixed(1) + '" y="' + (y + 7).toFixed(1) + '" fill="#E6ECF3" font-size="19" text-anchor="middle"' + outline(3) + '>' + c.rain[i].toFixed(1) + '</text>';
         }
       });
@@ -377,6 +377,7 @@ var Wx = (function () {
   }
   function label(t) { var d = Math.floor(t / 24); return (d ? DAYS[new Date(midnight() + d * 86400000 + 43200000).getDay()] + ' ' : '') + two(t % 24) + ':00'; }
   function midnight() { var d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); }
+  function redraw() { if (S.page === 4) place(); }
   function clock() {
     var eta = H.trip && H.trip.eta, arr = eta && Math.floor((eta - midnight()) / 3600000) === T;
     $('wxWhen').textContent = layer === 'radar' ? (radar.t ? 'Live ' + hhmm(radar.t) : 'Live') : T === new Date().getHours() ? 'Now' : label(T);
@@ -511,6 +512,7 @@ var Wx = (function () {
   }
 
   return {
+    redraw: redraw,
     open: function () {
       T = start = W0 = new Date().getHours(); playing = true; rest = 0; V = null; src = 0;
       overview(); showCard(); layers(); if (card12) inSight(); place(); ask(); askText();

@@ -24,7 +24,7 @@ import kotlin.math.tan
 object TileCache {
     private const val FRESH_MS = 30L * 24 * 3600_000L
     private const val CAP_BYTES = 300L * 1024 * 1024
-    private val rx = Regex("^https://tile\\.openstreetmap\\.org/(\\d+)/(\\d+)/(\\d+)\\.png$")
+    private val rx = Regex("^https://tile\\.openstreetmap\\.org/(\\d+)/(\\d+)/(\\d+)\\.png(?:\\?.*)?$")
     @Volatile private var ua = "DockCarHome"
     /** False when Dock's internet check failed. */
     @Volatile var online = true
@@ -119,11 +119,12 @@ object TileCache {
             val s = route.minOf { it.first }; val n = route.maxOf { it.first }; val w = route.minOf { it.second }; val e = route.maxOf { it.second }
             var z = 14
             while (z > 3 && (xTile(e, z) - xTile(w, z) > 6 || yTile(s, z) - yTile(n, z) > 3)) z--
+            z = (z - 1).coerceAtLeast(3) // the maps use one level less, twice as large
             val want = LinkedHashSet<Triple<Int, Int, Int>>()
             want += tilesFor(s, w, n, e, z)
             // One level closer, only along the route (not the whole box).
             route.forEach { (la, lo) -> want += Triple(z + 1, xTile(lo, z + 1), yTile(la, z + 1)) }
-            for (zz in 12..15) want += tilesFor(dest.first, dest.second, dest.first, dest.second, zz)
+            for (zz in 11..14) want += tilesFor(dest.first, dest.second, dest.first, dest.second, zz)
             var got = 0
             for ((tz, tx, ty) in want.take(max)) {
                 val f = file(tz, tx, ty) ?: break

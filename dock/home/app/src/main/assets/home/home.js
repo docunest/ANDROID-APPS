@@ -238,14 +238,22 @@ function tickClock() { var t = hhmm(Date.now()); Array.prototype.forEach.call(do
 setInterval(tickClock, 1000);
 
 // ---------- OpenStreetMap tiles (cached by the WebView: shows offline what was seen) ----------
+var MAP = { style: 'CLEAR', big: true, all: [] };
+try { MAP = JSON.parse(Host.mapLook('')); } catch (e) {}
+/** Home button held → Map style / Map text: every map at once. */
+function mapLook(ask) {
+  try { MAP = JSON.parse(Host.mapLook(ask)); } catch (e) { return; }
+  travelKey = ''; layout(true); if (S.panel) renderPanel(); if (window.Wx) Wx.redraw();
+}
 function lon2x(lon, z) { return (lon + 180) / 360 * 256 * Math.pow(2, z); }
 function lat2y(lat, z) { var s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256 * Math.pow(2, z); }
 /** Draws tiles centred on [cx, cy] (world px at zoom z) into el; returns a projector to element px. */
 function drawTiles(el, z, cx, cy, extra) {
   var w = el.clientWidth, h = el.clientHeight, ox = cx - w / 2, oy = cy - h / 2;
   // z may be between two tile levels (500 km across, a pinch): the nearest level's tiles, scaled.
-  var zi = Math.max(0, Math.min(19, Math.round(z))), ts = 256 * Math.pow(2, z - zi);
-  var key = z.toFixed(3) + ':' + Math.round(ox / 32) + ':' + Math.round(oy / 32) + ':' + w + 'x' + h + (extra || '');
+  // Large text (owner, 2026-12-22: "about 2 mm"): one level less, twice as large: bigger letters, fewer names.
+  var zi = Math.max(0, Math.min(19, Math.round(z - (MAP.big ? 1 : 0)))), ts = 256 * Math.pow(2, z - zi);
+  var key = z.toFixed(3) + ':' + Math.round(ox / 32) + ':' + Math.round(oy / 32) + ':' + w + 'x' + h + MAP.style + MAP.big + (extra || '');
   if (el.getAttribute('data-k') !== key) {
     el.setAttribute('data-k', key);
     var n = Math.pow(2, zi), mv = el.querySelector('.mv'), had = {}, sv = '<svg width="' + w + '" height="' + h + '"></svg>';
@@ -261,7 +269,7 @@ function drawTiles(el, z, cx, cy, extra) {
       if (ty < 0 || ty >= n) continue;
       var wx = ((tx % n) + n) % n, l = Math.round(tx * ts - ox), t = Math.round(ty * ts - oy);
       var size = [tx, Math.round((tx + 1) * ts - ox) - l + 1], tall = Math.round((ty + 1) * ts - oy) - t + 1;
-      put('', 'https://tile.openstreetmap.org/' + zi + '/' + wx + '/' + ty + '.png', l, t, size, tall);
+      put('', 'https://tile.openstreetmap.org/' + zi + '/' + wx + '/' + ty + '.png?' + MAP.style, l, t, size, tall);
       if (extra) put('rain', extra.replace('{z}', zi).replace('{x}', wx).replace('{y}', ty), l, t, size, tall);
     }
     Object.keys(had).forEach(function (k) { tl.removeChild(had[k]); });
@@ -444,7 +452,7 @@ function lmDraw(el, m, z) {
   var full = route.length > 1 ? route : LM.line; // Waze forgets the route on arrival: the last stretch stays then
   m.svg.innerHTML = (full.length > 1 ? '<path d="' + P(full) + '" fill="none" stroke="#2E8BFF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"></path>' : '') + riskPaths(m) +
     (LM.trail.length > 1 ? '<path d="' + P(LM.trail) + '" fill="none" stroke="#39FF6E" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"></path>' : '') +
-    (e ? '<circle cx="' + e[0] + '" cy="' + e[1] + '" r="7" fill="#FFFFFF" stroke="#04060A" stroke-width="3"></circle><text x="' + (e[0] - 6) + '" y="' + (e[1] - 6) + '" font-size="48">🏁</text>' : '');
+    lastBit(m, full, lmDest(), 9) + (lmDest() ? destMark(m.p(lmDest().lat, lmDest().lng)[0], m.p(lmDest().lat, lmDest().lng)[1]) : e ? destMark(e[0], e[1]) : '');
   // The car; still outside the picture = at its edge, on the side it will come from.
   var c = m.p(H.pos[0], H.pos[1]), x = Math.max(44, Math.min(w - 44, c[0])), y = Math.max(60, Math.min(h - 150, c[1])), out = Math.abs(x - c[0]) + Math.abs(y - c[1]) > 60, car = $('lmCar');
   if (!out) { x = c[0]; y = c[1]; }
@@ -452,6 +460,51 @@ function lmDraw(el, m, z) {
   var a = out ? Math.atan2(c[0] - x, y - c[1]) * 180 / Math.PI : LM.lb;
   car.classList.toggle('out', out); car.style.display = 'block'; car.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
   car.querySelector('i').style.display = a == null ? 'none' : ''; car.querySelector('i').style.transform = 'rotate(' + (a || 0).toFixed(0) + 'deg)';
+}
+
+// ---------- Average speed: how it's counted (owner, 2026-12-22) ----------
+var AVG = [['drive', 'Driving', 'Without stops over 2 min and the slow first minutes'], ['roll', 'Wheels turning', 'Every stop left out, traffic lights too'], ['all', 'Everything', 'All the time since the start, stops included']], avgHow = 'drive';
+try { var ah = localStorage.getItem('avg'); if (AVG.some(function (a) { return a[0] === ah; })) avgHow = ah; } catch (e) {}
+function kmh(v) { return v == null ? '–' : Math.round(v) + ' km/h'; }
+function drawAvg(a) {
+  var v = a[avgHow] || []; setT('tSpeed', kmh(v[0])); setT('tAvg', kmh(v[1]));
+  if ($('avgPop').style.display === 'none') return;
+  AVG.forEach(function (x) { var q = a[x[0]] || []; setT('avg_' + x[0], kmh(q[0])); setT('avg15_' + x[0], kmh(q[1])); });
+}
+function openAvg(on) {
+  $('avgPop').style.display = on ? 'flex' : 'none'; if (!on) return;
+  $('avgPop').innerHTML = '<div class="avhead"><b>Average speed</b><span>Trip</span><span>15 min</span></div>' + AVG.map(function (x) {
+    return '<button class="avrow' + (x[0] === avgHow ? ' sel' : '') + '" data-avg="' + x[0] + '"><span class="tx"><b>' + x[1] + '</b><small>' + x[2] + '</small></span><i id="avg_' + x[0] + '"></i><i id="avg15_' + x[0] + '"></i></button>'; }).join('');
+  drawAvg(H.trip && H.trip.avgs || {}); fixGaps($('avgPop'));
+}
+$('avgPop').addEventListener('click', function (e) { var b = e.target.closest('[data-avg]'); if (!b) return; avgHow = b.getAttribute('data-avg'); try { localStorage.setItem('avg', avgHow); } catch (x) {} openAvg(false); drawAvg(H.trip && H.trip.avgs || {}); });
+document.querySelector('.stats').addEventListener('click', function (e) { if (e.target.closest('[data-avgs]')) openAvg($('avgPop').style.display === 'none'); });
+
+// ---------- Marks on the maps: plain and small (owner, 2026-12-22: "definitely not realistic icons") ----------
+/** The car: a ring with a see-through middle and a small wedge showing where it's heading. */
+function carMark(x, y, dir) {
+  return '<g transform="translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')">' + (dir == null ? '' : '<path transform="rotate(' + dir.toFixed(0) + ')" d="M0 -23l7 9q-7 -4 -14 0z" fill="#FFFFFF" stroke="#04060A" stroke-width="1.5"></path>') +
+    '<circle r="11" fill="#2E8BFF" fill-opacity="0.28" stroke="#04060A" stroke-width="6"></circle><circle r="11" fill="none" stroke="#FFFFFF" stroke-width="3.5"></circle><circle r="2.5" fill="#FFFFFF"></circle></g>';
+}
+function startMark(x, y) { return '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="7" fill="#04060A" stroke="#E6ECF3" stroke-width="2.5"></circle>'; }
+function destMark(x, y) { return '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="9" fill="#FF7A3D" stroke="#04060A" stroke-width="3"></circle>'; }
+function svgLine(m, l) { return l.map(function (p, i) { var q = m.p(p[0], p[1]); return (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(' '); }
+/** What's left of the route, from the car on: cut where the car is beside it. Whole when the car is away from it. */
+function routeLeft(line) {
+  if (line.length < 2 || !H.pos) return line;
+  var k = Math.cos(H.pos[0] * Math.PI / 180), best = 1e18, at = 0, foot = null;
+  for (var i = 0; i < line.length - 1; i++) {
+    var ax = (line[i][1] - H.pos[1]) * k, ay = line[i][0] - H.pos[0], dx = (line[i + 1][1] - line[i][1]) * k, dy = line[i + 1][0] - line[i][0], l2 = dx * dx + dy * dy;
+    var u = l2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)) : 0, d = Math.pow(ax + u * dx, 2) + Math.pow(ay + u * dy, 2);
+    if (d < best) { best = d; at = i; foot = [line[i][0] + u * dy, line[i][1] + u * dx / k]; }
+  }
+  if (Math.sqrt(best) * 111320 > 250) return line;
+  return [[H.pos[0], H.pos[1]], foot].concat(line.slice(at + 1));
+}
+/** The last bit from the road's end to the place itself: dotted, or the blue line seems to stop short. */
+function lastBit(m, line, dest, w) {
+  if (!dest || !line.length) return ''; var e = line[line.length - 1]; if (metres(e, [dest.lat, dest.lng]) < 12) return '';
+  return '<path d="' + svgLine(m, [e, [dest.lat, dest.lng]]) + '" fill="none" stroke="#2E8BFF" stroke-width="' + w + '" stroke-linecap="round" stroke-dasharray="1 ' + (w * 2) + '"></path>';
 }
 
 /** What's hard with a caravan on our own navigation's route (nav.js); a hairpin is a dot from far away. */
@@ -468,6 +521,7 @@ function drawTravel(force) {
   // Redraw only when something moved (it's on screen all the time).
   var kz = LM || !travelView ? 17 : Math.min(17, travelView.z + 1); // half a pixel of the map as it's zoomed now
   var k = DRV.p + ':' + DRV.t + ':' + route.length + ':' + Math.round(lon2x(H.pos[1], kz)) + ':' + Math.round(lat2y(H.pos[0], kz)) + ':' + el.clientWidth + ':' + (H.height ? H.height.short : '') + ':' + (TV ? TV.z + ',' + Math.round(TV.cx) + ',' + Math.round(TV.cy) : '');
+  if (LM && !window.Panels) return; // the first picture may come before panels.js
   if (!force && k === travelKey) return; travelKey = k;
   // Frame: this start's drive + the route left + the car.
   var pts = [[H.pos[0], H.pos[1]]].concat(route);
@@ -503,15 +557,15 @@ function drawTravel(force) {
   if (LM) { lmDraw(el, m, z); return; }
   var c = m.p(H.pos[0], H.pos[1]);
   var lastBoot = DRV.boot.length ? DRV.boot[DRV.boot.length - 1].pts : null, tail = lastBoot ? m.p(lastBoot[lastBoot.length - 1][0], lastBoot[lastBoot.length - 1][1]) : null;
-  var rd = route.map(function (p, i) { var q = m.p(p[0], p[1]); return (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(' ');
+  var ahead = routeLeft(route), rd = ahead.length > 1 ? svgLine(m, ahead) : '', first = DRV.boot.length ? DRV.boot[0].pts[0] : route[0], fq = first && m.p(first[0], first[1]);
   var dest = H.trip && H.trip.dest, dq = dest ? m.p(dest.lat, dest.lng) : null;
-  var hm = H.height ? m.p(H.height.lat, H.height.lng) : null;
-  m.svg.innerHTML = (rd ? '<path d="' + rd + '" fill="none" stroke="#2E8BFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"></path>' : '') + riskPaths(m) +
+  var hm = H.height && H.height.level === 2 ? m.p(H.height.lat, H.height.lng) : null;
+  m.svg.innerHTML = (rd ? '<path d="' + rd + '" fill="none" stroke="#2E8BFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"></path>' + lastBit(m, ahead, H.trip && H.trip.dest, 6) : '') + riskPaths(m) +
     // The last few seconds since the history was fetched: bright green up to the car.
     (tail && Math.abs(tail[0] - c[0]) + Math.abs(tail[1] - c[1]) < 400 ? '<path d="M' + tail[0].toFixed(1) + ' ' + tail[1].toFixed(1) + ' L' + c[0].toFixed(1) + ' ' + c[1].toFixed(1) + '" stroke="#39FF6E" stroke-width="7" stroke-linecap="round"></path>' : '') +
-    (dq ? '<circle cx="' + dq[0] + '" cy="' + dq[1] + '" r="10" fill="#04060A" stroke="#E6ECF3" stroke-width="4"></circle>' : '') +
+    (fq ? startMark(fq[0], fq[1]) : '') + (dq ? destMark(dq[0], dq[1]) : '') +
     (hm ? heightMark(hm[0], hm[1], H.height) : '') +
-    '<circle cx="' + c[0] + '" cy="' + c[1] + '" r="20" fill="#2E8BFF" opacity="0.25"></circle><circle cx="' + c[0] + '" cy="' + c[1] + '" r="9" fill="#FFFFFF" stroke="#2E8BFF" stroke-width="4"></circle>';
+    carMark(c[0], c[1], H.pos[2]);
 }
 
 // ---------- Sun page ----------
@@ -671,8 +725,7 @@ window.onHost = function (json) {
   }
   var t = H.trip || {};
   setT('tDriven', Math.round(t.drivenKm || 0) + ' km');
-  setT('tSpeed', Math.round(t.avg || 0) + ' km/h');
-  setT('tAvg', Math.round(t.avg15 || 0) + ' km/h');
+  drawAvg(t.avgs || {});
   setT('tLeft', t.leftKm != null ? Math.round(t.leftKm) + ' km' : '–');
   // Long press on Home: blink while the primary app restarts.
   var rs = H.restart || {}, home = document.querySelector('[data-rail="Home"]');

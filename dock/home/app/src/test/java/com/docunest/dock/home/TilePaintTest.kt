@@ -16,6 +16,11 @@ class TilePaintTest {
         assertTrue(lum(land) < lum(TilePaint.color(0x8D618B)))        // dark map, light ink
     }
 
+    @Test fun `every look has more contrast than the old one`() {
+        val old = contrast(TilePaint.color(0x222222, TilePaint.Style.SOFT), TilePaint.color(0xF2EFE9, TilePaint.Style.SOFT))
+        for (s in TilePaint.Style.values()) if (s != TilePaint.Style.SOFT) assertTrue(s.name, contrast(TilePaint.color(0x222222, s), TilePaint.color(0xF2EFE9, s)) > old * 1.5)
+    }
+
     private fun chunk(name: String, data: ByteArray): ByteArray {
         val b = java.nio.ByteBuffer.allocate(12 + data.size).putInt(data.size).put(name.toByteArray()).put(data)
         return b.putInt(java.util.zip.CRC32().apply { update(name.toByteArray()); update(data) }.value.toInt()).array()

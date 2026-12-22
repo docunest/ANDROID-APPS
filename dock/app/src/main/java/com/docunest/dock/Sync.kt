@@ -85,7 +85,7 @@ object Sync {
         try {
             val full = Store.lastSince == null || System.currentTimeMillis() - Store.lastFullSync > FULL_SYNC_MS
             val q = if (full) "" else "?wait=1&since=" + java.net.URLEncoder.encode(Store.lastSince, "UTF-8")
-            val res = api.call("GET", "/api/dock/items$q", readTimeoutMs = 75_000) { liveConn = it }
+            val res = api.call("GET", "/api/dock/items$q", readTimeoutMs = 40_000) { liveConn = it }
             liveConn = null
             val arr = res.getJSONArray("items")
             val items = (0 until arr.length()).map { Item.fromJson(arr.getJSONObject(it)) }

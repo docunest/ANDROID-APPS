@@ -162,10 +162,22 @@ object ExploreRule {
         var reach = a.pace.reachKm; var r = Result(emptyList(), reach, 0)
         for (n in 0..2) {
             r = Result(sort(tab, look(reach).filter { fits(kind, it) }.mapNotNull { hit(it, a, reach, side(tab, a.pace)) }), reach, n)
-            if (r.hits.any { it.group == 0 }) break
+            // Shops here rarely have their hours on the map: a few of those near by are better than one 40 km away.
+            if (r.hits.any { it.group == 0 } || (tab != "pit" && r.hits.count { it.group == 1 } >= 3)) break
             reach *= 2
         }
         return r
+    }
+    /** The part of the map being looked at (owner 2026-12-22: "if I scroll to Málaga, list Málaga's supermarkets"): nearest to its middle first, distances from the car. */
+    fun area(tab: String, kind: String?, lat: Double, lng: Double, km: Double, a: Around, l: List<Place>): List<Hit> {
+        val mid = HashMap<String, Double>()
+        val hits = l.filter { fits(kind, it) }.mapNotNull { p ->
+            val d = Trip.distanceM(lat, lng, p.lat, p.lng); if (d > km * 1000) return@mapNotNull null
+            mid[p.id] = d
+            val far = Trip.distanceM(a.lat, a.lng, p.lat, p.lng) > 12_000
+            hit(p, Around(a.lat, a.lng, null, null, if (far) Pace.ROAD else Pace.CITY, a.now, a.clock), 20_000.0, 4.0)
+        }
+        return sort(tab, hits).sortedWith(compareBy({ it.group }, { mid.getValue(it.p.id) }))
     }
     /** How far off the way still counts, km: a motorway stop is on it, a bakery may be in the next village. */
     fun side(tab: String, pace: Pace) = if (tab == "pit") (if (pace == Pace.HIGHWAY) 1.2 else 2.0) else 4.0
@@ -177,6 +189,7 @@ object ExploreRule {
     }
     /** Kilometres, a little shorter for what somebody checked and found good. */
     private fun rank(h: Hit) = (if (h.p.tab == "shopping" && h.p.brand == null && !h.p.checked) 1.0 else 0.0) + // a known chain before a corner shop
+        (if (h.p.info?.contains("Chinese") == true) -1.5 else 0.0) + // the lantern means a Chinese bazaar first
         (if (h.side == "exit") 8.0 else 0.0) + // leaving the motorway costs time
          h.km * (1 - ((h.p.score ?: 50) - 50).coerceIn(-50, 50) / 150.0) + (if (h.side == "left") 0.5 else 0.0) + (if (h.p.sub == "bakery" && !h.p.checked) 1.0 else 0.0)
 

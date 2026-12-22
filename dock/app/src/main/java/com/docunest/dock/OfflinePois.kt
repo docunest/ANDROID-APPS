@@ -106,6 +106,12 @@ object OfflinePois {
         return runCatching { SQLiteDatabase.openDatabase(f.path, null, SQLiteDatabase.OPEN_READONLY) }.getOrNull()?.also { dbs[cc] = it }
     }
 
+    /** Installed packs made before shops, snacks and opening hours were in them (2026-12-22): Explore finds nothing there. */
+    fun old(ctx: Context): List<String> = OfflinePacks.COUNTRIES.keys.filter { cc ->
+        val db = synchronized(this) { db(ctx, cc) } ?: return@filter false
+        runCatching { db.rawQuery("PRAGMA table_info(poi)", null).use { c -> var f = false; while (c.moveToNext()) if (c.getString(1) == "hours") f = true; !f } }.getOrDefault(false)
+    }
+
     fun available(ctx: Context) = OfflinePacks.COUNTRIES.keys.any { OfflinePacks.dbFile(ctx, it).exists() }
 
     /** Up to [limit] POIs of [layer] within [radiusM] of the point, nearest first (straight line). */

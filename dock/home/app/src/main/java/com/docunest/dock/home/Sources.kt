@@ -58,8 +58,9 @@ class TripWatch(private val context: Context) : LocationListener {
         if (now - savedAt > 60_000L) { savedAt = now; saveNow() }
         if (now - loggedAt > 5 * 60_000L && trip.path.size > 1) {
             loggedAt = now
+            val a = trip.averages(now, Trip.Count.DRIVE)
             HomeLog.add("TRIP", "speed %.0f · avg15 %.0f · avg %.0f km/h · driven %.1f km · %d points".format(java.util.Locale.US,
-                trip.speedKmh, trip.avg15Kmh(now), trip.avgKmh(now), trip.drivenM / 1000, trip.path.size))
+                trip.speedKmh, a.second, a.first, trip.drivenM / 1000, trip.path.size))
         }
     }
     private var savedAt = 0L

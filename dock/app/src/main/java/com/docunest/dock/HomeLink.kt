@@ -95,6 +95,7 @@ class HomeLink : ContentProvider() {
             // Where the van is going (Waze's destination or the place picked in Dock), the route, what's left.
             "trip" -> {
                 Trip.init(app)
+                Trip.quick(app)
                 val d = Trip.dest
                 val o = org.json.JSONObject()
                 if (d != null) {
@@ -156,10 +157,12 @@ class HomeLink : ContentProvider() {
                 OfflinePacks.progress?.let { (cc, f) -> o.put("progressCc", cc).put("progress", f.toDouble()) }
                 out.putString("json", o.toString())
             }
-            "packsInstall" -> main.post { DebugLog.log("HOME", "Car home: download offline map data now"); OfflinePacks.install(app, now = true) }
+            "packsInstall" -> main.post { DebugLog.log("HOME", "Car home: download offline map data now"); OfflinePacks.install(app, now = true, country = arg) }
             // Places sent to the car (the same list as Dock's panel), read-only, for Car home's Bookmarks.
+            "sync" -> { Store.init(app); Sync.pollSoon(); out.putBoolean("ok", true) } // Bookmarks opened or refreshed by hand
             "places" -> {
                 Store.init(app)
+                out.putString("status", Store.status)
                 val arr = org.json.JSONArray()
                 Store.all().forEach { i ->
                     arr.put(org.json.JSONObject().put("id", i.id).put("title", i.title).put("lat", i.lat ?: org.json.JSONObject.NULL).put("lng", i.lng ?: org.json.JSONObject.NULL)
@@ -197,6 +200,7 @@ class HomeLink : ContentProvider() {
                     val known = a[5].split(',').filter { it in OfflinePois.ICON }
                     out.putString("json", OfflinePois.explore(app, b[0], b[1], b[2], b[3], known, a[4].toIntOrNull() ?: 60).toString())
                     out.putBoolean("packs", OfflinePois.available(app))
+                    out.putString("old", OfflinePois.old(app).joinToString(","))
                 }
             }
             // MapPal's address and the car's dock token: Car home syncs its radio taste and drives with MapPal.

@@ -357,7 +357,9 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         val now = System.currentTimeMillis()
         val trip = tripWatch.trip
         val loc = tripWatch.last
-        val avg15 = trip.avg15Kmh(now)
+        // The averages, counted in every way the page offers; the pace for Explore and the arrival uses the driving one.
+        val avgs = Trip.Count.values().associateWith { trip.averages(now, it) }
+        val avg15 = avgs.getValue(Trip.Count.DRIVE).second.takeIf { !it.isNaN() } ?: 0.0
         // Where Waze is heading (Dock reads it from Waze), every 5 s.
         if (pushCount % 4 == 0) load.tick()
         // Waze closed or crashed: no black map area until somebody restarts it (seen on the emulator, 2026-12-22).
@@ -378,8 +380,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         s.put("trip", JSONObject()
             .put("drivenKm", trip.drivenM / 1000.0)
             .put("speed", trip.speedKmh)
-            .put("avg15", avg15)
-            .put("avg", trip.avgKmh(now))
+            .put("avgs", JSONObject().also { o -> avgs.forEach { (k, v) -> o.put(k.name.lowercase(), JSONArray().put(if (v.first.isNaN()) JSONObject.NULL else v.first).put(if (v.second.isNaN()) JSONObject.NULL else v.second)) } })
             .put("startedAt", trip.startedAt)
             .put("leftKm", leftM?.div(1000.0) ?: JSONObject.NULL)
             .put("eta", etaMs ?: JSONObject.NULL)
@@ -707,6 +708,17 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
             }
         }
 
+        /** The maps' look: "" = tell, a [TilePaint.Style] = take it, "big"/"small" = the text. */
+        @JavascriptInterface
+        fun mapLook(ask: String): String {
+            val sp = getSharedPreferences("home", MODE_PRIVATE)
+            TilePaint.Style.values().firstOrNull { it.name == ask }?.let { sp.edit().putString("mapStyle", it.name).apply() }
+            if (ask == "big" || ask == "small") sp.edit().putBoolean("mapBig", ask == "big").apply()
+            TilePaint.style = TilePaint.Style.values().firstOrNull { it.name == sp.getString("mapStyle", null) } ?: TilePaint.Style.CLEAR
+            return JSONObject().put("style", TilePaint.style.name).put("big", sp.getBoolean("mapBig", true))
+                .put("all", JSONArray().also { a -> TilePaint.Style.values().forEach { a.put(JSONArray().put(it.name).put(it.label)) } }).toString()
+        }
+
         /** Navigate with Waze to a place: by name + address (the form that starts a named route, Dock's tests), else by point. */
         @JavascriptInterface
         fun navigate(name: String, address: String, lat: Double, lng: Double) {
@@ -731,7 +743,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
                     .recoverCatching { if (opts != null) startActivity(i) else throw it }
                     .onFailure { HomeLog.add("NAV", "Waze: ${it.message}") }
                 // Whatever Android did with it: Waze back into the map area.
-                if (inZone) main.postDelayed({ embed.check(true) {} }, 2500)
+                if (inZone) { main.postDelayed({ embed.check(true) {} }, 2500); embed.startDrive() }
             }
         }
 
@@ -767,11 +779,11 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
 
         /** One of Explore's tabs, off the page's thread; answered with Explore.onData(json). */
         @JavascriptInterface
-        fun exploreLoad(tab: String, kind: String) {
+        fun exploreLoad(tab: String, kind: String, area: String) {
             if (tab !in ExploreRule.LAYERS) return
             exploreAsked = System.currentTimeMillis()
             exploreIo.post {
-                val json = exploreTrip?.let { t -> runCatching { explore.json(tab, kind, t) }.onFailure { HomeLog.add("EXPLORE", "$tab: ${it.javaClass.simpleName} ${it.message}") }.getOrNull() } ?: "null"
+                val json = exploreTrip?.let { t -> runCatching { explore.json(tab, kind, t, area) }.onFailure { HomeLog.add("EXPLORE", "$tab: ${it.javaClass.simpleName} ${it.message}") }.getOrNull() } ?: "null"
                 main.post { web.evaluateJavascript("window.Explore && Explore.onData(" + JSONObject.quote(json) + ")", null) }
             }
         }
@@ -891,10 +903,11 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
 
         /** What Dock's own buttons do: fixGps, fixGpsStop, unpark, park, packsInstall. */
         @JavascriptInterface
-        fun dockDo(what: String) {
-            if (what !in setOf("fixGps", "fixGpsStop", "unpark", "park", "packsInstall", "fixWifi")) return
+        fun dockDo(ask: String) {
+            val what = ask.substringBefore(':'); val arg = ask.substringAfter(':', "").takeIf { it.length == 2 } // packsInstall:es = only Spain
+            if (what !in setOf("fixGps", "fixGpsStop", "unpark", "park", "packsInstall", "fixWifi", "sync")) return
             HomeLog.add("HOME", "asks Dock: $what")
-            io.post { DockLink.call(this@HomeActivity, what) }
+            io.post { DockLink.call(this@HomeActivity, what, arg) }
         }
 
         /** Task manager: the running apps, answered with onDock("tasks", json). */

@@ -25,13 +25,15 @@ object PowerOn {
             AdbShell.init(app)
             // Root (adb as root) comes up some seconds after boot.
             var waited = 0
-            while (Root.via().startsWith("none") && waited < 120_000) { Thread.sleep(2000); waited += 2000 }
+            while (Root.via().startsWith("none") && waited < 120_000) { Thread.sleep(500); waited += 500 }
             val off = Root.run(ANDROID_MODE)
-            val home = Root.run("am start -n $HOME_ACTIVITY")
-            DebugLog.log("APP", "power-on ($why): DVR view off ${if (off) "✓" else "✗"} · Car home ${if (home) "✓" else "✗"} (root after ${waited / 1000} s)")
-            // The camera view can come up late: once more a little later.
-            Thread.sleep(15_000)
-            Root.run(ANDROID_MODE)
+            // Already in front: starting it again only makes the screen blink.
+            val front = Root.output("dumpsys activity activities | grep mResumedActivity").orEmpty().contains(HomeLink.HOME_PACKAGE)
+            val home = front || Root.run("am start -n $HOME_ACTIVITY")
+            val up = SystemClock.elapsedRealtime() / 1000
+            DebugLog.log("APP", "power-on ($why): DVR view off ${if (off) "✓" else "✗"} · Car home ${if (home) "✓" else "✗"} (root after ${waited / 1000} s, $up s after the start)")
+            // The camera view can come up late: once more, but only when this was early (each time the picture may go black for a moment).
+            if (up < 50) { Thread.sleep((52 - up) * 1000); Root.run(ANDROID_MODE) }
         }, "power-on").start()
     }
 }
