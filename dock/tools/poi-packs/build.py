@@ -7,7 +7,9 @@ so the car finds the nearest fuel, rest area, camper service … with no signal 
     osmium tags-filter <country>-latest.osm.pbf $(cat filter.txt) -o small.osm.pbf
     python3 build.py small.osm.pbf poi-<cc>.sqlite --country <cc> --source-date <YYYY-MM-DD>
 
-Table poi(osm, layer, lat, lng, name, brand, info), indexed by (layer, lat) — the Dock asks
+Table poi(osm, layer, lat, lng, name, brand, info, sub, hours, road, addr, web), indexed by (layer, lat). The last
+five (2026-12-22, for Car home's Explore): the OSM kind, opening_hours as mapped, the direction of the motorway or
+dual carriageway it lies beside (degrees; only traffic going that way gets in), the address and the website. — the Dock asks
 "layer X within this box" and sorts by distance itself. No R-tree: not every Android SQLite has it.
 """
 import argparse
@@ -20,12 +22,15 @@ import time
 
 import osmium
 
+import words
+
 VERSION = 1
 
 # Layer order for the web chunks (rows carry the index). Append only — the web app reads it from the manifest.
 LAYERS = ["fuel", "rest", "toilets", "water", "grocery", "dump", "aire", "limit", "playground", "picnic", "beach",
-          "works", "power", "quarry", "dam", "bridge", "airport", "castle", "viewpoint", "lighthouse", "parking"]
-CAR_ONLY = {"parking"}  # many rows, only the dock map shows them — not in the web chunks
+          "works", "power", "quarry", "dam", "bridge", "airport", "castle", "viewpoint", "lighthouse", "parking",
+          "pastry", "fastfood", "bazaar", "mall"]
+CAR_ONLY = {"parking", "pastry", "fastfood", "bazaar", "mall"}  # many rows, only the dock map shows them — not in the web chunks
 CELL = 4  # web cells are 1/4° (~28 km north–south)
 WEB_CHUNK_BYTES = 6_000_000  # JSON before gzip (~2 MB gzipped) — small enough for a Vercel function to pass on
 
@@ -53,7 +58,71 @@ def layer_of(t):
     if g("tourism") == "viewpoint" and g("name"): return "viewpoint"
     if g("man_made") == "lighthouse": return "lighthouse"
     if g("amenity") == "parking" and parking_useful(t): return "parking"
+    return snack_or_shop(t)
+
+
+# Explore's Snack and Shopping tabs (owner 2026-12-22: "patisseries / desserts, fast food chains. We don't go to
+# restaurants"; "groceries, Chinese bazaars, major malls").
+SWEET_CUISINE = {"cake", "dessert", "donut", "ice_cream", "crepe", "waffle", "churro", "pastry", "frozen_yogurt", "chocolate"}
+is_sweet = is_bazaar = lambda name: False  # set for the country in main
+
+
+def snack_or_shop(t):
+    g = t.get
+    if g("disused") == "yes" or g("access") in ("private", "no"): return None
+    if g("shop") in ("pastry", "confectionery", "bakery", "ice_cream", "chocolate") or g("amenity") == "ice_cream": return "pastry"
+    if g("amenity") == "cafe" and (SWEET_CUISINE & set(re.split(r"[;, ]+", g("cuisine", ""))) or is_sweet(g("name"))): return "pastry"
+    if g("amenity") == "fast_food":
+        if SWEET_CUISINE & set(re.split(r"[;, ]+", g("cuisine", ""))): return "pastry"
+        return "fastfood" if g("brand") or g("brand:wikidata") else None  # chains only
+    if g("shop") == "variety_store" or (g("shop") in ("general", "houseware", "household", "gift", "department_store") and is_bazaar(g("name"))): return "bazaar"
+    if g("shop") in ("mall", "department_store") and g("name"): return "mall"
     return None
+
+
+def sub_of(t):
+    return t.get("shop") or t.get("amenity") or t.get("tourism") or t.get("highway")
+
+
+def addr_of(t):
+    street = " ".join(x for x in (t.get("addr:street"), t.get("addr:housenumber")) if x)
+    return ", ".join(x for x in (street, t.get("addr:city")) if x) or None
+
+
+# Which way the motorway beside it runs. A stop there can only be entered from its own side.
+ROAD_LAYERS = {"fuel", "rest", "toilets", "parking", "fastfood", "water", "picnic"}
+SEG = 0.005  # grid of road pieces, degrees
+
+
+class Roads:
+    def __init__(self):
+        self.grid = {}
+
+    def add(self, pts):
+        for (a, b), (c, d) in zip(pts, pts[1:]):
+            k = max(1, int(max(abs(a - c), abs(b - d)) / SEG) + 1)
+            cells = {(math.floor((a + (c - a) * i / k) / SEG), math.floor((b + (d - b) * i / k) / SEG)) for i in range(k + 1)}
+            for cell in cells:
+                self.grid.setdefault(cell, []).append((a, b, c, d))
+
+    def beside(self, lat, lng, within):
+        """Bearing of the nearest carriageway within [within] metres with the place on its right, else None."""
+        best, out = within, None
+        ky, kx = 111320.0, 111320.0 * math.cos(math.radians(lat))
+        n = math.ceil(within / (SEG * kx))
+        cy, cx = math.floor(lat / SEG), math.floor(lng / SEG)
+        for y in range(cy - 1, cy + 2):
+            for x in range(cx - n, cx + n + 1):
+                for a, b, c, d in self.grid.get((y, x), ()):
+                    ax, ay, dx, dy = (b - lng) * kx, (a - lat) * ky, (d - b) * kx, (c - a) * ky
+                    ln = dx * dx + dy * dy
+                    if not ln: continue
+                    u = max(0.0, min(1.0, -(ax * dx + ay * dy) / ln))
+                    dist = math.hypot(ax + u * dx, ay + u * dy)
+                    if dist < best:
+                        # Place at the origin: right of the direction of travel when the cross product is negative.
+                        best, out = dist, (round(math.degrees(math.atan2(dx, dy))) % 360 if dx * -ay - dy * -ax < 0 else None)
+        return out
 
 
 # Owner 2026-11-16: "add parking spots as optional item in the map … sometimes the parkings are
@@ -144,6 +213,7 @@ class Collect(osmium.SimpleHandler):
         super().__init__()
         self.rows = []
         self.limit_seen = set()
+        self.roads = Roads()
 
     def add(self, osm, t, lat, lng):
         layer = layer_of(t)
@@ -157,8 +227,8 @@ class Collect(osmium.SimpleHandler):
             if key in self.limit_seen:
                 return
             self.limit_seen.add(key)
-        self.rows.append((osm, layer, round(lat, 6), round(lng, 6), name_of(t),
-                          t.get("brand") or t.get("operator"), info_of(layer, t)))
+        self.rows.append((osm, layer, round(lat, 6), round(lng, 6), name_of(t), t.get("brand") or t.get("operator"), info_of(layer, t),
+                          sub_of(t), (t.get("opening_hours") or "")[:300] or None, None, addr_of(t), t.get("website") or t.get("contact:website")))
 
     def node(self, n):
         if n.tags and n.location.valid():
@@ -168,6 +238,8 @@ class Collect(osmium.SimpleHandler):
         if not w.tags:
             return
         t = dict(w.tags)
+        if t.get("highway") == "motorway" or (t.get("highway") == "trunk" and t.get("oneway") == "yes"):
+            self.roads.add([(n.lat, n.lon) for n in w.nodes if n.location.valid()])
         if not layer_of(t):
             return
         pts = [(n.lat, n.lon) for n in w.nodes if n.location.valid()]
@@ -235,8 +307,12 @@ def zones_of(src):
 
 
 def build(src, out, country, source_date):
+    global is_sweet, is_bazaar
+    is_sweet, is_bazaar = words.matcher(words.SWEETS, country), words.matcher(words.BAZAAR, country)
     h = Collect()
     h.apply_file(src, locations=True)
+    # Service areas are large; anything else must lie right beside the road.
+    h.rows = [r[:9] + (h.roads.beside(r[2], r[3], 300 if r[1] == "rest" else 160) if r[1] in ROAD_LAYERS else None,) + r[10:] for r in h.rows]
     if os.path.exists(out):
         os.remove(out)
     db = sqlite3.connect(out)
@@ -244,11 +320,12 @@ def build(src, out, country, source_date):
         PRAGMA page_size = 4096;
         CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT);
         CREATE TABLE poi(id INTEGER PRIMARY KEY, osm TEXT, layer TEXT NOT NULL, lat REAL NOT NULL,
-                         lng REAL NOT NULL, name TEXT, brand TEXT, info TEXT);
+                         lng REAL NOT NULL, name TEXT, brand TEXT, info TEXT,
+                         sub TEXT, hours TEXT, road INTEGER, addr TEXT, web TEXT);
     """)
     # Sorted by layer then latitude: the (layer, lat) range reads neighbouring pages.
     h.rows.sort(key=lambda r: (r[1], r[2]))
-    db.executemany("INSERT INTO poi(osm, layer, lat, lng, name, brand, info) VALUES (?,?,?,?,?,?,?)", h.rows)
+    db.executemany("INSERT INTO poi(osm, layer, lat, lng, name, brand, info, sub, hours, road, addr, web) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", h.rows)
     db.execute("CREATE INDEX poi_layer_lat ON poi(layer, lat)")
     # Average speed sections (car only; older Dock builds ignore the table).
     zs = zones_of(src)

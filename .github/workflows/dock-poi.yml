@@ -64,6 +64,7 @@ jobs:
 
       - name: Build pack
         run: |
+          (cd dock/tools/poi-packs && python3 test_build.py)
           python3 dock/tools/poi-packs/build.py small.osm.pbf poi-${{ matrix.cc }}.sqlite \
             --country ${{ matrix.cc }} --source-date "$SOURCE_DATE" --web-dir web
           gzip -9 -k poi-${{ matrix.cc }}.sqlite

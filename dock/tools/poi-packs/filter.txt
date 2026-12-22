@@ -1,6 +1,6 @@
-nwr/amenity=fuel,toilets,drinking_water,sanitary_dump_station,parking
+nwr/amenity=fuel,toilets,drinking_water,sanitary_dump_station,parking,cafe,fast_food,ice_cream
 nwr/highway=rest_area,services
-nwr/shop=supermarket,convenience
+nwr/shop=supermarket,convenience,pastry,confectionery,bakery,ice_cream,chocolate,variety_store,general,houseware,household,gift,mall,department_store
 nwr/tourism=caravan_site,camp_site,picnic_site,viewpoint
 w/maxheight
 w/maxweight
@@ -14,3 +14,4 @@ nwr/waterway=dam
 nwr/aeroway=aerodrome
 nwr/historic=castle
 r/enforcement=average_speed
+w/highway=motorway,trunk
