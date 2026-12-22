@@ -51,6 +51,8 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
     private var tripStarted = false
     @Volatile private var dockTrip: JSONObject? = null
     private var routeKey = ""
+    /** The page has (re)loaded: what is sent only when it changes goes out again. */
+    @Volatile private var resend = false
     @Volatile private var restartAt = 0L
     @Volatile private var restartStep = ""
     /** WebView settings may only be read on the main thread: kept here for background requests. */
@@ -382,6 +384,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
             .put("leftKm", leftM?.div(1000.0) ?: JSONObject.NULL)
             .put("eta", etaMs ?: JSONObject.NULL)
             .put("dest", dest ?: JSONObject.NULL))
+        if (resend) { resend = false; routeKey = ""; pathSentSize = -1 }
         dt?.optJSONArray("route")?.let { r ->
             val key = "${r.length()} ${r.optJSONArray(0)} ${r.optJSONArray(r.length() - 1)}"
             if (key != routeKey) { routeKey = key; s.put("route", r); s.put("routeEnd", dt?.optJSONArray("end") ?: JSONObject.NULL) }
@@ -615,6 +618,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
             io.post { DockLink.call(this@HomeActivity, "category", "$id ${if (camp) "camp" else "other"}") }
         }
 
+        @JavascriptInterface fun ready() { resend = true }
         @JavascriptInterface fun tapPrimary() { if (!embed.active) zone.bringToFront() else main.post { embed.reopen() } }
 
         @JavascriptInterface

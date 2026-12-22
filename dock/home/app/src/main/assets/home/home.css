@@ -140,7 +140,7 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .appt img{width:56px;height:56px;border-radius:15px}
 .appt.edit img{width:40px;height:40px}
 .appt.edit>button.open{padding-bottom:50px}
-.appt .nm{font-size:19px;font-weight:600;max-width:100%;padding:0 6px;box-sizing:border-box}
+.appt .nm{font-size:18px;font-weight:600;max-width:100%;padding:0 6px;box-sizing:border-box;white-space:normal;text-align:center;line-height:1.05;max-height:2.1em;overflow:hidden}
 .appt .ed{position:absolute;left:4px;right:4px;bottom:4px;display:flex;gap:4px}
 .appt .ed button{flex:1;height:44px;border-radius:12px;border:none;background:rgba(255,255,255,0.12);font-size:20px;font-weight:600}
 .appt .ed button.h{flex:1.4;font-size:18px}

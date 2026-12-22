@@ -24,6 +24,8 @@ function fit() {
 }
 window.addEventListener('resize', fit);
 window.addEventListener('load', fit);
+// What the app sends only once (the route) got lost when it came before this page was loaded: after a cold start, no blue line (2026-12-22).
+window.addEventListener('load', function () { if (window.Host && Host.ready) Host.ready(); });
 
 // ---------- Flex gap for WebViews older than Chrome 84 ----------
 var flexGap = (function () {
@@ -115,7 +117,7 @@ $('rail').addEventListener('click', function (e) {
   pickRail(b.getAttribute('data-rail'));
 });
 function pickRail(name) {
-  if (name === 'Home') { closePanel(); return; }
+  if (name === 'Home') { closePanel(); if (S.page !== 0) scrollToPage(0); return; }
   if (name === 'Video') { openPanel('Video'); return; }
   if (name === 'DVR') { if (Host && Host.dvr) Host.dvr(); return; }
   openPanel(name);
@@ -201,11 +203,12 @@ function scrollToPage(i, instant) {
   i = Math.max(0, Math.min(pages.length - 1, i));
   for (var k = 0; k < pages.length; k++) pages[k].classList.remove('cur');
   pages[i].classList.add('cur');
+  if (!pages[i].spaced) { pages[i].spaced = true; fixGaps($('pages')); } // a hidden page has no rows to space yet
   S.page = i; markStatus();
   if (i !== from || instant) onPage(i);
 }
 /** Status-bar items open their page at the end of the carousel; the same item again goes back (SPEC §2). */
-function toggle(i) { closePanel(); if (S.page === i) scrollToPage(S.back || 0); else { if (S.page < 3) S.back = S.page; scrollToPage(i); onPage(i); } }
+function toggle(i) { closePanel(); if (S.page === i) scrollToPage(S.back || 0); else { if (S.page < 3) S.back = S.page; scrollToPage(i); } }
 function markStatus() {
   [['sunBtn', 3], ['wxBtn', 4], ['wifiBtn', 5], ['gpsBtn', 6], ['sndBtn', 7]].forEach(function (x) { $(x[0]).classList.toggle('sel', S.page === x[1]); });
 }
@@ -639,7 +642,8 @@ function setBars(el, n) { [1, 2, 3].forEach(function (k) { el.classList.toggle('
 window.onHost = function (json) {
   try { H = JSON.parse(json); } catch (e) { return; }
   if (H.path) path = H.path;
-  if (H.route) { wazeRoute = [H.route, H.routeEnd || null]; if (!navLine) { route = H.route; routeEnd = wazeRoute[1]; travelKey = ''; } }
+  if (H.route) { wazeRoute = [H.route, H.routeEnd || null]; if (!navLine) { route = H.route; routeEnd = wazeRoute[1]; travelKey = ''; }
+    if (LM && LM.line.length < 2 && route.length > 1) { LM.line = lmLine(); LM.v = null; } } // Last 5 km opened before the route was there
   // Backup navigation: this map goes where that goes, not where Waze was going.
   var n = H.nav || {};
   if (n.on && n.line) { navLine = route = routeEnd = n.line; travelKey = ''; if (LM) LM.line = lmLine(); }
