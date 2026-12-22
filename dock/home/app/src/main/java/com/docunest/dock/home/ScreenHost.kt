@@ -28,18 +28,20 @@ object ScreenHost {
     const val NAME = "docunest.screen"
     const val ATTACH = 1; const val SCREEN = 2; const val TOUCH = 3; const val QUIT = 4
     private const val ALONE_MS = 60_000L
+    /** Raise it when this file changes: only then is a running one replaced (Waze jumps to the main screen for a moment). */
+    const val VERSION = 1
 
-    /** args: Car home's uid, its build number. */
+    /** args: Car home's uid. */
     @JvmStatic fun main(args: Array<String>) {
         Looper.prepareMainLooper()
         val at = Class.forName("android.app.ActivityThread")
         val context = at.getMethod("getSystemContext").invoke(at.getMethod("systemMain").invoke(null)) as Context
-        Class.forName("android.os.ServiceManager").getMethod("addService", String::class.java, IBinder::class.java).invoke(null, NAME, Host(context, args[0].toInt(), args[1].toInt()))
+        Class.forName("android.os.ServiceManager").getMethod("addService", String::class.java, IBinder::class.java).invoke(null, NAME, Host(context, args[0].toInt()))
         println("ok")
         Looper.loop()
     }
 
-    private class Host(private val context: Context, private val owner: Int, private val version: Int) : Binder() {
+    private class Host(private val context: Context, private val owner: Int) : Binder() {
         private val main = Handler(Looper.getMainLooper())
         private var display: VirtualDisplay? = null
         private var client: IBinder? = null
@@ -62,7 +64,7 @@ object ScreenHost {
                         ATTACH -> {
                             val c = data.readStrongBinder(); client = c; main.removeCallbacks(end)
                             runCatching { c.linkToDeath({ gone(c) }, 0) }.onFailure { gone(c) }
-                            reply?.writeInt(version); reply?.writeInt(id())
+                            reply?.writeInt(VERSION); reply?.writeInt(id())
                         }
                         SCREEN -> {
                             val w = data.readInt(); val h = data.readInt(); val dpi = data.readInt()
@@ -89,6 +91,7 @@ object ScreenHost {
     // ---- Car home's side ----
     class Link private constructor(private val b: IBinder, val version: Int, var displayId: Int) {
         val alive get() = b.isBinderAlive
+        fun onDeath(run: () -> Unit) { runCatching { b.linkToDeath({ run() }, 0) }.onFailure { run() } }
 
         /** The picture's size and where it's drawn ([w] = 0: only the latter); returns the display's number, -1 when it failed. */
         fun screen(w: Int, h: Int, dpi: Int, s: Surface?): Int = call(b, SCREEN, 0, { p ->

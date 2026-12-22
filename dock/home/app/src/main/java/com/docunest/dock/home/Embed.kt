@@ -107,11 +107,11 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         val until = SystemClock.uptimeMillis() + 120_000; var told = false
         while (SystemClock.uptimeMillis() < until) {
             val l = ScreenHost.Link.find()
-            if (l != null && l.version == BuildConfig.VERSION_CODE) { link = l; if (l.displayId >= 0) HomeLog.add("EMBED", "display ${l.displayId} still there"); return true }
-            if (l != null) { HomeLog.add("EMBED", "screen host of build ${l.version} → new one"); l.quit(); Thread.sleep(700) }
+            if (l != null && l.version == ScreenHost.VERSION) { link = l; l.onDeath { view.postDelayed({ check(true) {} }, 300) }; if (l.displayId >= 0) HomeLog.add("EMBED", "display ${l.displayId} still there"); return true }
+            if (l != null) { HomeLog.add("EMBED", "screen host ${l.version} → ${ScreenHost.VERSION}"); l.quit(); Thread.sleep(700) }
             if (DockLink.call(app, "screenHost")?.getBoolean("ok") == true) for (i in 0 until 40) {
                 Thread.sleep(200)
-                if (ScreenHost.Link.find()?.let { it.version == BuildConfig.VERSION_CODE } == true) break
+                if (ScreenHost.Link.find()?.let { it.version == ScreenHost.VERSION } == true) break
             } else { if (!told) { told = true; HomeLog.add("EMBED", "no root via Dock yet — waiting for it") }; Thread.sleep(3000) }
         }
         return false
@@ -123,6 +123,7 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         for (i in 0 until 50) {
             if (displayId >= 0) return displayId
             if (surface != null) pen.execute { draw() }
+            else if (i % 15 == 3) front() // covered by the app itself: nothing to draw into until Car home shows again
             Thread.sleep(100)
         }
         return displayId
@@ -178,7 +179,7 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
     fun reopen() { val p = pkg ?: return; if (!hosted && failed == null) { broughtBack.clear(); restart(p) {} } }
 
     private fun host(p: String, old: String?) {
-        val id = ready()
+        var id = ready()
         if (id < 0) return fail("no display for it (Dock too old, or no root?)")
         lockRotation(id)
         var list = stacks()
@@ -201,6 +202,7 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         val until = SystemClock.uptimeMillis() + 15_000; var moves = 0; var calm = 0
         while (SystemClock.uptimeMillis() < until && calm < 2) {
             if (here == null) Thread.sleep(500)
+            if (displayId != id) { id = ready(); if (id < 0) break; lockRotation(id); moves = 0; calm = 0 } // the display was made anew meanwhile
             val now = stacks().firstOrNull { it.pkg == p }
             when {
                 now == null -> calm = 0
@@ -242,12 +244,12 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
     private fun fail(why: String) {
         failed = why; hosted = false
         method = "embedding failed"
-        val again = listOf(1, 2, 5, 10).getOrElse(tries++) { 15 }
-        HomeLog.add("ZONE", "embedding failed: $why — a freeform window for now, next try in $again min")
+        val again = listOf(10, 30, 60, 300).getOrElse(tries++) { 900 }
+        HomeLog.add("ZONE", "embedding failed: $why — a freeform window for now, next try in $again s")
         activity.runOnUiThread {
             view.visibility = View.GONE
             onFail(why)
-            view.postDelayed({ if (failed != null && !activity.isDestroyed) { failed = null; pkg?.let { p -> val r = Rect(rect); rect = Rect(); place(r, p) } } }, again * 60_000L)
+            view.postDelayed({ if (failed != null && !activity.isDestroyed) { failed = null; pkg?.let { p -> val r = Rect(rect); rect = Rect(); place(r, p) } } }, again * 1000L)
         }
     }
 

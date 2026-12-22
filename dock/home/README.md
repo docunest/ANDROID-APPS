@@ -35,7 +35,7 @@ draws and shows "Dock not reachable".
    sound), priority slider + drag handle. iDrive/D-pad focus ring. Fonts bundled (Barlow, OFL).
 2. **Primary app embedded** (`Embed.kt`, `ScreenHost.kt`): a virtual display drawn in the zone; Dock (root) moves the
    app's running task onto it (route kept). The display belongs to a process of Android's system user, `docunest_screen`,
-   started by Dock (`screenHost`). It must: on a display owned by an app, Android 10 refuses every screen Waze opens by
+   started by Dock (`screenHost`); raise `ScreenHost.VERSION` when that file changes. It must: on a display owned by an app, Android 10 refuses every screen Waze opens by
    itself ("does not support launch on secondary displays") and throws it full screen. It also outlives a restart of Car
    home, and passes touches on. After each new size two more changes of 2 px, or Waze keeps painting its map at the old one.
    Needs SELinux permissive (the car is; on the emulator `adb shell setenforce 0`). Fallbacks, tried again after some

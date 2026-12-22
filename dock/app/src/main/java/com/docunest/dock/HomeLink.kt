@@ -278,9 +278,9 @@ class HomeLink : ContentProvider() {
             // Car home's ScreenHost: a process of the system user that owns the display Waze runs on. Everything in the command is ours.
             "screenHost" -> {
                 AdbShell.init(app)
-                val i = runCatching { app.packageManager.getPackageInfo(HOME_PACKAGE, 0) }.getOrNull(); val a = i?.applicationInfo
-                val ver = if (i == null) 0 else if (android.os.Build.VERSION.SDK_INT >= 28) i.longVersionCode else @Suppress("DEPRECATION") i.versionCode.toLong()
-                val ok = a != null && Root.run("(setsid su 1000 sh -c 'CLASSPATH=${a.sourceDir} exec app_process /system/bin --nice-name=docunest_screen $HOME_PACKAGE.ScreenHost ${a.uid} $ver' </dev/null >/dev/null 2>&1 &)")
+                val a = runCatching { app.packageManager.getApplicationInfo(HOME_PACKAGE, 0) }.getOrNull()
+                // HUP ignored and a moment's wait: the shell closing right away could kill it before it had detached (2026-12-22).
+                val ok = a != null && Root.run("trap '' HUP; (setsid su 1000 sh -c 'CLASSPATH=${a.sourceDir} exec app_process /system/bin --nice-name=docunest_screen $HOME_PACKAGE.ScreenHost ${a.uid}' </dev/null >/dev/null 2>&1 &); sleep 0.5")
                 DebugLog.log("HOME", "screen host started: $ok")
                 out.putBoolean("ok", ok)
             }
