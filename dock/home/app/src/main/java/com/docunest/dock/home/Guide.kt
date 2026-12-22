@@ -9,7 +9,7 @@ import kotlin.math.max
  */
 class Guide(val route: Route) {
     class Turn(val index: Int, val cmd: Int, val exit: Int)
-    class Route(val lat: DoubleArray, val lng: DoubleArray, val seconds: Double, turns: List<Turn>) {
+    class Route(val lat: DoubleArray, val lng: DoubleArray, val seconds: Double, turns: List<Turn>, val risks: List<Risk> = emptyList()) {
         val way = ExploreRule.Way(lat, lng)
         val lengthM get() = way.lengthM
         val turns = turns.filter { it.cmd != 1 && it.cmd != 100 && it.index in lat.indices } // 1 = straight on, 100 = the end

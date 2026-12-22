@@ -2,8 +2,11 @@
    top, what's left below. Everything comes from the unit itself (Nav.kt), no internet needed. Also its two questions:
    "Waze has no internet, navigate without it?" and, once the internet works again, "back to Waze?". */
 'use strict';
+var RISK = ['#FF9F1C', '#FF3B30'];
+/** Our page over the map area as long as anything of ours lies there. */
+function mapCover() { if (Host && Host.overMap) Host.overMap(NavUI.active() || HomeMenu.open() || !!(window.Panels && Panels.placeOpen && Panels.placeOpen())); }
 var NavUI = (function () {
-  var N = null, line = [], cum = [], ver = -1, A = null, rot = 0, zoom = 17, north = false, layT = '', shown = false, askKey = '', hide = 0;
+  var N = null, line = [], cum = [], risks = [], ver = -1, A = null, rot = 0, zoom = 17, north = false, layT = '', shown = false, askKey = '', hide = 0;
   function arrow(cmd, exit, s) {
     // One arrow, bent as the turn is.
     var a = { 2: -90, 3: -45, 4: -135, 5: 90, 6: 45, 7: 135, 8: -25, 9: 25, 17: -35, 18: 35 }[cmd];
@@ -29,12 +32,21 @@ var NavUI = (function () {
     drawLine();
     setTimeout(function () { $('navLay').style.transition = ''; }, 60);
   }
+  /** A stretch of the line, from its metres along it; k: the unit's metres to the page's. */
+  function cut(r, k) {
+    var f = Math.max(0, r[0] * k), t = Math.min(cum[cum.length - 1], r[1] * k), pts = [], at = function (i, m) { var u = (m - cum[i - 1]) / Math.max(0.01, cum[i] - cum[i - 1]); return [line[i - 1][0] + u * (line[i][0] - line[i - 1][0]), line[i - 1][1] + u * (line[i][1] - line[i - 1][1])]; };
+    for (var i = 1; i < line.length && cum[i - 1] <= t; i++) { if (cum[i] < f) continue; if (!pts.length) pts.push(at(i, f)); pts.push(cum[i] > t ? at(i, t) : line[i]); }
+    return { red: !!r[2], from: f, to: t, words: r[3], pts: pts };
+  }
   function P(i) { return (lon2x(line[i][1], A.z) - A.x).toFixed(1) + ' ' + (lat2y(line[i][0], A.z) - A.y).toFixed(1); }
   function drawLine() {
     if (!A) return; var s = '', far = 6000, from = (N.along || 0) - 400;
     for (var i = 0; i < line.length; i++) if (cum[i] > from && cum[i] < from + far * (A.z < 16 ? 3 : 1)) s += (s ? 'L' : 'M') + P(i);
     var d = N.dest, e = d && [lon2x(d[1], A.z) - A.x, lat2y(d[0], A.z) - A.y];
-    $('navSvg').innerHTML = '<path d="' + s + '" fill="none" stroke="#0B3E86" stroke-width="22" stroke-linejoin="round" stroke-linecap="round"></path><path d="' + s + '" fill="none" stroke="#2E8BFF" stroke-width="15" stroke-linejoin="round" stroke-linecap="round"></path>' +
+    // What's hard with a caravan, on top of the line (owner, 2026-12-22): orange carefully, red better not.
+    var rs = function (red) { return risks.filter(function (r) { return r.red === red && r.to > from && r.from < from + far * (A.z < 16 ? 3 : 1); }).map(function (r) { return r.pts.map(function (p, i) { return (i ? 'L' : 'M') + (lon2x(p[1], A.z) - A.x).toFixed(1) + ' ' + (lat2y(p[0], A.z) - A.y).toFixed(1); }).join(''); }).join(''); };
+    var rp = function (red, c) { var x = rs(red); return x ? '<path d="' + x + '" fill="none" stroke="#04060A" stroke-width="27" stroke-linejoin="round" stroke-linecap="round"></path><path d="' + x + '" fill="none" stroke="' + c + '" stroke-width="19" stroke-linejoin="round" stroke-linecap="round"></path>' : ''; };
+    $('navSvg').innerHTML = '<path d="' + s + '" fill="none" stroke="#0B3E86" stroke-width="22" stroke-linejoin="round" stroke-linecap="round"></path><path d="' + s + '" fill="none" stroke="#2E8BFF" stroke-width="15" stroke-linejoin="round" stroke-linecap="round"></path>' + rp(false, RISK[0]) + rp(true, RISK[1]) +
       (e ? '<circle cx="' + e[0] + '" cy="' + e[1] + '" r="14" fill="#FFFFFF" stroke="#FF5A5F" stroke-width="8"></circle>' : '');
   }
   function move() {
@@ -55,13 +67,16 @@ var NavUI = (function () {
       : N.off ? '<b class="nvw">' + (N.working ? 'Working out a new way…' : 'Off the route') + '</b>'
       : arrow(N.cmd, N.exit, 104) + '<span class="nvt"><b>' + mText(N.m != null ? N.m : N.left) + '</b><span>' + esc(N.words || 'To your destination') + '</span></span>' + (N.thenCmd ? '<span class="nvthen">then' + arrow(N.thenCmd, N.thenExit, 52) + '</span>' : '');
     set('navTop', top);
+    var bad = line.length && !N.arrived && !N.off ? N.risk ? '<i style="background:' + RISK[N.riskRed ? 1 : 0] + '"></i>' + esc(N.risk) + (N.riskM > 30 ? ' in ' + mText(N.riskM) : ' now')
+      : N.red || N.orange ? (N.red ? '<i style="background:' + RISK[1] + '"></i>' + N.red + ' risky' : '') + (N.orange ? '<i style="background:' + RISK[0] + '"></i>' + N.orange + ' careful' : '') : '' : '';
+    set('navRisk', bad); $('navRisk').style.display = bad ? 'flex' : 'none'; $('navRisk').classList.toggle('red', !!(N.risk && N.riskRed));
     var eta = N.leftS != null ? new Date(Date.now() + N.leftS * 1000) : null, mins = N.leftS != null ? Math.round(N.leftS / 60) : 0;
-    set('navInfo', eta ? '<b>' + hhmm(eta.getTime()) + '</b><span>' + (mins < 60 ? mins + ' min' : Math.floor(mins / 60) + ' h ' + two(mins % 60)) + ' · ' + mText(N.left) + '</span>' : '<b>Backup</b><span class="ell">' + esc(N.to || '') + '</span>');
+    set('navInfo', eta ? '<b>' + hhmm(eta.getTime()) + (N.caravan ? ' 🚐' : '') + '</b><span>' + (mins < 60 ? mins + ' min' : Math.floor(mins / 60) + ' h ' + two(mins % 60)) + ' · ' + mText(N.left) + '</span>' : '<b>Backup</b><span class="ell">' + esc(N.to || '') + '</span>');
     set('navMute', N.mute ? '🔇' : '🔊'); set('navNorth', north ? 'N' : '🧭');
   }
   function cover(on) {
     if (shown === on) return; shown = on; $('navView').style.display = on ? 'block' : 'none'; A = null;
-    if (Host && Host.overMap) Host.overMap(on || !!(window.Panels && Panels.placeOpen && Panels.placeOpen()));
+    mapCover();
   }
 
   // ---- The two questions ----
@@ -80,13 +95,44 @@ var NavUI = (function () {
 
   return {
     active: function () { return shown; },
+    /** The risky stretches of the route, for the home map: [{red, from, to, words, pts}]. */
+    risks: function () { return N && N.on ? risks : []; },
     resize: function () { place(); A = null; if (shown && N) draw(); },
     onHost: function (n) {
       if (!n) return; N = n; ask();
-      if (!n.on) { line = []; ver = -1; cover(false); return; }
-      if (n.line) { line = n.line; ver = n.v; cum = [0]; for (var i = 1; i < line.length; i++) cum[i] = cum[i - 1] + metres(line[i - 1], line[i]); A = null; }
-      else if (n.v !== ver && line.length && !n.pos) line = []; // a new destination: the old line goes
+      if (!n.on) { line = []; risks = []; ver = -1; cover(false); return; }
+      if (n.line) { line = n.line; ver = n.v; cum = [0]; for (var i = 1; i < line.length; i++) cum[i] = cum[i - 1] + metres(line[i - 1], line[i]); risks = (n.risks || []).map(function (r) { return cut(r, cum[cum.length - 1] / (n.len || 1)); }); A = null; travelKey = ''; drawTravel(true); }
+      else if (n.v !== ver && line.length && !n.pos) line = risks = []; // a new destination: the old line goes
       place(); cover(true); draw();
     }
   };
+})();
+
+/* Long press on Home (owner, 2026-12-22): restart Waze, change to the offline navigation and back, caravan mode. */
+var HomeMenu = (function () {
+  var el = $('homeMenu'), M = null, SIZE = [['h', 'Height', 'm', 2], ['b', 'Width', 'm', 2], ['l', 'Total length', 'm', 1], ['w', 'Total weight', 't', 1]];
+  function dest() { var d = H.trip && H.trip.dest; return d && d.lat != null && d.lng != null ? [d.title || '', d.lat, d.lng] : ['', NaN, NaN]; }
+  function draw() {
+    if (Host && Host.navMenu) { var d = dest(); try { M = JSON.parse(Host.navMenu(d[0], d[1], d[2])); } catch (e) { Host.log('menu: ' + e.message); } }
+    if (!M) M = { caravan: false };
+    el.innerHTML = '<button class="hmrow" data-h="restart"><b>Restart Waze</b><span>When it hangs. It goes back to the last place.</span></button>' +
+      (M.on ? '<button class="hmrow" data-h="waze"><b>Change to Waze</b><span class="ell">' + esc(M.to) + '</span></button>'
+        : '<button class="hmrow" data-h="osm"' + (M.to ? '' : ' disabled') + '><b>Change to OSM navigation</b><span class="ell">' + (M.to ? 'To ' + esc(M.to) : 'Choose a place in Bookmarks or Explore first') + '</span></button>') +
+      '<button class="hmrow' + (M.caravan ? ' on' : '') + '" data-h="caravan" role="switch" aria-checked="' + !!M.caravan + '"><b>Caravan mode <em>' + (M.caravan ? 'On' : 'Off') + '</em></b><span>' + (M.caravan ? 'OSM navigation goes around risky roads where it can.' : 'Risky roads are shown, the route stays as it is.') + '</span></button>' +
+      '<div class="hmsize">' + SIZE.map(function (s) { return '<div><span>' + s[1] + '</span><button class="chip" data-s="' + s[0] + '-" aria-label="' + s[1] + ' less">−</button><b>' + (M[s[0]] || 0).toFixed(s[3]) + ' ' + s[2] + '</b><button class="chip" data-s="' + s[0] + '+" aria-label="' + s[1] + ' more">+</button></div>'; }).join('') + '</div>';
+    fixGaps(el);
+  }
+  function open(on) { el.style.display = on ? 'flex' : 'none'; $('homeMenuBack').style.display = on ? 'block' : 'none'; if (on) draw(); mapCover(); }
+  $('homeMenuBack').addEventListener('click', function () { open(false); });
+  el.addEventListener('click', function (e) {
+    var s = e.target.closest('[data-s]'), b = e.target.closest('[data-h]'); if (!Host) return;
+    if (s) { Host.caravanSize(s.getAttribute('data-s')); draw(); return; }
+    if (!b || b.disabled) return; var w = b.getAttribute('data-h'), d = dest();
+    if (w === 'caravan') { Host.caravan(!M.caravan); draw(); return; }
+    open(false);
+    if (w === 'restart') { var h = document.querySelector('[data-rail="Home"]'); if (h) h.classList.add('restart'); Host.restartPrimary(); }
+    if (w === 'osm') Host.navByHand(d[0], d[1], d[2]);
+    if (w === 'waze') Host.nav('waze');
+  });
+  return { open: function () { return el.style.display === 'flex'; }, show: function () { open(true); }, close: function () { open(false); } };
 })();

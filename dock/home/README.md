@@ -106,6 +106,14 @@ draws and shows "Dock not reachable".
   by itself. No traffic, no street names. Road data (`files/road/*.rd5`, 5° squares from brouter.de, about 415 MB for
   Spain and Portugal) downloads with the offline maps, by the same rules, and first. Rules in `Guide`, `Course` and
   `BackupOffer` are pure and tested (`GuideTest.kt`). R8: `KinematicModel` must be kept, the profile names it.
+- **Long press on Home** (`HomeMenu` in `nav.js`): restart Waze, change to the OSM (backup) navigation on demand and
+  back, caravan mode, size and weight of car + caravan. While the OSM navigation runs, a new place goes to it.
+- **Caravan mode** (`Risk.kt`, optional, off by default): risky stretches of the OSM navigation's route are always
+  shown, orange (careful) and red (better not): hairpins, 10 %+ hills, one lane for both ways, bad or unpaved roads,
+  and mapped height/width/weight/length limits under the car and caravan's own. Off = the route stays as it is. On =
+  bigger roads preferred (`caravan` in `car-fast.brf`) and the route worked out again around red spots, if that isn't
+  much longer. Limits: `assets/road/limits.txt`, Spain + Portugal, made by `dock/tools/road-limits/build.py`. Under
+  1 % of roads have one mapped, so **nothing shown doesn't mean safe**. Waze's own route can't be checked.
 - **Load and task manager** (`Load.kt`, `load.js`; Dock's `Tasks.kt`): CPU and memory beside the clock, every 4 s;
   orange when the CPU stays at 85 % or more for four readings, or less than a tenth of the memory is free. A tap
   lists the running apps (CPU share, own memory) with Stop (two taps), "Free up" (`am kill-all`: only cached

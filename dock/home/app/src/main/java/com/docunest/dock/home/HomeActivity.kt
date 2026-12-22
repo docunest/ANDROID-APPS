@@ -565,6 +565,19 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
             }
         }
 
+        /** What a long press on Home shows. [lat]/[lng]: where the trip goes, when nothing was sent from here. */
+        @JavascriptInterface
+        fun navMenu(title: String, lat: Double, lng: Double): String = navi.menu(tripDest(title, lat, lng)).toString()
+        private fun tripDest(title: String, lat: Double, lng: Double) = if (lat.isNaN() || lng.isNaN()) null else Nav.Dest(title.ifBlank { "the destination" }, lat, lng)
+
+        /** The offline navigation on demand, also with internet (owner, for trying it). */
+        @JavascriptInterface
+        fun navByHand(title: String, lat: Double, lng: Double) { navi.byHand(tripDest(title, lat, lng)) }
+
+        @JavascriptInterface fun caravan(on: Boolean) { navi.caravan(on) }
+        /** "h+", "l-": the height, width (b), length or weight of car and caravan a step up or down. */
+        @JavascriptInterface fun caravanSize(what: String) { if (what.length == 2) navi.size(what[0], what[1] == '+') }
+
         /** Backup navigation: yes | no (the question without internet), waze | stay (the one after), stop, mute. */
         @JavascriptInterface
         fun nav(what: String) {
@@ -574,7 +587,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
                 "stay" -> navi.stay()
                 "stop" -> navi.stop()
                 "mute" -> navi.mute = !navi.mute
-                "waze" -> navi.dest?.let { d -> navi.stop(); navigate(d.title, "", d.lat, d.lng) }
+                "waze" -> navi.dest?.let { d -> navi.stop(); toWaze(d.title, "", d.lat, d.lng) }
             }
         }
 
@@ -683,6 +696,12 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         @JavascriptInterface
         fun navigate(name: String, address: String, lat: Double, lng: Double) {
             navi.chosen(name.ifBlank { "the destination" }, lat, lng)
+            // Our own navigation is on: the new place is for that one.
+            if (navi.dest != null && !lat.isNaN() && !lng.isNaN()) { navi.next(); return }
+            toWaze(name, address, lat, lng)
+        }
+
+        private fun toWaze(name: String, address: String, lat: Double, lng: Double) {
             val q = listOf(name, address).filter { it.isNotBlank() }.joinToString(", ")
             val url = if (q.isNotBlank() && lat.isNaN()) "https://waze.com/ul?q=${android.net.Uri.encode(q)}&navigate=yes"
             else if (q.isNotBlank()) "https://waze.com/ul?q=${android.net.Uri.encode(q)}&ll=$lat,$lng&navigate=yes"
@@ -940,7 +959,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
                     lastSentPlace()?.let { p ->
                         restartStep = "route"
                         HomeLog.add("HOME", "restart: back to ${p.optString("title")}")
-                        Bridge().navigate(p.optString("title"), p.optString("address"), p.optDouble("lat"), p.optDouble("lng"))
+                        Bridge().toWaze(p.optString("title"), p.optString("address"), p.optDouble("lat"), p.optDouble("lng"))
                     }
                 } finally {
                     Thread.sleep(1500)

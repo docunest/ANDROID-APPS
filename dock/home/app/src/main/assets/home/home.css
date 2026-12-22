@@ -373,6 +373,23 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .navinfo{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center}
 .navinfo b{font-family:'Barlow Condensed',sans-serif;font-size:42px;line-height:1;font-weight:600;color:#3DDC97}
 .navinfo span{font-size:22px;color:#E6ECF3;max-width:100%}
+/* What's hard with a caravan ahead (nav.js) */
+.navrisk{position:absolute;left:12px;bottom:112px;max-width:calc(100% - 24px);box-sizing:border-box;height:60px;padding:0 18px;border-radius:16px;background:rgba(4,6,10,0.94);border:3px solid #FF9F1C;align-items:center;font-size:26px;font-weight:600;white-space:nowrap;overflow:hidden}
+.navrisk.red{border-color:#FF3B30}
+.navrisk i{width:20px;height:20px;border-radius:50%;flex:none;margin:0 10px 0 0}
+.navrisk i:not(:first-child){margin-left:18px}
+/* Long press on Home */
+.hmback{position:absolute;z-index:9;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,0.55)}
+.hmenu{position:absolute;z-index:10;left:160px;top:24px;width:660px;box-sizing:border-box;padding:16px;border-radius:20px;background:#0B1017;border:2px solid #2A3646;box-shadow:0 18px 60px rgba(0,0,0,0.7);flex-direction:column}
+.hmrow{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-height:100px;margin-bottom:12px;padding:8px 20px;border:2px solid #2A3646;border-radius:16px;background:#141C26;color:#E6ECF3;font-family:inherit;text-align:left}
+.hmrow:disabled{opacity:.5}
+.hmrow b{font-size:30px;font-weight:600}.hmrow em{font-style:normal;color:#8D9AAB;margin-left:10px}
+.hmrow span{font-size:22px;color:#B6C1CE;max-width:100%}
+.hmrow.on{border-color:#3DDC97}.hmrow.on em{color:#3DDC97}
+.hmsize>div{display:flex;align-items:center;height:76px;font-size:26px}
+.hmsize>div>span{flex:1;color:#B6C1CE;padding-left:20px}
+.hmsize b{width:130px;text-align:center;font-weight:600}
+.hmsize .chip{width:84px;height:66px;padding:0;justify-content:center;font-size:34px}
 .navask{z-index:8;border-color:#2E8BFF}
 
 /* Load beside the clock, task manager (load.js) */

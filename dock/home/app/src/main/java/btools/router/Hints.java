@@ -7,6 +7,6 @@ public final class Hints {
     if (t.voiceHints != null) for (VoiceHint h : t.voiceHints.list) out.add(new int[]{h.indexInTrack, h.cmd, h.roundaboutExit});
     return out;
   }
-  /** The road's OSM tags at a node (name, ref), or empty. */
+  /** The OSM tags of the piece of road that ends at this point, or empty. */
   public static String tags(OsmPathElement p) { return p.message == null || p.message.wayKeyValues == null ? "" : p.message.wayKeyValues; }
 }

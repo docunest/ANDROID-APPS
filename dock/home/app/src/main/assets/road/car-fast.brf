@@ -18,6 +18,7 @@ assign avoid_toll          = false  # %avoid_toll% | Avoid paid roads | boolean
 assign avoid_unpaved       = false  # %avoid_unpaved% | Avoid unpaved roads, if possible | boolean
 assign avoid_motorways     = false  # %avoid_motorways% | Avoid motorways | boolean
 
+assign caravan             = false  # %caravan% | Car with a caravan: rather not through small streets (docunest) | boolean
 assign add_beeline         = false  # %add_beeline% | Enable beeline on distant start/end points | boolean
 assign use_offroad         = false  # %use_offroad% | Enable additional roads | boolean
 
@@ -194,7 +195,20 @@ assign maxspeed_explicit =
   switch maxspeed=rural 100
   if reversedirection=yes then maxspeed_backward else maxspeed_forward
 
+# docunest: with a caravan small and rough roads are slow, so the way keeps to bigger ones
+assign maxspeed_caravan =
+  switch not caravan 999
+  switch smoothness=very_bad|horrible|very_horrible|impassable 3
+  switch smoothness=bad 20
+  switch highway=living_street 8
+  switch highway=residential 18
+  switch and lanes=1|1.5 oneway= 20
+  switch highway=unclassified 32
+  switch highway=tertiary 60
+  90
+
 assign maxspeed =
+  min maxspeed_caravan
   min onewayspeedlimit
   min accessspeedlimit
   min maxspeed_explicit

@@ -101,12 +101,12 @@ var longPress = null, longFired = false;
 $('rail').addEventListener('pointerdown', function (e) {
   var b = e.target.closest('[data-rail="Home"]'); if (!b) return;
   longFired = false;
-  longPress = setTimeout(function () { longFired = true; b.classList.add('restart'); if (Host) Host.restartPrimary(); }, 800);
+  longPress = setTimeout(function () { longFired = true; HomeMenu.show(); }, 800);
 });
 ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { $('rail').addEventListener(ev, function () { clearTimeout(longPress); }); });
 $('rail').addEventListener('click', function (e) {
   var b = e.target.closest('[data-rail]'); if (!b) return;
-  if (longFired) { longFired = false; return; } // the long press restarted the map: not also "Home"
+  if (longFired) { longFired = false; return; } // the long press opened the menu: not also "Home"
   pickRail(b.getAttribute('data-rail'));
 });
 function pickRail(name) {
@@ -421,7 +421,7 @@ $('lmBtn').addEventListener('click', function () { if (LM) { lmOff = LM.key; lmS
 function lmDraw(el, m, z) {
   var w = el.clientWidth, h = el.clientHeight, P = function (l) { return l.map(function (p, i) { var q = m.p(p[0], p[1]); return (i && (l !== LM.trail || metres(l[i - 1], p) < 300) ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(' '); }; // a GPS jump isn't a road
   var end = LM.line[LM.line.length - 1] || (lmDest() && [lmDest().lat, lmDest().lng]), e = end && m.p(end[0], end[1]);
-  m.svg.innerHTML = (LM.line.length > 1 ? '<path d="' + P(LM.line) + '" fill="none" stroke="#2E8BFF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"></path>' : '') +
+  m.svg.innerHTML = (LM.line.length > 1 ? '<path d="' + P(LM.line) + '" fill="none" stroke="#2E8BFF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"></path>' : '') + riskPaths(m) +
     (LM.trail.length > 1 ? '<path d="' + P(LM.trail) + '" fill="none" stroke="#39FF6E" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"></path>' : '') +
     (e ? '<circle cx="' + e[0] + '" cy="' + e[1] + '" r="7" fill="#FFFFFF" stroke="#04060A" stroke-width="3"></circle><text x="' + (e[0] - 6) + '" y="' + (e[1] - 6) + '" font-size="48">🏁</text>' : '');
   // The car; still outside the picture = at its edge, on the side it will come from.
@@ -433,6 +433,13 @@ function lmDraw(el, m, z) {
   car.querySelector('i').style.display = a == null ? 'none' : ''; car.querySelector('i').style.transform = 'rotate(' + (a || 0).toFixed(0) + 'deg)';
 }
 
+/** What's hard with a caravan on our own navigation's route (nav.js); a hairpin is a dot from far away. */
+function riskPaths(m) {
+  return [false, true].map(function (red) {
+    var d = NavUI.risks().filter(function (r) { return r.red === red; }).map(function (r) { return r.pts.map(function (p, i) { var q = m.p(p[0], p[1]); return (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(''); }).join('');
+    return d ? '<path d="' + d + '" fill="none" stroke="' + RISK[red ? 1 : 0] + '" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"></path>' : '';
+  }).join('');
+}
 function drawTravel(force) {
   var el = $('travelMap'); if (!el.clientWidth || !H.pos || S.page !== 0) return;
   loadDrives();
@@ -476,7 +483,7 @@ function drawTravel(force) {
   var rd = route.map(function (p, i) { var q = m.p(p[0], p[1]); return (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(' ');
   var dest = H.trip && H.trip.dest, dq = dest ? m.p(dest.lat, dest.lng) : null;
   var hm = H.height ? m.p(H.height.lat, H.height.lng) : null;
-  m.svg.innerHTML = (rd ? '<path d="' + rd + '" fill="none" stroke="#2E8BFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"></path>' : '') +
+  m.svg.innerHTML = (rd ? '<path d="' + rd + '" fill="none" stroke="#2E8BFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"></path>' : '') + riskPaths(m) +
     // The last few seconds since the history was fetched: bright green up to the car.
     (tail && Math.abs(tail[0] - c[0]) + Math.abs(tail[1] - c[1]) < 400 ? '<path d="M' + tail[0].toFixed(1) + ' ' + tail[1].toFixed(1) + ' L' + c[0].toFixed(1) + ' ' + c[1].toFixed(1) + '" stroke="#39FF6E" stroke-width="7" stroke-linecap="round"></path>' : '') +
     (dq ? '<circle cx="' + dq[0] + '" cy="' + dq[1] + '" r="10" fill="#04060A" stroke="#E6ECF3" stroke-width="4"></circle>' : '') +
