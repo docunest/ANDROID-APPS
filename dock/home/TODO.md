@@ -17,12 +17,12 @@ Not done:
 
 ## Found on the car, 2026-12-22 (second drive)
 
-- Wi-Fi took ~5 min to come back after a restart. `/system/bin/wifi-keeper.sh` (the owner's helper from
-  2026-10, started by `wifi-keeper.rc`) runs `svc wifi disable/enable` every 60 s while offline: this is the
-  "switched OFF, not by Dock, every ~65 s" of Dock's Wi-Fi log. Dock's doctor does this job now. Only the
-  restart step should go: the same script restores the clock at power-on and watches FindPenguins.
-  The hotspot also wasn't visible at all in those minutes and the phone had left Bluetooth, so the restarts are
-  not proven to be the whole cause.
+- Wi-Fi took ~5 min to come back after a restart. `/system/bin/wifi-keeper.sh` (a helper from 2026-10) switched
+  Wi-Fi off and on every 60 s while offline, against Dock's Wi-Fi doctor. The hotspot also wasn't visible in those
+  minutes, so it may not be the whole cause. Owner: "remove keeper, all fixing must be in car home". Dock 1.143
+  (`Upkeep.kt`) took over its clock restore and FindPenguins restart; its GPS log (`/sdcard/gpslog.csv`) ends.
+  Remove the script and its lines in `/system/etc/init/wifi-keeper.rc` only once 1.143 is on the car
+  (backup in `/data/local/tmp/keeper-backup/`).
 - Dock 1.142 starts with the split-screen service, ~10 s before BOOT_COMPLETED reaches it (`PowerOn` "early").
   Still to prove on the car: the log line "power-on (early)" and that the KSW launcher doesn't end up in front.
 - Backup navigation took over by itself in a real drive without internet and offered Waze again afterwards.

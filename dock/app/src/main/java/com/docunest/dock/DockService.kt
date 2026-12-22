@@ -97,6 +97,7 @@ class DockService : Service() {
         DebugLog.init(this)
         AdbShell.init(this)
         AdbShell.warmUp()
+        Upkeep.start(this)
         // Remote debugging: Claude's queued root commands / screenshots (MapPal /api/dock/debug).
         DebugRemote.start(this)
         // No root yet? Still scan what an app may read, a minute after start.
