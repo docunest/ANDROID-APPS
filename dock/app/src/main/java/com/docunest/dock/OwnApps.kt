@@ -60,6 +60,7 @@ object OwnApps {
                 else -> throw java.io.IOException("GitHub ${conn.responseCode}")
             }
             sp(c).edit().putLong("checkedAt", System.currentTimeMillis()).apply()
+            checkFailed = false
         } finally {
             conn.disconnect()
         }
@@ -133,10 +134,21 @@ object OwnApps {
             if (now != null) o.put("busy", now) else if (sp(c).getInt("failed ${a.pkg}", 0) == r?.build && r != null) o.put("failed", true)
             out.put(o)
         }
-        return JSONObject().put("apps", out).put("checkedAt", sp(c).getLong("checkedAt", 0)).put("home", HomeScreen.json(c)).toString()
+        return JSONObject().put("apps", out).put("checkedAt", sp(c).getLong("checkedAt", 0)).put("checking", checking).put("checkFailed", checkFailed).put("home", HomeScreen.json(c)).toString()
     }
 
-    fun checkNow(c: Context) = Updater.post { runCatching { refresh(c) }.onFailure { DebugLog.log("HOME", "release check: ${it.message}") } }
+    @Volatile private var checking = false
+    @Volatile private var checkFailed = false
+    /** The page's "Check now", and once when it opens. */
+    fun checkNow(c: Context) {
+        if (checking) return
+        checking = true
+        Updater.post {
+            try {
+                runCatching { refresh(c) }.onSuccess { checkFailed = false }.onFailure { checkFailed = true; DebugLog.log("HOME", "release check: $it") }
+            } finally { checking = false }
+        }
+    }
     fun force(c: Context, pkg: String): Boolean {
         val app = ALL.firstOrNull { it.pkg == pkg } ?: return false
         DebugLog.log("HOME", "owner: update ${app.name} now")

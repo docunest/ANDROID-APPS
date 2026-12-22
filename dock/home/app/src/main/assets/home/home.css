@@ -427,7 +427,7 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 /* Updates and restart */
 .uprow{flex:none;display:flex;flex-direction:column;gap:8px;padding:14px 16px;border-radius:18px;background:#111821;border:1px solid rgba(255,255,255,0.08)}
 .uphead{display:flex;align-items:center;gap:12px;min-height:56px}.uphead b{flex:1;font-size:26px;font-weight:600}
-.upst{font-size:20px;color:#8D9AAB}.upst.ok{color:#3DDC97}.upst.new{color:#F2C46B}.upst.bad{color:#FF6B6B}
+.upst{font-size:20px;color:#8D9AAB}.upst.ok{color:#3DDC97}.upst.new{color:#F2C46B}.upst.bad{color:#FF6B6B}.upall{flex:1;display:flex;flex-direction:column}.uphead .upall b{flex:none;font-size:28px;color:#EDF2F8}.uphead .upall b.ok{color:#3DDC97}.uphead .upall b.new{color:#F2C46B}.uphead .upall b.bad{color:#FF6B6B}
 .upgrid{display:grid;grid-template-columns:90px 90px 100px 1fr;row-gap:4px;font-size:21px;align-items:baseline}.upgrid span{color:#8D9AAB}.upgrid b{font-weight:600}.upgrid i{font-style:normal;color:#B6C1CE}
 .upbtns{display:flex;flex-wrap:wrap;gap:10px}.upnote{font-size:19px;color:#8D9AAB}
 .tk .chip.ice{width:64px;color:#9CC8FF;font-size:26px}.tk .chip.ice.sure{color:#FFFFFF}.icegap{flex:none;width:74px}.appt.cold{opacity:.55}
