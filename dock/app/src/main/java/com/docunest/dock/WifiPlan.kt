@@ -6,9 +6,9 @@ package com.docunest.dock
  * matter in the van; only the iPhone hotspots + Starlink are ever used).
  *
  *  - One of *our* networks (any saved one: the iPhone hotspots, Starlink)
- *    is visible → force a join 2 s after it shows up unless Android is
- *    already mid-handshake, then again after 6, 10, 20, 30, 30… s; every
- *    third try restarts Wi-Fi first. No give-up.
+ *    is visible → join at once (owner, 2026-12-22: "the moment it appears"),
+ *    unless Android is already mid-handshake: then it gets [JOINING_GRACE_MS].
+ *    Again every [JOIN_TRY_MS], the time one try needs. No give-up, no Wi-Fi restarts.
  *  - None visible but an iPhone is connected over Bluetooth → **Bluetooth
  *    kick**: switch Bluetooth off and on. The iPhone's automation turns its
  *    hotspot on whenever the car's Bluetooth connects *or* disconnects, so
@@ -63,7 +63,9 @@ class WifiPlan {
             lastVisibleAt = i.t
             // Our own join is mid-handshake: give it a moment.
             if (i.joining && lastJoinAt >= 0 && i.t - lastJoinAt < JOINING_GRACE_MS) return Step(Action.NONE, "joining…")
-            val wait = if (joinTries == 0) FIRST_JOIN_MS else JOIN_GAPS_MS[minOf(joinTries - 1, JOIN_GAPS_MS.size - 1)]
+            // Android is joining by itself: a second join on top would cut it (2026-11-27).
+            if (i.joining && lastJoinAt < 0 && i.t - visibleSince < JOINING_GRACE_MS) return Step(Action.NONE, "Android is joining…")
+            val wait = if (joinTries == 0) 0L else JOIN_TRY_MS
             val since = if (lastJoinAt < 0) i.t - visibleSince else i.t - lastJoinAt
             if (since < wait) return Step(Action.NONE, "visible — joining in ${(wait - since + 999) / 1000} s", Action.JOIN, wait - since)
             joinTries++
@@ -96,15 +98,10 @@ class WifiPlan {
     }
 
     companion object {
-        /**
-         * Android rejoins by itself within 2–5 s when it can (log 2026-11-27: 19:12:34 → :36 with no help); Dock's
-         * join only helps when Android is stuck (e.g. it blocked the hotspot after a dead spot). So Android gets
-         * 12 s alone, and the join itself steps aside if Android is busy ([RootWifi] "enable").
-         */
-        const val FIRST_JOIN_MS = 12_000L
         /** Not seen for this long = gone (a scan-list flicker doesn't count). */
         const val VISIBLE_FORGET_MS = 20_000L
-        val JOIN_GAPS_MS = longArrayOf(15_000, 20_000, 30_000)
+        /** One try: a join takes 2–5 s, asking again sooner would cut it. The try itself does nothing while Android is busy ([RootWifi] "enable"). */
+        const val JOIN_TRY_MS = 5_000L
         const val JOINING_GRACE_MS = 8_000L
         const val KICK_AFTER_MS = 10_000L
         const val BT_SETTLE_MS = 25_000L

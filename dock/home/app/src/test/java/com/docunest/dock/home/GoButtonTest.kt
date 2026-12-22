@@ -23,4 +23,12 @@ class GoButtonTest {
         assertNull(GoButton.find(page { _, box -> box(0, 100, 700, 112, blue); box(500, 40, 590, 68, blue) }, w, h, 1f))
         assertNull(GoButton.find(page { _, box -> box(0, 0, 700, 460, blue) }, w, h, 1f)) // all blue is no button
     }
+
+    @org.junit.Test fun `black or one colour isn't a picture yet`() {
+        val black = IntArray(587 * 459) { 0xFF000000.toInt() }
+        org.junit.Assert.assertFalse(GoButton.drawn(black))
+        org.junit.Assert.assertFalse(GoButton.drawn(IntArray(0)))
+        for (i in 0 until black.size / 20) black[black.size / 2 + i] = 0xFF33CCFF.toInt()
+        org.junit.Assert.assertTrue(GoButton.drawn(black))
+    }
 }

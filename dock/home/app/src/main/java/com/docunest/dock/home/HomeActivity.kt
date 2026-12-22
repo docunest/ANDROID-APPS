@@ -205,7 +205,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
     private fun restoreRoute() {
         if (routeRestored) return
         routeRestored = true
-        io.postDelayed({ restoreStep(android.os.SystemClock.elapsedRealtime(), null) }, 6000)
+        io.postDelayed({ restoreStep(android.os.SystemClock.elapsedRealtime(), null) }, 1500)
     }
 
     /** Dock has checked that the internet answers ("not checked yet" isn't enough here). */
@@ -234,7 +234,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
                     // No internet: the page can offer the backup navigation there meanwhile.
                     navi.chosen(d.optString("title"), d.getDouble("lat"), d.getDouble("lng"))
                 }
-                io.postDelayed({ restoreStep(since, d) }, 3000)
+                io.postDelayed({ restoreStep(since, d) }, 1000)
             }
         }
     }
@@ -1036,7 +1036,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
                 try {
                     val pkg = if (embed.failed == null) embed.pkg ?: zone.pkg else zone.pkg
                     DockLink.root(this@HomeActivity, "am force-stop $pkg")
-                    Thread.sleep(1200)
+                    Thread.sleep(300)
                     restartStep = "starting"
                     val done = java.util.concurrent.CountDownLatch(1)
                     main.post {
@@ -1044,14 +1044,14 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
                         else { zoneRect?.let { zone.place(it, pkg) }; done.countDown() }
                     }
                     done.await(20, java.util.concurrent.TimeUnit.SECONDS)
-                    Thread.sleep(2500) // let it start before giving it the destination
+                    Thread.sleep(1000) // let it start before giving it the destination
                     lastSentPlace()?.let { p ->
                         restartStep = "route"
                         HomeLog.add("HOME", "restart: back to ${p.optString("title")}")
                         Bridge().toWaze(p.optString("title"), p.optString("address"), p.optDouble("lat"), p.optDouble("lng"))
                     }
                 } finally {
-                    Thread.sleep(1500)
+                    Thread.sleep(500)
                     restartAt = 0L
                     restartStep = ""
                 }

@@ -119,10 +119,10 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
             val l = ScreenHost.Link.find()
             if (l != null && l.version == ScreenHost.VERSION) { link = l; l.onDeath { view.postDelayed({ check(true) {} }, 300) }; if (l.displayId >= 0) HomeLog.add("EMBED", "display ${l.displayId} still there"); return true }
             if (l != null) { HomeLog.add("EMBED", "screen host ${l.version} → ${ScreenHost.VERSION}"); l.quit(); Thread.sleep(700) }
-            if (DockLink.call(app, "screenHost")?.getBoolean("ok") == true) for (i in 0 until 40) {
-                Thread.sleep(200)
+            if (DockLink.call(app, "screenHost")?.getBoolean("ok") == true) for (i in 0 until 160) {
+                Thread.sleep(50)
                 if (ScreenHost.Link.find()?.let { it.version == ScreenHost.VERSION } == true) break
-            } else { if (!told) { told = true; HomeLog.add("EMBED", "no root via Dock yet — waiting for it") }; Thread.sleep(3000) }
+            } else { if (!told) { told = true; HomeLog.add("EMBED", "no root via Dock yet — waiting for it") }; Thread.sleep(300) }
         }
         return false
     }
@@ -130,11 +130,11 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
     /** Connected and with a display to put the app on. Blocking. */
     private fun ready(): Int {
         if (!connect()) return -1
-        for (i in 0 until 50) {
+        for (i in 0 until 125) {
             if (displayId >= 0) return displayId
             if (surface != null) pen.execute { draw() }
-            else if (i % 15 == 3) front() // covered by the app itself: nothing to draw into until Car home shows again
-            Thread.sleep(100)
+            else if (i % 38 == 8) front() // covered by the app itself: nothing to draw into until Car home shows again
+            Thread.sleep(40)
         }
         return displayId
     }
@@ -195,7 +195,7 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         Thread {
             var last: GoButton.Box? = null; val until = SystemClock.uptimeMillis() + 45_000
             while (run == drive && SystemClock.uptimeMillis() < until) {
-                Thread.sleep(700)
+                Thread.sleep(300)
                 val here = stacks().firstOrNull { it.pkg == pkg && it.displayId == displayId }
                 if (here == null || !here.top.contains("TripOverview")) { last = null; continue }
                 val w = bufW; val h = bufH; val b = if (w > 0 && surface != null) picture(w, h) else null
@@ -227,9 +227,11 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
     private fun host(p: String, old: String?) {
         var id = ready()
         if (id < 0) return fail("no display for it (Dock too old, or no root?)")
-        lockRotation(id)
+        // Just after power-on these two commands took 5 s (car, 2026-12-22). They only matter for a zone taller than wide,
+        // where Waze would come up turned; otherwise Waze doesn't wait for them.
+        if (bufH > bufW) lockRotation(id) else Thread { lockRotation(id) }.start()
         var list = stacks()
-        for (i in 0 until 10) { if (list.isNotEmpty()) break; Thread.sleep(500); list = stacks() }
+        for (i in 0 until 25) { if (list.isNotEmpty()) break; Thread.sleep(200); list = stacks() }
         if (list.isEmpty()) return fail("Dock can't read the window list (no root?)")
         // The previous app goes back to the main screen; it lands on top of Car home: behind it instead.
         if (old != null && old != p) list.firstOrNull { it.pkg == old && it.displayId == id }?.let { DockLink.root(app, "am display move-stack ${it.stackId} 0"); front() }
@@ -247,15 +249,17 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         // A cold start (after a restart of Waze or the car) can take seconds; one that lands elsewhere is moved, at most 3 times.
         val until = SystemClock.uptimeMillis() + 15_000; var moves = 0; var calm = 0
         while (SystemClock.uptimeMillis() < until && calm < 2) {
-            if (here == null) Thread.sleep(500)
+            if (here == null) Thread.sleep(200)
             if (displayId != id) { id = ready(); if (id < 0) break; lockRotation(id); moves = 0; calm = 0 } // the display was made anew meanwhile
             val now = stacks().firstOrNull { it.pkg == p }
             when {
                 now == null -> calm = 0
-                now.displayId != id -> { calm = 0; if (moves++ >= 3) break; HomeLog.add("EMBED", "$p is on display ${now.displayId}, moving it here"); DockLink.root(app, "am display move-stack ${now.stackId} $id"); front() }
+                now.displayId != id -> { calm = 0; if (moves++ >= 3) break; HomeLog.add("EMBED", "$p is on display ${now.displayId}, moving it here"); DockLink.root(app, "am display move-stack ${now.stackId} $id"); front(); Thread.sleep(400) }
                 // A window that was freeform keeps its old bounds on the new display: make it fill ours.
                 now.mode != "fullscreen" -> { calm = 0; HomeLog.add("EMBED", "fill display: ${DockLink.call(app, "fullscreen", p)?.getString("out") ?: DockLink.lastError}") }
-                else -> calm += if (here != null) 2 else 1
+                else -> {
+                    calm += if (here != null) 2 else 1
+                }
             }
         }
         if (calm > 0) ok(how) else fail("Android didn't put $p on the embedded display")
@@ -281,10 +285,24 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
 
     private fun ok(how: String) {
         hosted = true; tries = 0
-        covered(false)
+        uncover()
         method = how
         if (how.contains("started")) onStarted?.invoke()
         HomeLog.add("ZONE", "$pkg: $how on display $displayId")
+    }
+
+    /** The card goes when the app has really drawn something: its window is there earlier, and black (owner, 2026-12-22). */
+    private fun uncover() {
+        val p = pkg
+        Thread {
+            val from = SystemClock.uptimeMillis()
+            while (SystemClock.uptimeMillis() - from < 12_000 && p == pkg && hosted) {
+                val w = bufW; val h = bufH
+                if (surface != null && w > 0 && h > 0 && picture(w, h)?.let { GoButton.drawn(it) } == true) break
+                Thread.sleep(100)
+            }
+            if (p == pkg && hosted) { covered(false); HomeLog.add("ZONE", "$p shows after ${SystemClock.uptimeMillis() - from} ms") }
+        }.start()
     }
 
     private var tries = 0

@@ -6,6 +6,17 @@ package com.docunest.dock.home
  * accessibility services nothing of a second display, so it's found by its colour and shape. Pure, tested.
  */
 object GoButton {
+    /** A picture, not one flat colour: at least 1 in 200 of the pixels looked at differs clearly from the first. */
+    fun drawn(px: IntArray): Boolean {
+        if (px.isEmpty()) return false
+        val step = maxOf(1, px.size / 4000); val a = px[0]; var other = 0; var all = 0
+        for (i in px.indices step step) {
+            val b = px[i]; all++
+            if (Math.abs((a shr 16 and 255) - (b shr 16 and 255)) + Math.abs((a shr 8 and 255) - (b shr 8 and 255)) + Math.abs((a and 255) - (b and 255)) > 40) other++
+        }
+        return other * 200 >= all
+    }
+
     private fun blue(c: Int) = (c shr 16 and 255) < 45 && (c shr 8 and 255) in 125..180 && (c and 255) > 225
 
     class Box(val l: Int, val t: Int, val r: Int, val b: Int) { val x get() = (l + r) / 2; val y get() = (t + b) / 2 }

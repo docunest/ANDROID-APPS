@@ -285,7 +285,7 @@ class HomeLink : ContentProvider() {
                 val a = runCatching { app.packageManager.getApplicationInfo(HOME_PACKAGE, 0) }.getOrNull()
                 // HUP ignored and a moment's wait: the shell closing right away could kill it before it had detached (2026-12-22).
                 val ok = a != null && Root.run("trap '' HUP; (setsid su 1000 sh -c 'CLASSPATH=${a.sourceDir} exec app_process /system/bin --nice-name=docunest_screen $HOME_PACKAGE.ScreenHost ${a.uid}' </dev/null >/dev/null 2>&1 &); sleep 0.5")
-                DebugLog.log("HOME", "screen host started: $ok")
+                DebugLog.change("HOME", "screen host started", ok.toString()) // asked several times a second until root is there
                 out.putBoolean("ok", ok)
             }
             // The window list, without a log line: Car home looks every few seconds whether its map app still has a window.

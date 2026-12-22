@@ -59,7 +59,7 @@ object WifiDoctor {
     private const val WEAK_RSSI = -80
     private const val NOTIFY_ID = 7
     /** "Ours" seen this recently counts as visible. */
-    /** 15 s: while down Dock scans every 10 s, and the iPhone is sometimes missing from one scan. */
+    /** 15 s: the iPhone is sometimes missing from one scan. */
     private const val VISIBLE_MS = 15_000L
     /** The hotspot silent this long (and a fresh check failing) before a forced reconnect. */
     private const val STALL_MS = 60_000L
@@ -248,7 +248,7 @@ object WifiDoctor {
     private val main = Handler(Looper.getMainLooper())
     private lateinit var app: Context
     private var started = false
-    private var lastRestartAt = 0L
+    @Volatile private var lastRestartAt = 0L
     /** When Dock itself last switched Wi-Fi off/on (so an off we didn't do is noticed and traced). */
     @Volatile private var ourToggleAt = 0L
     private var lastRssis = ArrayDeque<Int>()
@@ -635,12 +635,13 @@ object WifiDoctor {
         } else {
             gatewayPingMs = null
             internet = null
-            // Scan every 10 s (was 2 s), and never while Android is mid-join: a scan takes the radio off-channel
-            // and can abort the association Android is making by itself.
+            // Scan without a break (owner, 2026-12-22): the next one starts when one ends ([readScan]); this is the first, and
+            // the one after a scan that brought no answer. Never while Android is mid-join or right after our own join:
+            // a scan takes the radio off-channel and can abort the association.
             @Suppress("DEPRECATION") val sup = runCatching { wm.connectionInfo?.supplicantState }.getOrNull()
             val joiningNow = sup in setOf(SupplicantState.ASSOCIATING, SupplicantState.ASSOCIATED, SupplicantState.AUTHENTICATING,
                 SupplicantState.FOUR_WAY_HANDSHAKE, SupplicantState.GROUP_HANDSHAKE, SupplicantState.COMPLETED)
-            if (!joiningNow && now() - lastDownScan > 10_000) {
+            if (!joiningNow && now() - lastDownScan > 4_000 && now() - lastRestartAt > JOIN_QUIET_MS) {
                 lastDownScan = now()
                 @Suppress("DEPRECATION") runCatching { wm.startScan() }
             }
@@ -655,7 +656,9 @@ object WifiDoctor {
 
     private var lastConnectedSsid: String? = null
     private var lastPreferScan = 0L
-    private var lastDownScan = 0L
+    @Volatile private var lastDownScan = 0L
+    /** After our own join: no scan while the radio is getting on the network. */
+    private const val JOIN_QUIET_MS = 4_000L
     private var lastPreferSwitch = 0L
     private var preferTries = 0
     /** Automatic network switches this session (since the dock started or the owner last answered). */
@@ -1008,7 +1011,16 @@ object WifiDoctor {
             val r = l.maxByOrNull { it.level }!!
             nearby[name] = Seen(name, r.level, r.frequency, r.timestamp / 1000)
         }
-        if (newest > oursSeenAt) oursSeenAt = newest
+        val appeared = newest > oursSeenAt
+        if (appeared) oursSeenAt = newest
+        if (!connected && enabled) {
+            // One of ours is there: join now, not at the next look. Nothing yet: the next scan at once.
+            if (appeared) { worker.removeCallbacks(tick); worker.post(tick) }
+            else if (now() - lastDownScan > 900 && now() - lastRestartAt > JOIN_QUIET_MS) {
+                lastDownScan = now()
+                @Suppress("DEPRECATION") runCatching { wm.startScan() }
+            }
+        }
         val t = target ?: return
         val hit = results.filter { it.SSID == t }.maxByOrNull { it.level } ?: return
         // ScanResult.timestamp is µs since boot.

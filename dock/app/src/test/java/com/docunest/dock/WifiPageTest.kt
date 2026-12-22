@@ -62,8 +62,10 @@ class WifiPageTest {
 
     @Test fun everyWaitTellsWhatComesNext() {
         val plan = WifiPlan()
-        val s = plan.next(WifiPlan.Input(100_000L, false, false, true, true, 0L, false, true))
+        fun at(t: Long) = plan.next(WifiPlan.Input(t, false, false, true, true, 0L, false, true))
+        assertEquals("no wait before the first join", Action.JOIN, at(100_000L).action)
+        val s = at(101_000L)
         assertEquals(Action.JOIN, s.next)
-        assertEquals(WifiPlan.FIRST_JOIN_MS, s.waitMs)
+        assertEquals(WifiPlan.JOIN_TRY_MS - 1_000, s.waitMs)
     }
 }

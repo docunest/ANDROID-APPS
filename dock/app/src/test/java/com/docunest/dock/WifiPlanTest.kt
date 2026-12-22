@@ -25,20 +25,26 @@ class WifiPlanTest {
         }.filter { it.second != Action.NONE }
     }
 
-    @Test fun androidGets12sAloneThenSlowRetries() {
-        // 2026-11-27: Android rejoins by itself in 2–5 s; Dock's early joins raced it and cut fresh connections.
+    @Test fun joinsTheMomentItAppearsThenKeepsTrying() {
         val s = Sim()
         val start = s.t
         val acts = s.run(120, visible = true)
         val secs = acts.map { ((it.first - start) / 1000).toInt() }
-        assertEquals(listOf(12, 27, 47, 77, 107), secs)
+        assertEquals((0 until 120 step 5).toList(), secs)
         assertTrue(acts.all { it.second == Action.JOIN })
     }
 
     @Test fun midHandshakeIsLeftAlone() {
         val s = Sim()
-        s.run(13, visible = true) // first join at 12 s
+        s.run(1, visible = true) // joined at once
         assertTrue(s.run(6, visible = true, joining = true).isEmpty())
+    }
+
+    @Test fun androidJoiningByItselfIsNotCutOff() {
+        // 2026-11-27: Dock's join raced Android's own and tore the fresh connection down.
+        val s = Sim()
+        assertTrue(s.run(8, visible = true, joining = true).isEmpty())
+        assertEquals("stuck: ours after 8 s", Action.JOIN, s.run(1, visible = true, joining = true).single().second)
     }
 
     @Test fun flickeringScanListDoesNotDelayTheFirstJoin() {
@@ -48,14 +54,14 @@ class WifiPlanTest {
         val acts = mutableListOf<Pair<Long, Action>>()
         repeat(8) { acts += s.run(1, visible = true); acts += s.run(2, visible = false, bt = false) }
         assertEquals(Action.JOIN, acts.first().second)
-        assertTrue("joined 12 s after the first sighting despite the flicker", acts.first().first - start <= 13_000)
+        assertTrue("joined at the first sighting", acts.first().first == start)
     }
 
     @Test fun connectedResetsEverything() {
         val s = Sim()
         s.run(20, visible = true)
         s.run(1, connected = true)
-        assertEquals(1, s.run(13, visible = true).size)
+        assertEquals(1, s.run(5, visible = true).size)
         assertEquals(1, s.p.joinTries)
     }
 
@@ -86,7 +92,7 @@ class WifiPlanTest {
     @Test fun hotspotAppearsAfterKickAndGetsJoined() {
         val s = Sim()
         s.run(12)
-        val acts = s.run(13, visible = true)
+        val acts = s.run(5, visible = true)
         assertEquals(Action.JOIN, acts.single().second)
     }
 
