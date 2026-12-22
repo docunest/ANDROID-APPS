@@ -283,6 +283,16 @@ class HomeActivity : Activity() {
         return sp.getString("campId", null)?.let { it to sp.getLong("campAt", 0L) }
     }
 
+    private val explore by lazy { Explore(this) }
+    private val exploreIo by lazy { Handler(HandlerThread("home-explore").apply { start() }.looper) }
+    @Volatile private var exploreTrip: Explore.Trip2? = null
+    @Volatile private var exploreBusy = false
+    @Volatile private var exploreAsked = 0L
+    private fun deviceName() = if (android.os.Build.FINGERPRINT.contains("generic") || android.os.Build.PRODUCT.contains("sdk")) "emulator" else "car"
+
+    /** Google Maps' website in Explore's own column: one place's card with photos, hours and reviews. */
+    private var gmap: WebView? = null
+
     /** [push], but an error there is logged instead of closing Car home. */
     private fun safePush() = runCatching { push() }.onFailure { HomeLog.add("HOME", "update failed: ${it.javaClass.simpleName} ${it.message}") }
 
@@ -357,6 +367,24 @@ class HomeActivity : Activity() {
             s.put("pos", JSONArray().put(loc.latitude).put(loc.longitude).put(if (loc.hasBearing()) loc.bearing.toDouble() else JSONObject.NULL))
             s.put("sun", sun(loc.latitude, loc.longitude, now))
         }
+        // Explore: checked places in, position and missing hours out.
+        if (loc != null) {
+            val line = if (dest != null) dt?.optJSONArray("route")?.let { r -> (0 until r.length()).map { r.getJSONArray(it).let { p -> p.getDouble(0) to p.getDouble(1) } } }.orEmpty() else emptyList()
+            val t = Explore.Trip2(loc.latitude, loc.longitude, if (loc.hasBearing() && trip.speedKmh > 8) loc.bearing.toDouble() else null, trip.speedKmh, avg15, line,
+                dest?.let { Triple(it.getDouble("lat"), it.getDouble("lng"), it.optString("title", "Destination")) }, etaMs)
+            exploreTrip = t
+            if (!exploreBusy && explore.due(t, now - exploreAsked < 60_000L)) {
+                exploreBusy = true
+                Thread {
+                    runCatching {
+                        val api = DockLink.call(this, "api") ?: return@runCatching
+                        explore.sync(api.getString("url")?.trimEnd('/') ?: return@runCatching, api.getString("token") ?: return@runCatching, deviceName(), t)
+                        main.post { web.evaluateJavascript("window.Explore && Explore.fresh()", null) }
+                    }.onFailure { HomeLog.add("EXPLORE", "sync: ${it.javaClass.simpleName} ${it.message}") }
+                    exploreBusy = false
+                }.start()
+            }
+        }
         // Drive history (Drives): the page fetches a part when its version moves.
         Drives.tick()
         s.put("drv", JSONObject().put("p", Drives.pastVer).put("t", Drives.todayVer))
@@ -365,8 +393,7 @@ class HomeActivity : Activity() {
             Thread {
                 runCatching {
                     val api = DockLink.call(this, "api") ?: return@Thread
-                    val device = if (android.os.Build.FINGERPRINT.contains("generic") || android.os.Build.PRODUCT.contains("sdk")) "emulator" else "car"
-                    Drives.sync(api.getString("url")?.trimEnd('/') ?: return@Thread, api.getString("token") ?: return@Thread, device)
+                    Drives.sync(api.getString("url")?.trimEnd('/') ?: return@Thread, api.getString("token") ?: return@Thread, deviceName())
                 }.onFailure { HomeLog.add("DRIVES", "sync: ${it.javaClass.simpleName} ${it.message}") }
             }.start()
         }
@@ -596,7 +623,6 @@ class HomeActivity : Activity() {
                         "bookmarks" -> DockLink.call(this@HomeActivity, "places")?.getString("json")?.let { raw ->
                             BookmarkList.json(raw, loc?.latitude, loc?.longitude, System.currentTimeMillis(), campHere(raw, loc))
                         } ?: "null"
-                        "explore" -> loc?.let { DockLink.call(this@HomeActivity, "pois", "${it.latitude} ${it.longitude} 25")?.getString("json") } ?: "null"
                         // What's here: the "cool stuff" kinds from Dock's offline index, 10 km around.
                         "whpois" -> loc?.let { DockLink.call(this@HomeActivity, "pois", "${it.latitude} ${it.longitude} 10")?.getString("json") } ?: "null"
                         "whatshere" -> loc?.let { WhatsHere.around(this@HomeActivity, it.latitude, it.longitude, userAgent) } ?: "null"
@@ -645,6 +671,40 @@ class HomeActivity : Activity() {
             com.docunest.dock.home.radio.Radio.pause()
             val rect = rectOf(l, t, r, b, dpr)
             main.post { beside.place(rect, pkg) }
+        }
+
+        /** One of Explore's tabs, off the page's thread; answered with Explore.onData(json). */
+        @JavascriptInterface
+        fun exploreLoad(tab: String, kind: String) {
+            if (tab !in ExploreRule.LAYERS) return
+            exploreAsked = System.currentTimeMillis()
+            exploreIo.post {
+                val json = exploreTrip?.let { t -> runCatching { explore.json(tab, kind, t) }.onFailure { HomeLog.add("EXPLORE", "$tab: ${it.javaClass.simpleName} ${it.message}") }.getOrNull() } ?: "null"
+                main.post { web.evaluateJavascript("window.Explore && Explore.onData(" + JSONObject.quote(json) + ")", null) }
+            }
+        }
+
+        /** Google Maps (the website) at a place, in the given rectangle of the page; "" closes it. */
+        @JavascriptInterface
+        fun gmap(url: String, l: Double, t: Double, r: Double, b: Double, dpr: Double) {
+            if (url.isNotEmpty() && !url.startsWith("https://www.google.com/maps/")) return
+            main.post {
+                if (url.isEmpty()) { android.webkit.CookieManager.getInstance().flush(); gmap?.let { rootView.removeView(it); it.destroy() }; gmap = null; return@post }
+                val v = gmap ?: WebView(this@HomeActivity).also { w ->
+                    w.settings.javaScriptEnabled = true
+                    w.settings.domStorageEnabled = true
+                    w.settings.setGeolocationEnabled(false)
+                    w.settings.setSupportMultipleWindows(false)
+                    w.webViewClient = object : WebViewClient() {
+                        // "Open in the app" links (intent:, geo:) would throw the user out of Car home.
+                        override fun shouldOverrideUrlLoading(view: WebView, req: android.webkit.WebResourceRequest) = req.url.scheme != "https"
+                    }
+                    gmap = w; rootView.addView(w)
+                }
+                if (v.tag != url) { v.tag = url; v.loadUrl(url) }
+                val rect = rectOf(l, t, r, b, dpr)
+                v.layoutParams = android.widget.FrameLayout.LayoutParams(rect.width(), rect.height()).apply { leftMargin = rect.left; topMargin = rect.top }
+            }
         }
 
         /** Panel closed: the window beside the map goes behind Car home again. */

@@ -22,6 +22,7 @@ object OfflinePois {
         "playground" to "🛝", "picnic" to "🧺", "beach" to "🏖️",
         "works" to "🏭", "power" to "⚡", "quarry" to "⛏️", "dam" to "🌊", "bridge" to "🌉",
         "airport" to "✈️", "castle" to "🏰", "viewpoint" to "⛰️", "lighthouse" to "🗼", "parking" to "🅿️",
+        "pastry" to "🧁", "fastfood" to "🍔", "bazaar" to "🏮", "mall" to "🏬",
     )
     val LABEL = mapOf(
         "fuel" to "Diesel", "rest" to "Rest area / services", "toilets" to "Toilets", "water" to "Drinking water", "grocery" to "Grocery",
@@ -29,6 +30,7 @@ object OfflinePois {
         "playground" to "Playground", "picnic" to "Picnic site", "beach" to "Beach",
         "works" to "Factory", "power" to "Power plant", "quarry" to "Quarry", "dam" to "Dam", "bridge" to "Bridge",
         "airport" to "Airport", "castle" to "Castle", "viewpoint" to "Viewpoint", "lighthouse" to "Lighthouse", "parking" to "Parking",
+        "pastry" to "Patisserie / sweets", "fastfood" to "Fast food", "bazaar" to "Bazaar", "mall" to "Shopping mall",
     )
 
     /**
@@ -128,6 +130,35 @@ object OfflinePois {
         }
         // Border areas: the same object can be in two countries' extracts.
         return out.distinctBy { it.osm }.sortedBy { it.distM }.take(limit)
+    }
+
+    /**
+     * For Car home's Explore: the [per] places of each of [layers] nearest to the box's middle, with everything the pack
+     * knows (opening hours, side of the motorway, address: packs from 2026-12-22 on; older ones leave those out).
+     */
+    fun explore(ctx: Context, s: Double, n: Double, w: Double, e: Double, layers: Collection<String>, per: Int): org.json.JSONArray {
+        val out = org.json.JSONArray(); val seen = HashSet<String>()
+        val la = (s + n) / 2; val lo = (w + e) / 2; val k = cos(Math.toRadians(la)).let { it * it }
+        for (cc in OfflinePacks.COUNTRIES.keys) {
+            val db = synchronized(this) { db(ctx, cc) } ?: continue
+            runCatching {
+                val full = db.rawQuery("PRAGMA table_info(poi)", null).use { c -> var f = false; while (c.moveToNext()) if (c.getString(1) == "hours") f = true; f }
+                for (layer in layers) db.rawQuery(
+                    "SELECT osm, lat, lng, name, brand, info${if (full) ", sub, hours, road, addr, web" else ""} FROM poi WHERE layer = ? AND lat BETWEEN ? AND ? AND lng BETWEEN ? AND ? " +
+                        "ORDER BY (lat - $la) * (lat - $la) + (lng - $lo) * (lng - $lo) * $k LIMIT ${per.coerceIn(1, 200)}",
+                    arrayOf(layer, s.toString(), n.toString(), w.toString(), e.toString()),
+                ).use { c ->
+                    while (c.moveToNext()) {
+                        if (!seen.add(c.getString(0))) continue // border areas are in two packs
+                        val o = org.json.JSONObject().put("osm", c.getString(0)).put("layer", layer).put("cc", cc).put("lat", c.getDouble(1)).put("lng", c.getDouble(2))
+                            .put("name", c.getString(3)).put("brand", c.getString(4)).put("info", c.getString(5)).put("label", LABEL[layer] ?: layer)
+                        if (full) { o.put("sub", c.getString(6)).put("hours", c.getString(7)).put("addr", c.getString(9)).put("web", c.getString(10)); if (!c.isNull(8)) o.put("road", c.getInt(8)) }
+                        out.put(o)
+                    }
+                }
+            }
+        }
+        return out
     }
 
     /** Places of [layers] inside a box (the visible map), at most [perLayer] of each. */

@@ -179,6 +179,16 @@ class HomeLink : ContentProvider() {
                 }
             }
             // Car home's own events (which way the primary app was placed, …) in Dock's debug log.
+            // Explore: "south north west east perLayer layer,layer…" → places with opening hours (OfflinePois.explore).
+            "explore" -> {
+                val a = arg.orEmpty().split(' ')
+                val b = a.take(4).mapNotNull { it.toDoubleOrNull() }
+                if (a.size == 6 && b.size == 4) {
+                    val known = a[5].split(',').filter { it in OfflinePois.ICON }
+                    out.putString("json", OfflinePois.explore(app, b[0], b[1], b[2], b[3], known, a[4].toIntOrNull() ?: 60).toString())
+                    out.putBoolean("packs", OfflinePois.available(app))
+                }
+            }
             // MapPal's address and the car's dock token: Car home syncs its radio taste and drives with MapPal.
             "api" -> {
                 val p = Prefs(app)

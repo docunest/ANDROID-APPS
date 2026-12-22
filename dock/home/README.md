@@ -42,7 +42,7 @@ draws and shows "Dock not reachable".
    from 3-min keeps and early skips, ICY song titles, recording with the 3-minute rule, 4 GB cap
    (oldest out), Offline mode in dead zones, background recording of favourites only on unmetered
    non-iPhone Wi-Fi, media session for the steering wheel (keys seen are listed in Settings).
-4. **Bookmarks** (Dock's places), **Explore** (Dock's offline POIs, Google Maps beside the map),
+4. **Bookmarks** (Dock's places), **Explore** (what's ahead and open: see below),
    **Video** (map shrinks, real m.youtube.com, other video apps beside), **What's here** (Wikipedia
    around the car, one sentence each), **Apps** with edit mode (hide/reorder) and **Car home
    settings** as one of the apps.
@@ -76,8 +76,17 @@ draws and shows "Dock not reachable".
 - Bookmarks filter by kind (campsites, grocery, …); Explore offers one "Download now" when offline
   places are missing.
 
-- Explore: a map of what's around (OSM with the offline places); the **G** button swaps it for Google
-  Maps in the same spot, and a row's G shows that place there.
+- **Explore** (`explore.js`, rules in `ExploreRule.kt` and `Hours.kt`, both unit-tested): four tabs.
+  Pit stops (default), Snack and Shopping show about 30 min ahead at the current pace (city 12 km, country road
+  32 km, motorway 52 km; twice as far, up to two times, while nothing usable is found), along the route or in the
+  driving direction. Usable = open **on arrival** (closing within 15 min counts as closed), in that country's time;
+  public holidays the hours don't mention are "unknown", never "open". Hours unknown, the other side of the motorway
+  (OSM `road` bearing in the packs) and closed places are folded below. Small shops only when nothing bigger is
+  usable. The Explore tab: 50 km around the destination or the car, checked places by score.
+  Places = Dock's offline packs (HomeLink `explore`) + what assistants checked (`Explore.kt` ↔ MapPal
+  `/api/dock/explore`, kept in `files/explore.json`; ✓ in the list). To refill: skill `explore-index`, "index now" or
+  "index this area". A tapped place shows the week's hours; with Waze small, Google Maps opens in a third column
+  (loaded only for a chosen place, to save data; it asks its cookie question once).
 - Keyboard: Dock's side-panel keyboard moved here (`keyboard/`, owner: "only in v2"). Car home
   switches to it once by itself (through Dock's root) and gives it the car's controller log for the
   iDrive; Car home settings → Keyboard switches back. Dock no longer has a keyboard.

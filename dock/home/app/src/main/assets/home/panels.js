@@ -2,7 +2,7 @@
    Same layout as Apps: the menu strip and the map stay; big rows, nearest first, no typing. */
 'use strict';
 var Panels = (function () {
-  var data = {}, loading = {}, sel = null, exploreKind = 'all', packs = null, packsAsked = 0;
+  var data = {}, loading = {}, sel = null, packs = null, packsAsked = 0;
   function load(name) { if (!Host || loading[name]) return; loading[name] = 1; Host.panelLoad(name); }
   function bodyRect() { return $('panelBody').getBoundingClientRect(); }
   function dist(lat, lng) {
@@ -234,81 +234,9 @@ var Panels = (function () {
     body.addEventListener('touchmove', function (e) { if (PV.hold && PV.hold.on && e.cancelable) e.preventDefault(); }, { passive: false });
   })();
 
-  // ---- Explore: Dock's offline POI index, nearest first; Google Maps side by side ----
-  var KINDS = [['all', 'All'], ['fuel', 'Diesel'], ['food', 'Shops & services'], ['camper', 'Camper & WC'], ['kids', 'Kids'], ['cool', 'Cool stuff']];
-  var KIND_LAYERS = { fuel: ['fuel'], food: ['grocery', 'rest'], camper: ['aire', 'dump', 'toilets', 'water'], kids: ['playground', 'picnic', 'beach'], cool: ['castle', 'viewpoint', 'lighthouse', 'dam', 'bridge', 'works', 'power', 'quarry', 'airport'] };
-  // Explore: a map of what's around (OpenStreetMap tiles with the offline places, or Google Maps
-  // in the same spot: the G icon swaps them) and the list below, nearest first.
-  var exGoogle = false, exGoogleAt = null;
+  // Icons that swap a map for Google Maps and back (What's here). Explore itself is explore.js.
   var G_ICON = '<span style="font-family:Barlow Condensed,sans-serif;font-size:30px;font-weight:600;color:#4285F4">G</span>';
   var OSM_ICON = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#3DDC97" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z M9 3v15 M15 6v15"></path></svg>';
-  function exRect() { var el = $('exMap'); if (!el) return null; var r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom, window.devicePixelRatio || 1]; }
-  function exShowGoogle(name, lat, lng) {
-    var r = exRect(); if (!r || !Host) return;
-    exGoogle = true; exGoogleAt = [name, lat, lng];
-    Host.mapsBeside.apply(Host, [name, lat, lng].concat(r));
-  }
-  function exDrawMap(list) {
-    var el = $('exMap'); if (!el || !H.pos || exGoogle) return;
-    var pts = list.slice(0, 25).concat([{ lat: H.pos[0], lng: H.pos[1] }]);
-    var la0 = 90, la1 = -90, lo0 = 180, lo1 = -180;
-    pts.forEach(function (p) { la0 = Math.min(la0, p.lat); la1 = Math.max(la1, p.lat); lo0 = Math.min(lo0, p.lng); lo1 = Math.max(lo1, p.lng); });
-    var z = 16;
-    while (z > 8 && (lon2x(lo1, z) - lon2x(lo0, z) > el.clientWidth - 60 || lat2y(la0, z) - lat2y(la1, z) > el.clientHeight - 60)) z--;
-    var m = drawTiles(el, z, (lon2x(lo0, z) + lon2x(lo1, z)) / 2, (lat2y(la0, z) + lat2y(la1, z)) / 2);
-    var svg = '';
-    list.slice(0, 25).forEach(function (p, i) {
-      var q = m.p(p.lat, p.lng);
-      svg += '<circle cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="17" fill="#0B1017" stroke="#F2C46B" stroke-width="3"></circle><text x="' + q[0].toFixed(1) + '" y="' + (q[1] + 7).toFixed(1) + '" font-size="18" text-anchor="middle">' + p.icon + '</text>';
-    });
-    var c = m.p(H.pos[0], H.pos[1]);
-    svg += '<circle cx="' + c[0] + '" cy="' + c[1] + '" r="20" fill="#2E8BFF" opacity="0.25"></circle><circle cx="' + c[0] + '" cy="' + c[1] + '" r="9" fill="#FFFFFF" stroke="#2E8BFF" stroke-width="4"></circle>';
-    m.svg.innerHTML = svg;
-  }
-  PANELS.Explore = {
-    title: 'Explore',
-    enter: function () { exGoogle = false; exGoogleAt = null; loading.explore = 0; delete data.explore; load('explore'); },
-    leave: function () { if (Host) Host.closeBeside(); exGoogle = false; },
-    tools: function () {
-      return '<button class="chip" data-gmap="1" aria-label="' + (exGoogle ? 'Back to the OpenStreetMap map' : 'Show Google Maps here') + '" style="width:56px;padding:0;justify-content:center;border-color:#2E8BFF">' + (exGoogle ? OSM_ICON : G_ICON) + '</button>' +
-        KINDS.map(function (k) { return '<button class="chip" data-kind="' + k[0] + '" style="border-color:' + (exploreKind === k[0] ? '#2E8BFF' : 'rgba(255,255,255,0.14)') + '">' + k[1] + '</button>'; }).join('');
-    },
-    onTool: function (e) {
-      if (e.target.closest('[data-gmap]')) {
-        if (exGoogle) { exGoogle = false; if (Host) Host.closeBeside(); renderPanel(); }
-        else if (H.pos) { renderPanel(); setTimeout(function () { exShowGoogle('Here', H.pos[0], H.pos[1]); renderPanel(); }, 50); }
-        return;
-      }
-      var b = e.target.closest('[data-kind]'); if (b) { exploreKind = b.getAttribute('data-kind'); renderPanel(); }
-    },
-    render: function (body) {
-      var d = data.explore;
-      if (!H.pos) { body.innerHTML = wait("Waiting for the car's position…"); return; }
-      var list = (d || []).filter(function (p) { return exploreKind === 'all' || KIND_LAYERS[exploreKind].indexOf(p.layer) >= 0; })
-        .map(function (p) { p.m = dist(p.lat, p.lng); return p; }).sort(function (a, b) { return a.m - b.m; }).slice(0, 120);
-      var below;
-      if (d === undefined) below = wait('Looking in the offline map data…');
-      else if (d === null) below = wait("Dock isn't answering, so its offline places can't be read.");
-      else if (!d.length) { below = packsView(); askPacks(); }
-      else if (!list.length) below = wait('Nothing of this kind within 25 km.');
-      else below = '<div class="vg8">' + list.map(function (p, i) {
-        return '<div class="row"><button class="main" data-nav="' + i + '"><span class="t ell">' + p.icon + ' ' + esc(p.title) + '</span><span class="i ell">' + esc([where(p.lat, p.lng), p.label, p.info].filter(Boolean).join(' · ')) + '</span></button>' +
-          '<button class="chip" data-maps="' + i + '" aria-label="Show in Google Maps" style="width:56px;padding:0;justify-content:center">' + G_ICON + '</button></div>';
-      }).join('') + '</div>';
-      // The map keeps its element across renders, so the Google Maps window above it stays put.
-      if (!$('exMap')) body.innerHTML = '<div style="display:flex;flex-direction:column;height:100%"><div id="exMap" class="osm" style="flex:0 0 55%;border-radius:16px"></div><div id="exList" class="scrolly" style="flex:1;min-height:0;margin-top:10px"></div></div>';
-      $('exList').innerHTML = below;
-      if (exGoogle) $('exMap').innerHTML = '<div class="empty">Google Maps…</div>'; else { $('exMap').removeAttribute('data-k'); exDrawMap(list); }
-      PANELS.Explore.list = list;
-    },
-    onClick: function (e) {
-      var b = e.target.closest('button'); if (!b || !Host) return; var list = PANELS.Explore.list || [];
-      if (b.hasAttribute('data-dl')) { Host.dockDo('packsInstall'); packs = null; packsAsked = 0; askPacks(); renderPanel(); return; }
-      var p = list[+(b.getAttribute('data-nav') || b.getAttribute('data-maps'))]; if (!p) return;
-      if (b.hasAttribute('data-nav')) { Host.navigate(p.title, '', p.lat, p.lng); closePanel(); }
-      else { exShowGoogle(p.title, p.lat, p.lng); renderPanel(); }
-    }
-  };
 
   // No offline places here: say what's missing and offer one button (Dock downloads them).
   function askPacks() { var now = Date.now(); if (Host && now - packsAsked > 2000) { packsAsked = now; Host.dockLoad('packs'); } }
@@ -558,9 +486,10 @@ var Panels = (function () {
   };
 
   return {
-    sentLinks: sentLinks,
+    sentLinks: sentLinks, fitView: fitView, packsView: packsView, askPacks: askPacks,
+    packsInstall: function () { Host.dockDo('packsInstall'); packs = null; packsAsked = 0; askPacks(); },
     /** The zones changed size: Bookmarks may get or lose its map. */
-    resize: function () { if (S.panel === 'Bookmarks' && !PV.p) { BV.v = null; renderPanel(); } },
+    resize: function () { Explore.resize(); if (S.panel === 'Bookmarks' && !PV.p) { BV.v = null; renderPanel(); } },
     /** Back key: a held place's map goes first. */
     closePlace: function () { if (!PV.p) return false; pvClose(); return true; },
     /** From the radio's Videos list: open Video and play it there. */
@@ -568,9 +497,7 @@ var Panels = (function () {
     onPacks: function (p) {
       var was = packs && (packs.busy || packs.progressCc);
       packs = p;
-      if (S.panel !== 'Explore') return;
-      if (was && p && !p.busy && !p.progressCc) { loading.explore = 0; delete data.explore; load('explore'); } // done: look again
-      renderPanel();
+      if (S.panel === 'Explore') Explore.onPacks(!!was && !!p && !p.busy && !p.progressCc);
     },
     onData: function (name, json) {
       loading[name] = 0;
@@ -580,7 +507,7 @@ var Panels = (function () {
     onHost: function () {
       if (S.panel === 'Bookmarks' && $('bmMap') && BV.key !== bmPosKey()) bmDraw();
       if (S.panel === 'Settings' && Date.now() % 3000 < 1000) renderPanel();
-      if (S.panel === 'Explore' && data.explore && !data.explore.length) askPacks();
+      Explore.poll();
       if (S.panel === "What's here") PANELS["What's here"].tick();
     }
   };
