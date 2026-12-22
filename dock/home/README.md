@@ -93,6 +93,12 @@ draws and shows "Dock not reachable".
 - Keyboard: Dock's side-panel keyboard moved here (`keyboard/`, owner: "only in v2"). Car home
   switches to it once by itself (through Dock's root) and gives it the car's controller log for the
   iDrive; Car home settings → Keyboard switches back. Dock no longer has a keyboard.
+- **Offline maps** (`OfflineMaps.kt`, `OfflineTiles.kt`, rules in `OfflineRule`, tested): OpenStreetMap files per
+  region from mapsforge.org (`assets/offline-maps.json`, listed by `dock/tools/offline-maps/regions.py`), drawn on the
+  unit with mapsforge (LGPL-3.0) whenever there's no internet and no stored tile, for every map in Car home. On
+  Starlink they come by themselves (here, the way ahead, the destination, then all of Spain and Portugal, 1.6 GB);
+  on any other network a card asks first and names the size ("Wait for Starlink" holds for a day). Downloads resume.
+  Settings → Offline maps shows what's there.
 - **Last 5 km** (for the kid): the button on the trip map, or by itself from 5 km before the destination. The map is
   framed once and stands still; the car glides over it and leaves a green trail. ✕ ends it for this destination.
   Dock sends the route's last 6 km with every point (`trip` → `end`), MapPal keeps them to 3 m.

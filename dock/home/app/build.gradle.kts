@@ -55,6 +55,9 @@ android {
 }
 
 dependencies {
+    // Draws map tiles from offline OpenStreetMap files (LGPL-3.0, used unmodified).
+    for (m in listOf("mapsforge-core", "mapsforge-map", "mapsforge-map-reader", "mapsforge-map-android", "mapsforge-themes"))
+        implementation("org.mapsforge:$m:0.25.0") { exclude(group = "net.sf.kxml") } // Android has its own XML parser
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20261213") // Android's own is an empty stub in unit tests
 }

@@ -26,6 +26,8 @@ object TileCache {
     private const val CAP_BYTES = 300L * 1024 * 1024
     private val rx = Regex("^https://tile\\.openstreetmap\\.org/(\\d+)/(\\d+)/(\\d+)\\.png$")
     @Volatile private var ua = "DockCarHome"
+    /** False when Dock's internet check failed. */
+    @Volatile var online = true
     @Volatile private var dir: File? = null
     @Volatile private var lastPrune = 0L
     @Volatile private var prefetchedFor = ""
@@ -53,7 +55,9 @@ object TileCache {
         val (z, x, y) = m.destructured
         val f = file(z.toInt(), x.toInt(), y.toInt()) ?: return null
         val fresh = f.exists() && System.currentTimeMillis() - f.lastModified() < FRESH_MS
-        val bytes = if (fresh) f.readBytes() else fetch(url, f) ?: f.takeIf { it.exists() }?.readBytes() ?: return null
+        // Without internet no waiting for a timeout on every tile: the stored one, else drawn from the offline map.
+        val bytes = if (fresh) f.readBytes() else (if (online) fetch(url, f) else null) ?: f.takeIf { it.exists() }?.readBytes()
+            ?: OfflineTiles.png(z.toInt(), x.toInt(), y.toInt()) ?: return null
         return WebResourceResponse("image/png", null, ByteArrayInputStream(bytes))
     }
 

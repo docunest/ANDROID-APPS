@@ -283,6 +283,7 @@ class HomeActivity : Activity() {
         return sp.getString("campId", null)?.let { it to sp.getLong("campAt", 0L) }
     }
 
+    private val offline by lazy { OfflineMaps(applicationContext).also { m -> m.onChange = { OfflineTiles.open(application, m.installed()) }; m.onChange?.invoke() } }
     private val explore by lazy { Explore(this) }
     private val exploreIo by lazy { Handler(HandlerThread("home-explore").apply { start() }.looper) }
     @Volatile private var exploreTrip: Explore.Trip2? = null
@@ -367,6 +368,18 @@ class HomeActivity : Activity() {
             s.put("pos", JSONArray().put(loc.latitude).put(loc.longitude).put(if (loc.hasBearing()) loc.bearing.toDouble() else JSONObject.NULL))
             s.put("sun", sun(loc.latitude, loc.longitude, now))
         }
+        // Offline maps: what the car's surroundings, the way and the destination need.
+        val ssid = st?.getString("ssid")
+        val online = st == null || (st.getBoolean("wifiConnected") && (!st.containsKey("internet") || st.getBoolean("internet")))
+        TileCache.online = online
+        if (loc != null && pushCount % 5 == 1) {
+            val ends = listOfNotNull(loc.latitude to loc.longitude, dest?.let { it.getDouble("lat") to it.getDouble("lng") })
+            // Only what's still ahead: the route kept in Dock may have begun in another country.
+            val line = dt?.optJSONArray("route")?.takeIf { dest != null }?.let { r -> (0 until r.length()).map { r.getJSONArray(it).let { p -> p.getDouble(0) to p.getDouble(1) } } }.orEmpty()
+            val way = ExploreRule.Way.ahead(line, loc.latitude, loc.longitude)?.let { w -> (0 until w.size step maxOf(1, w.size / 20)).map { w.lat[it] to w.lng[it] } }.orEmpty()
+            offline.tick(ends, way, online, ssid)
+        }
+        s.put("online", online).put("offline", offline.state)
         // Explore: checked places in, position and missing hours out.
         if (loc != null) {
             val line = if (dest != null) dt?.optJSONArray("route")?.let { r -> (0 until r.length()).map { r.getJSONArray(it).let { p -> p.getDouble(0) to p.getDouble(1) } } }.orEmpty() else emptyList()
@@ -680,6 +693,10 @@ class HomeActivity : Activity() {
             val rect = rectOf(l, t, r, b, dpr)
             main.post { if (url.startsWith("https://")) beside.place(rect, FI, Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).setPackage(FI)) else beside.place(rect, FI) }
         }
+
+        /** Answer to "Download the offline map over the iPhone?". */
+        @JavascriptInterface
+        fun offlineAnswer(yes: Boolean) = offline.answer(yes)
 
         /** One of Explore's tabs, off the page's thread; answered with Explore.onData(json). */
         @JavascriptInterface

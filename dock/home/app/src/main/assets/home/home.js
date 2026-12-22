@@ -654,8 +654,19 @@ window.onHost = function (json) {
   pill.classList.toggle('warn', warn); pill.classList.toggle('tight', tight);
   $('wxPillHigh').style.display = warn ? 'flex' : 'none';
   if (warn) { var ht = '<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' + PEAK + '"></path></svg>' + hi.short; if ($('wxPillHigh').getAttribute('data-t') !== ht) { $('wxPillHigh').setAttribute('data-t', ht); $('wxPillHigh').innerHTML = ht; } }
+  offlineAsk();
   if (window.Panels) Panels.onHost(H);
 };
+
+// The offline map for here is missing and the car isn't on Starlink: ask once (an answer holds: yes 3 h, no a day).
+var offHide = 0;
+function offlineAsk() {
+  var o = H.offline, el = $('offAsk'), on = !!o && o.act === 'ask' && Date.now() > offHide, k = on ? o.need.join() + o.needMb : '';
+  if (el.getAttribute('data-k') === k) return; el.setAttribute('data-k', k); el.style.display = on ? 'flex' : 'none'; if (!on) return;
+  el.innerHTML = '<span class="t">Download the offline map?</span><span class="i">' + esc(o.need.slice(0, 3).join(' + ') + (o.need.length > 3 ? ' + ' + (o.need.length - 3) + ' more' : '')) + ' · <b style="color:#F2C46B">' + o.needMb + ' MB of iPhone data</b>. The maps then work without signal. On Starlink it downloads by itself.</span><div class="b"><button class="chip" data-a="0">Wait for Starlink</button><button class="chip go" data-a="1">Download now</button></div>';
+  fixGaps(el);
+}
+$('offAsk').addEventListener('click', function (e) { var b = e.target.closest('[data-a]'); if (!b) return; offHide = Date.now() + 20000; $('offAsk').style.display = 'none'; $('offAsk').setAttribute('data-k', ''); if (Host) Host.offlineAnswer(b.getAttribute('data-a') === '1'); });
 
 // Dock data asked for with Host.dockLoad(name).
 window.onDock = function (name, json) {

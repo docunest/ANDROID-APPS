@@ -476,6 +476,7 @@ var Panels = (function () {
           H.kb && H.kb.ours ? (H.kb.canGoBack ? '<button class="chip" data-s="kbPrev">Previous keyboard</button>' : '') : '<button class="chip" data-s="kbOurs">Use Car home keyboard</button>') +
         row('Steering wheel keys seen', (r.keys || []).slice(-4).join(', ') || 'Press next/previous on the wheel while the radio plays', '') +
         row('Old Dock', 'The previous Dock screen (still runs the floating button, doctors, places)', '<button class="chip" data-s="dock">Open</button>') +
+        row('Offline maps', (function (o) { return !o ? '–' : o.now ? o.now + ' ' + o.pct + ' %' : o.have + ' regions on the unit' + (o.error ? ' · ' + o.error : o.act === 'wait' && o.needMb ? ' · ' + o.need.join(', ') + ' waits for Starlink' : ''); })(H.offline), '') +
         row('Version', 'Car home ' + (H.version || '') + (H.dock && H.dock.reachable ? ' · Dock connected' : ' · Dock not reachable'), '') +
         '<div class="vg8" style="padding:8px 4px"><span class="i" style="font-size:18px;color:#8D9AAB">Log</span>' + (H.log || []).slice(-8).map(function (l) { return '<span style="font-size:18px;color:#8D9AAB" class="ell">' + esc(l) + '</span>'; }).join('') + '</div></div>';
     },
