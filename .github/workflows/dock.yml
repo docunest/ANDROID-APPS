@@ -29,6 +29,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle # else every build downloads all packages, and Maven Central refuses at times (429)
 
       - uses: actions/setup-python@v5
         with:

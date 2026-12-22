@@ -30,6 +30,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle # else every build downloads all packages, and Maven Central refuses at times (429)
 
       - name: Unit tests
         working-directory: dock/home
