@@ -106,8 +106,8 @@ function buildRail() {
 }
 var longPress = null, longFired = false;
 $('rail').addEventListener('pointerdown', function (e) {
+  longFired = false; // also for the other buttons: the first tap after the Home menu was swallowed (2026-12-22)
   var b = e.target.closest('[data-rail="Home"]'); if (!b) return;
-  longFired = false;
   longPress = setTimeout(function () { longFired = true; HomeMenu.show(); }, 800);
 });
 ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { $('rail').addEventListener(ev, function () { clearTimeout(longPress); }); });
