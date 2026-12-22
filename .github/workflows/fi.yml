@@ -1,0 +1,50 @@
+name: FI APK
+
+# FI (fi/): the film player for filmai.in. Main publishes release "fi-v<run>" with fi.apk;
+# the app finds newer ones itself (Updater.kt). Other branches build and test only.
+on:
+  push:
+    paths:
+      - "fi/**"
+      - ".github/workflows/fi.yml"
+      - "!fi/**/*.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fi
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Unit tests
+        working-directory: fi
+        run: ./gradlew testDebugUnitTest --no-daemon
+      - name: Build APK
+        working-directory: fi
+        run: ./gradlew assembleRelease --no-daemon -PbuildNumber=${{ github.run_number }}
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp fi/app/build/outputs/apk/release/app-release.apk fi.apk
+          gh release create "fi-v${{ github.run_number }}" fi.apk --latest=false --target "${{ github.sha }}" \
+            --title "FI 1.${{ github.run_number }}" --notes "FI, the film player for Android phones, tablets and TV boxes. ${{ github.sha }}"
+      - name: Keep only the 10 newest FI releases
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for t in $(gh release list --limit 300 --json tagName --jq '.[].tagName' | grep -E '^fi-v[0-9]+$' | sort -t v -k2 -n -r | tail -n +11); do
+            gh release delete "$t" --cleanup-tag -y || true
+          done
