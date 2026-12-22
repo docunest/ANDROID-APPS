@@ -2,7 +2,7 @@
 import build
 import words
 
-build.is_sweet, build.is_bazaar = words.matcher(words.SWEETS, "es"), words.matcher(words.BAZAAR, "es")
+build.is_sweet, build.is_bazaar = words.matcher(words.SWEETS, "es"), words.bazaar("es")
 L = build.layer_of
 
 # Sweets, chains, bazaars and malls in; restaurants, bars, plain cafés and kebab corners out.
@@ -17,6 +17,16 @@ assert L({"amenity": "fast_food", "cuisine": "ice_cream"}) == "pastry"
 assert L({"shop": "gift", "name": "Bazar Chino"}) == "bazaar"
 assert L({"shop": "gift", "name": "Recuerdos"}) is None
 assert L({"shop": "mall", "name": "Nevada"}) == "mall"
+# Real names around Torrox (owner's drive 2026-12-22: "at least 10 in this city alone").
+for n in ("Wuxu Superestrella", "EM Home Market Chinees", "Merka Euro", "China Home", "Jing Yang Bazar", "Bazar Beijing", "Todo a 100", "Hiper Asia", "Casa Feliz", "Zhen Hua", "百元店"):
+    assert L({"shop": "department_store", "name": n}) == "bazaar" and "Chinese" in build.info_of("bazaar", {"shop": "department_store", "name": n}), n
+assert L({"shop": "clothes", "name": "Moda China"}) == "bazaar" and L({"shop": "toys", "name": "Multiprecio Ana"}) == "bazaar"
+for n in ("Zara", "Mango", "Luna", "Todo Moda", "Quique"): assert L({"shop": "clothes", "name": n}) is None, n
+assert L({"shop": "department_store", "name": "El Corte Inglés", "brand:wikidata": "Q1"}) == "mall"
+assert L({"shop": "supermarket", "name": "Supermercado Oriental"}) == "grocery"
+assert L({"amenity": "fast_food", "name": "McDonald's Nerja"}) == "fastfood" and L({"amenity": "fast_food", "name": "Kebab León"}) is None
+assert not words.pinyin("Taxi Quiosco Maxi Lexus Mexico") and words.pinyin("Xin Xin")
+assert len(words.words_for(words.BAZAAR, "es") | words.split(words.ORIENT) | words.split(words.GENERAL)) >= 400
 
 # Words belong to their country; accents and other alphabets work.
 pt, es, bg, lt = (words.matcher(words.SWEETS, c) for c in ("pt", "es", "bg", "lt"))

@@ -64,7 +64,21 @@ def layer_of(t):
 # Explore's Snack and Shopping tabs (owner 2026-12-22: "patisseries / desserts, fast food chains. We don't go to
 # restaurants"; "groceries, Chinese bazaars, major malls").
 SWEET_CUISINE = {"cake", "dessert", "donut", "ice_cream", "crepe", "waffle", "churro", "pastry", "frozen_yogurt", "chocolate"}
-is_sweet = is_bazaar = lambda name: False  # set for the country in main
+is_sweet = lambda name: False  # set for the country in main
+is_bazaar = lambda names, everything: False
+# A shop that sells a bit of everything: vague words ("Euro Hogar", "Merka") count there. In the others only the sure ones ("Bazar", "Chino").
+EVERYTHING = {"variety_store", "general", "houseware", "household", "gift", "department_store", "yes", "party", "wholesale"}
+OTHER_SHOP = {"kitchen", "interior_decoration", "hardware", "doityourself", "toys", "stationery", "fashion_accessories", "bag", "electronics", "furniture", "clothes", "shoes", "kiosk"}
+
+
+def names_of(t):
+    return [t.get(k) for k in ("name", "brand", "operator", "alt_name", "old_name", "official_name", "name:en", "name:zh", "name:es")]
+
+
+def chinese(t):
+    """A Chinese-run shop by any of its names, wherever the mapper filed it."""
+    s = t.get("shop")
+    return (s in EVERYTHING or s in OTHER_SHOP) and is_bazaar(names_of(t), s in EVERYTHING)
 
 
 def snack_or_shop(t):
@@ -74,9 +88,12 @@ def snack_or_shop(t):
     if g("amenity") == "cafe" and (SWEET_CUISINE & set(re.split(r"[;, ]+", g("cuisine", ""))) or is_sweet(g("name"))): return "pastry"
     if g("amenity") == "fast_food":
         if SWEET_CUISINE & set(re.split(r"[;, ]+", g("cuisine", ""))): return "pastry"
-        return "fastfood" if g("brand") or g("brand:wikidata") else None  # chains only
-    if g("shop") == "variety_store" or (g("shop") in ("general", "houseware", "household", "gift", "department_store") and is_bazaar(g("name"))): return "bazaar"
-    if g("shop") in ("mall", "department_store") and g("name"): return "mall"
+        if is_sweet(g("name")): return "pastry"
+        return "fastfood" if g("brand") or g("brand:wikidata") or words.is_chain(g("name")) else None  # chains only
+    if g("shop") == "variety_store" or chinese(t): return "bazaar"
+    if g("shop") == "mall" and g("name"): return "mall"
+    # A department store of a chain is a major shop; without one it's mostly a local shop for everything.
+    if g("shop") == "department_store" and g("name"): return "mall" if g("brand:wikidata") or g("wikidata") or g("wikipedia") else "bazaar"
     return None
 
 
@@ -180,6 +197,7 @@ def info_of(layer, t):
         h, w = t.get("maxheight", ""), t.get("maxweight", "")
         if num(h) is not None and num(h) < 4.0: bits.append(f"height {h}" + (" m" if re.fullmatch(r"[\d.]+", h) else ""))
         if num(w) is not None and num(w) <= 12: bits.append(f"weight {w}" + (" t" if re.fullmatch(r"[\d.]+", w) else ""))
+    if layer == "bazaar" and chinese(t): bits.append("Chinese bazaar")
     if layer == "power" and t.get("plant:source"): bits.append(t["plant:source"])
     if layer == "rest" and t.get("highway") == "services": bits.append("services")
     if layer == "aire" and t.get("tourism") == "caravan_site": bits.append("aire")
@@ -308,7 +326,7 @@ def zones_of(src):
 
 def build(src, out, country, source_date):
     global is_sweet, is_bazaar
-    is_sweet, is_bazaar = words.matcher(words.SWEETS, country), words.matcher(words.BAZAAR, country)
+    is_sweet, is_bazaar = words.matcher(words.SWEETS, country), words.bazaar(country)
     h = Collect()
     h.apply_file(src, locations=True)
     # Service areas are large; anything else must lie right beside the road.

@@ -1,6 +1,6 @@
 nwr/amenity=fuel,toilets,drinking_water,sanitary_dump_station,parking,cafe,fast_food,ice_cream
 nwr/highway=rest_area,services
-nwr/shop=supermarket,convenience,pastry,confectionery,bakery,ice_cream,chocolate,variety_store,general,houseware,household,gift,mall,department_store
+nwr/shop=supermarket,convenience,pastry,confectionery,bakery,ice_cream,chocolate,variety_store,general,houseware,household,gift,mall,department_store,yes,party,wholesale,kitchen,interior_decoration,hardware,doityourself,toys,stationery,fashion_accessories,bag,electronics,furniture,clothes,shoes,kiosk
 nwr/tourism=caravan_site,camp_site,picnic_site,viewpoint
 w/maxheight
 w/maxweight
