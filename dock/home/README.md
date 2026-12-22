@@ -85,7 +85,10 @@ draws and shows "Dock not reachable".
   usable. The Explore tab: 50 km around the destination or the car, checked places by score.
   Places = Dock's offline packs (HomeLink `explore`) + what assistants checked (`Explore.kt` ↔ MapPal
   `/api/dock/explore`, kept in `files/explore.json`; ✓ in the list). To refill: skill `explore-index`, "index now" or
-  "index this area". A tapped place shows the week's hours; with Waze small, Google Maps opens in a third column
+  "index this area". Chains show their logo (`brands.js` + `brands/`, made by
+  `dock/tools/brand-icons/fetch.py` from `brands.txt`: add a line there for a new chain) and go on the map first.
+  While Explore is open its tabs replace the weather and the pills in the top bar. A tapped place becomes a bar over
+  the map with today's hours (tap it for the week); with Waze small, Google Maps opens beside the map
   (loaded only for a chosen place, to save data; it asks its cookie question once).
 - Keyboard: Dock's side-panel keyboard moved here (`keyboard/`, owner: "only in v2"). Car home
   switches to it once by itself (through Dock's root) and gives it the car's controller log for the

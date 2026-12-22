@@ -169,7 +169,8 @@ object ExploreRule {
         return l.filter { !big || (it.p.sub !in SMALL && it.p.kind != "small_shop") }.sortedWith(compareBy({ it.group }, { rank(it) }))
     }
     /** Kilometres, a little shorter for what somebody checked and found good. */
-    private fun rank(h: Hit) = (if (h.side == "exit") 8.0 else 0.0) + // leaving the motorway costs time
+    private fun rank(h: Hit) = (if (h.p.tab == "shopping" && h.p.brand == null && !h.p.checked) 1.0 else 0.0) + // a known chain before a corner shop
+        (if (h.side == "exit") 8.0 else 0.0) + // leaving the motorway costs time
          h.km * (1 - ((h.p.score ?: 50) - 50).coerceIn(-50, 50) / 150.0) + (if (h.side == "left") 0.5 else 0.0) + (if (h.p.sub == "bakery" && !h.p.checked) 1.0 else 0.0)
 
     /** The Explore tab: about an hour around the destination (or here); checked places by score, then the map's own. */

@@ -238,7 +238,7 @@ function drawTiles(el, z, cx, cy, extra) {
       if (ty < 0 || ty >= n) continue;
       var wx = ((tx % n) + n) % n;
       var l = Math.round(tx * ts - ox), t = Math.round(ty * ts - oy);
-      var at = 'style="left:' + l + 'px;top:' + t + 'px' + (ts === 256 ? '' : ';width:' + (Math.round((tx + 1) * ts - ox) - l) + 'px;height:' + (Math.round((ty + 1) * ts - oy) - t) + 'px') + '">';
+      var at = 'style="left:' + l + 'px;top:' + t + 'px' + ';width:' + (Math.round((tx + 1) * ts - ox) - l + 1) + 'px;height:' + (Math.round((ty + 1) * ts - oy) - t + 1) + 'px' + '">';
       html += '<img alt="" src="https://tile.openstreetmap.org/' + zi + '/' + wx + '/' + ty + '.png" ' + at;
       if (extra) html += '<img alt="" class="rain" src="' + extra.replace('{z}', zi).replace('{x}', wx).replace('{y}', ty) + '" ' + at;
     }

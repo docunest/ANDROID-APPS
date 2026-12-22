@@ -1,0 +1,133 @@
+# slug | domains to take the icon from, best first; or =text,background,ink for a drawn badge ("/" = new line) | kinds: f fuel, g grocery, s snack, b bazaar/mall | words (plain, longest wins)
+repsol|repsol.es,repsol.com|f|repsol
+moeve|moeveglobal.com,moeve.es|f|moeve,cepsa
+bp|bp.com|f|bp
+galp|galp.com|f|galp
+shell|shell.es,shell.com|f|shell
+petronor|=Petro/nor,E2231A,FFFFFF|f|petronor
+ballenoil|ballenoil.es|f|ballenoil
+plenergy|plenergy.com,plenergy.es|f|plenergy,plenoil
+petroprix|petroprix.com|f|petroprix
+avia|=AVIA,D5001C,FFFFFF|f|avia
+q8|q8.it,q8.com|f|q8
+prio|prio.pt|f|prio
+alvesbandeira|alvesbandeira.pt|f|alves bandeira
+total|totalenergies.fr,totalenergies.com|f|totalenergies,total energies,total access,total
+esso|esso.fr,esso.de|f|esso
+eni|eni.com|f|eni,agip,enilive
+ip|gruppoapi.com,ip.gruppoapi.com|f|ip,api ip
+tamoil|tamoil.it,tamoil.com|f|tamoil
+aral|aral.de|f|aral
+jet|jet.de,jet-tankstellen.de|f|jet
+omv|omv.com|f|omv
+mercadona|mercadona.es|g|mercadona
+lidl|lidl.es|g|lidl
+aldi|aldi.es,aldi.de|g|aldi,aldi sud,aldi nord
+dia|=Dia,E3001B,FFFFFF|g|dia,la plaza de dia,maxi dia,dia market
+eroski|eroski.es|g|eroski
+covir|coviran.es|g|coviran
+carrefour|carrefour.es,carrefour.fr|gbf|carrefour
+spar|spar.es,spar-international.com|g|spar,despar,eurospar,interspar
+consum|consum.es|g|consum
+condis|condis.es|g|condis
+alcampo|alcampo.es|gbf|alcampo
+auchan|auchan.pt,auchan.fr|gbf|auchan,my auchan
+bonarea|bonarea.com|gf|bonarea
+ahorramas|ahorramas.com|g|ahorramas
+bm|bmsupermercados.es|g|bm
+gadis|gadisline.com,gadis.es|g|gadis
+caprabo|=Capra/bo,FFFFFF,0B4EA2|g|caprabo
+froiz|froiz.com,froiz.es|g|froiz
+lupa|lupa.com,supermercadoslupa.com|g|lupa
+supercor|supercor.es|g|supercor
+elcorteingles|elcorteingles.es|gb|el corte ingles,hipercor
+suma|suma.es|g|suma
+bonpreu|bonpreuesclat.cat,bonpreu.cat|gf|bonpreu,esclat
+alimerka|alimerka.es|g|alimerka
+eljamon|supermercadoseljamon.com|g|el jamon
+mas|supermercadosmas.com|g|mas
+masymas|=mas y/mas,FFFFFF,D5001C|g|masymas
+charter|=Charter,F28C00,FFFFFF|g|charter
+supeco|supeco.es|g|supeco
+primaprix|primaprix.eu|gb|primaprix
+deza|=Deza,FFFFFF,007A3D|g|deza
+pingodoce|pingodoce.pt|g|pingo doce
+continente|continente.pt|gb|continente
+amanhecer|amanhecer.pt|g|amanhecer
+intermarche|=Inter,E2001A,FFFFFF|gf|intermarche
+minipreco|=Mini/preço,E3001B,FFFFFF|g|minipreco
+meusuper|=meu/super,E2001A,FFFFFF|g|meu super
+leclerc|e.leclerc,e-leclerc.pt|gfb|leclerc,e leclerc
+superu|magasins-u.com,coursesu.com|gf|super u,hyper u,u express,systeme u
+monoprix|=MONO/PRIX,FFFFFF,E2001A|g|monoprix
+casino|=Casino,FFFFFF,007A3D|g|casino,casino shop,petit casino
+franprix|=fran/prix,F26A21,FFFFFF|g|franprix
+netto|netto.fr,netto-online.de|g|netto,netto marken discount
+grandfrais|grandfrais.com|g|grand frais
+biocoop|=bio/coop,FFFFFF,3F8F29|g|biocoop
+picard|picard.fr|g|picard
+conad|conad.it|gf|conad
+coop|coop.it|gf|coop
+esselunga|=Esse/lunga,FFFFFF,D5001C|g|esselunga
+eurospin|eurospin.it|g|eurospin
+md|mdspa.it|g|md
+penny|penny.de,penny.it|g|penny
+pam|pampanorama.it|g|pam
+rewe|rewe.de|g|rewe
+edeka|edeka.de|g|edeka
+kaufland|=Kauf/land,E10915,FFFFFF|g|kaufland
+norma|norma-online.de|g|norma
+burgerking|burgerking.es,bk.com|s|burger king
+mcdonalds|mcdonalds.com,mcdonalds.es|s|mcdonald s,mcdonalds
+telepizza|=Tele/pizza,D5001C,FFFFFF|s|telepizza
+dominos|dominospizza.es,dominos.com|s|domino s,dominos,domino s pizza
+kfc|kfc.es,kfc.com|s|kfc
+tacobell|tacobell.es,tacobell.com|s|taco bell
+popeyes|popeyes.es,popeyes.com|s|popeyes
+subway|=SUB/WAY,008938,FFC600|s|subway
+rodilla|rodilla.es|s|rodilla
+fiveguys|fiveguys.es,fiveguys.com|s|five guys
+goiko|goiko.com|s|goiko
+quick|quick.fr|s|quick
+starbucks|starbucks.es,starbucks.com|s|starbucks
+dunkin|dunkin.es,dunkindonuts.com|s|dunkin
+granier|pansgranier.com,granier.es|s|granier
+santagloria|santagloria.com|s|santagloria
+jijonenca|=Jijo/nenca,FFFFFF,B3202C|s|jijonenca
+malvon|malvon.es|s|malvon
+benjerry|benjerry.com|s|ben jerry s,ben and jerry s
+llaollao|llaollaoweb.com|s|llaollao
+manolobakes|manolobakes.com|s|manolo bakes
+padariaportuguesa|apadariaportuguesa.pt|s|a padaria portuguesa
+amorino|amorino.com|s|amorino
+paul|=PAUL,111111,FFFFFF|s|paul
+marieblachere|marieblachere.com|s|marie blachere
+grom|=GROM,FFFFFF,1D3A6B|s|grom
+backwerk|back-werk.de|s|backwerk
+tedi|tedi.com|gb|tedi
+action|action.com|gb|action
+flyingtiger|flyingtiger.com|b|flying tiger
+ikea|ikea.com|b|ikea
+normal|normal.es,normal.dk|gb|normal
+vival|=Vival,FFFFFF,007A3D|g|vival
+proxi|=Proxi,E2001A,FFFFFF|g|proxi,proxim
+utile|=Utile,FFFFFF,007DC5|g|utile
+coccimarket|=Cocci,E2001A,FFFFFF|g|coccimarket,cocci market
+gifi|gifi.fr|gb|gifi
+noz|noz.fr|gb|noz
+vieclaire|lavieclaire.com|g|la vie claire
+jeffdebruges|jeff-de-bruges.com|s|jeff de bruges
+crai|crai.it|g|crai
+ins|insmercato.it|g|in s mercato,in s
+deco|decosupermercati.it,supermercatideco.it|g|deco
+todis|todis.it|g|todis
+famila|famila.it|g|famila
+naturasi|naturasi.it|g|naturasi
+piadineria|lapiadineria.com|s|la piadineria
+coaliment|coaliment.com|g|coaliment
+veritas|veritas.es|g|veritas
+ametller|ametllerorigen.com|g|ametller origen
+dialprix|dialprix.es|g|dialprix
+celeiro|celeiro.pt|g|celeiro
+pans|pansandcompany.com|s|pans company,pans and company
+ozenergia|ozenergia.pt|f|oz energia
