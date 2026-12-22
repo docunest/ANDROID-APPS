@@ -197,7 +197,8 @@ assign maxspeed_explicit =
 
 # docunest: with a caravan small and rough roads are slow, so the way keeps to bigger ones
 assign maxspeed_caravan =
-  switch not caravan 999
+  # Without a caravan 998 or 999 changes nothing, but BRouter only hands over tags the profile looks at (Risk.kt needs them).
+  switch not caravan ( switch or lanes=1|1.5 smoothness=bad 998 999 )
   switch smoothness=very_bad|horrible|very_horrible|impassable 3
   switch smoothness=bad 20
   switch highway=living_street 8

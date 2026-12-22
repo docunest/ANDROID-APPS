@@ -14,8 +14,9 @@ var NavUI = (function () {
     if (cmd === 13 || cmd === 14) return open + '<circle cx="50" cy="50" r="34" stroke-width="9" stroke="#9CC8FF"></circle><text x="50" y="66" fill="#FFFFFF" stroke="none" font-size="46" font-weight="700" text-anchor="middle">' + Math.max(1, Math.abs(exit || 1)) + '</text></svg>';
     if (cmd === 10 || cmd === 11 || cmd === 15) return open + '<path d="M66 90V40a18 18 0 0 0 -36 0V62 M14 48l16 18 16 -18"></path></svg>';
     if (a == null) return open + '<path d="M50 90V14 M26 38l24 -24 24 24"></path></svg>';
-    var r = a * Math.PI / 180, x = 50 + 36 * Math.sin(r), y = 52 - 36 * Math.cos(r), h = function (d) { return (x - 24 * Math.sin(r + d)).toFixed(1) + ' ' + (y + 24 * Math.cos(r + d)).toFixed(1); };
-    return open + '<path d="M50 92V52L' + x.toFixed(1) + ' ' + y.toFixed(1) + ' M' + h(0.7) + 'L' + x.toFixed(1) + ' ' + y.toFixed(1) + 'L' + h(-0.7) + '"></path></svg>';
+    var sharp = Math.abs(a) > 100 ? (a > 0 ? 1 : -1) : 0, x0 = 50 - 20 * sharp, y0 = sharp ? 24 : 52; // a sharp turn needs room beside the stem
+    var r = a * Math.PI / 180, x = sharp ? 50 + 26 * sharp : 50 + 36 * Math.sin(r), y = sharp ? 70 : 52 - 36 * Math.cos(r), h = function (d) { return (x - 24 * Math.sin(r + d)).toFixed(1) + ' ' + (y + 24 * Math.cos(r + d)).toFixed(1); };
+    return open + '<path d="M' + x0 + ' 92V' + y0 + 'L' + x.toFixed(1) + ' ' + y.toFixed(1) + ' M' + h(0.7) + 'L' + x.toFixed(1) + ' ' + y.toFixed(1) + 'L' + h(-0.7) + '"></path></svg>';
   }
   function mText(m) { return m < 1000 ? Math.max(0, Math.round(m / 10) * 10) + ' m' : (m < 9950 ? (m / 1000).toFixed(1) : Math.round(m / 1000)) + ' km'; }
   function place() { var el = $('navView'), mo = curW() >= 1760; el.style.width = curW() + 'px'; el.style.height = (688 - (mo ? 88 : 0)) + 'px'; }

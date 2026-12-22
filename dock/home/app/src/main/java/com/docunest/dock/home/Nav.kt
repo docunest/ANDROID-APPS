@@ -50,16 +50,19 @@ class Nav(private val context: Context, private val offline: OfflineMaps) {
     private fun again() { if (dest != null) redoAt = now() + 1_500 }
     @Volatile private var redoAt = 0L
     /** For the menu behind a long press on Home. */
-    fun menu(to: Dest?): JSONObject = JSONObject().put("on", dest != null).put("to", (dest ?: wanted ?: to)?.title ?: JSONObject.NULL).put("caravan", caravan)
+    fun menu(to: Dest?): JSONObject = JSONObject().put("on", dest != null).put("to", (dest ?: goal(to))?.title ?: JSONObject.NULL).put("caravan", caravan)
         .put("h", rig.heightM).put("b", rig.widthM).put("l", rig.lengthM).put("w", rig.weightT)
     /** Chosen in the menu: no questions about Waze, it was wanted. */
-    fun byHand(to: Dest?) { start(wanted ?: to); if (dest != null) hand = true }
+    fun byHand(to: Dest?) { start(goal(to)); if (dest != null) hand = true }
     @Volatile private var hand = false
+    /** Where Waze is heading; what was sent from here only while Waze is still taking it in, or when it says nothing. */
+    private fun goal(to: Dest?) = if (to == null || now() - wantedAt < 60_000) wanted ?: to else to
+    @Volatile private var wantedAt = 0L
     /** Another place while this navigation runs. */
     fun next() { val h = hand; start(); hand = h }
 
     /** Waze got a destination: maybe the backup is needed. */
-    fun chosen(title: String, lat: Double, lng: Double) { if (lat.isNaN() || lng.isNaN()) return; wanted = Dest(title, lat, lng); offer.chosen("$lat,$lng", now()) }
+    fun chosen(title: String, lat: Double, lng: Double) { if (lat.isNaN() || lng.isNaN()) return; wanted = Dest(title, lat, lng); wantedAt = now(); offer.chosen("$lat,$lng", now()) }
     fun refuse() = offer.refuse()
     fun stay() = offer.stay()
     private fun now() = System.currentTimeMillis()
