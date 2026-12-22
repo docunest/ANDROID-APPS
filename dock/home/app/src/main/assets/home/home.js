@@ -327,7 +327,7 @@ function worldToLatLng(x, y, z) {
 // Light green = every other day and the FindPenguins trips, dark green = earlier today, bright green =
 // since this start of the head unit, blue = the route still to drive. Framed on this start's drive and
 // the route ahead (never all of Europe). History is drawn on a canvas, only when the view or the data changes.
-var path = [], route = [];
+var path = [], route = [], routeEnd = null;
 var travelKey = '';
 var DRV = { p: -1, t: -1, past: [], before: [], boot: [] };
 function decPoly(s) {
@@ -387,13 +387,53 @@ function drawSegs(ctx, segs, m, w, h, color, width) {
 }
 // The owner's own view (dragged or pinched), kept until "Center": {z, cx, cy} in world pixels; null = framed by itself.
 var TV = null, travelView = null;
-mapGestures($('travelMap'), function () { return travelView; }, function (v) { TV = v; $('travelCenter').style.display = 'flex'; drawTravel(true); }, 4, 18);
+mapGestures($('travelMap'), function () { return travelView; }, function (v) { if (LM) { LM.v = v; drawTravel(true); return; } TV = v; $('travelCenter').style.display = 'flex'; drawTravel(true); }, 4, 18);
 $('travelCenter').addEventListener('click', function () { TV = null; $('travelCenter').style.display = 'none'; drawTravel(true); });
+
+// ---- Last 5 km (owner, 2026-12-22: "to show a kid how we drive there"): the map stands still, only the car
+// moves and leaves its green trail, circles through one-way streets and all. By itself from 5 km before the
+// destination; the button starts it earlier or ends it. ----
+var LM = null, LM_KM = 5, lmOff = '';
+function lmDest() { return H.trip && H.trip.dest; }
+function lmKey() { var d = lmDest(); return d ? d.lat.toFixed(4) + ',' + d.lng.toFixed(4) : ''; }
+function metres(a, b) { var k = Math.cos(a[0] * Math.PI / 180), y = (b[0] - a[0]) * 111320, x = (b[1] - a[1]) * 111320 * k; return Math.sqrt(x * x + y * y); }
+function lmStart() {
+  var d = lmDest(), src = routeEnd && routeEnd.length > 1 ? routeEnd : route, line = [], m = 0;
+  for (var i = src.length - 1; i >= 0; i--) { if (line.length) m += metres(src[i], line[0]); if (m > LM_KM * 1000 && line.length > 1) break; line.unshift(src[i]); }
+  LM = { key: lmKey(), line: line, trail: [], v: null, w: 0, lb: null }; TV = null; $('travelCenter').style.display = 'none';
+}
+function lmStop() { LM = null; $('lmCar').style.display = 'none'; }
+/** Every update: starts by itself near the destination, ends when there's a new one, keeps the trail. */
+function lmTick() {
+  var d = lmDest(), left = H.trip && H.trip.leftKm, b = $('lmBtn');
+  if (LM && LM.key !== lmKey() && d) lmStop(); // Waze forgets the destination on arrival: the picture stays then
+  if (!LM && d && left != null && left <= LM_KM && left > 0.15 && lmOff !== lmKey()) lmStart();
+  b.style.display = d || LM ? '' : 'none'; b.classList.toggle('on', !!LM); b.setAttribute('aria-pressed', LM ? 'true' : 'false');
+  b.textContent = LM ? '✕ ' + (left != null ? (left < 0.95 ? Math.round(left * 20) * 50 + ' m' : left.toFixed(1) + ' km') + ' to go' : 'Last 5 km') : '🏁 Last 5 km';
+  $('travelMap').parentNode.classList.toggle('lm', !!LM); // no numbers over the kid's map
+  if (LM && H.pos) { var l = LM.trail[LM.trail.length - 1], p = [H.pos[0], H.pos[1]]; if (!l || metres(l, p) > 4) LM.trail.push(p); }
+}
+$('lmBtn').addEventListener('click', function () { if (LM) { lmOff = LM.key; lmStop(); } else { lmOff = ''; lmStart(); } lmTick(); drawTravel(true); });
+function lmDraw(el, m, z) {
+  var w = el.clientWidth, h = el.clientHeight, P = function (l) { return l.map(function (p, i) { var q = m.p(p[0], p[1]); return (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(' '); };
+  var end = LM.line[LM.line.length - 1] || (lmDest() && [lmDest().lat, lmDest().lng]), e = end && m.p(end[0], end[1]);
+  m.svg.innerHTML = (LM.line.length > 1 ? '<path d="' + P(LM.line) + '" fill="none" stroke="#2E8BFF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"></path>' : '') +
+    (LM.trail.length > 1 ? '<path d="' + P(LM.trail) + '" fill="none" stroke="#39FF6E" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"></path>' : '') +
+    (e ? '<circle cx="' + e[0] + '" cy="' + e[1] + '" r="7" fill="#FFFFFF" stroke="#04060A" stroke-width="3"></circle><text x="' + (e[0] - 6) + '" y="' + (e[1] - 6) + '" font-size="48">🏁</text>' : '');
+  // The car; still outside the picture = at its edge, on the side it will come from.
+  var c = m.p(H.pos[0], H.pos[1]), x = Math.max(44, Math.min(w - 44, c[0])), y = Math.max(60, Math.min(h - 44, c[1])), out = Math.abs(x - c[0]) + Math.abs(y - c[1]) > 60, car = $('lmCar');
+  if (!out) { x = c[0]; y = c[1]; }
+  if (H.pos[2] != null) LM.lb = H.pos[2];
+  var a = out ? Math.atan2(c[0] - x, y - c[1]) * 180 / Math.PI : LM.lb;
+  car.classList.toggle('out', out); car.style.display = 'block'; car.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
+  car.querySelector('i').style.display = a == null ? 'none' : ''; car.querySelector('i').style.transform = 'rotate(' + (a || 0).toFixed(0) + 'deg)';
+}
+
 function drawTravel(force) {
   var el = $('travelMap'); if (!el.clientWidth || !H.pos || S.page !== 0) return;
   loadDrives();
   // Redraw only when something moved (it's on screen all the time).
-  var k = DRV.p + ':' + DRV.t + ':' + route.length + ':' + H.pos[0].toFixed(4) + ':' + H.pos[1].toFixed(4) + ':' + el.clientWidth + ':' + (H.height ? H.height.short : '') + ':' + (TV ? TV.z + ',' + Math.round(TV.cx) + ',' + Math.round(TV.cy) : '');
+  var k = DRV.p + ':' + DRV.t + ':' + route.length + ':' + H.pos[0].toFixed(LM ? 5 : 4) + ':' + H.pos[1].toFixed(LM ? 5 : 4) + ':' + el.clientWidth + ':' + (H.height ? H.height.short : '') + ':' + (TV ? TV.z + ',' + Math.round(TV.cx) + ',' + Math.round(TV.cy) : '');
   if (!force && k === travelKey) return; travelKey = k;
   // Frame: this start's drive + the route left + the car.
   var pts = [[H.pos[0], H.pos[1]]].concat(route);
@@ -404,7 +444,11 @@ function drawTravel(force) {
   // Margins: the stats card covers the bottom ~100 px.
   while (z > 5 && (lon2x(maxLo, z) - lon2x(minLo, z) > el.clientWidth - 100 || lat2y(minLa, z) - lat2y(maxLa, z) > el.clientHeight - 170)) z--;
   var cx = (lon2x(minLo, z) + lon2x(maxLo, z)) / 2, cy = (lat2y(minLa, z) + lat2y(maxLa, z)) / 2 + 50;
-  if (TV) { z = TV.z; cx = TV.cx; cy = TV.cy; }
+  if (LM) {
+    // Framed once (again only when the map's own size changes), then never moved.
+    if (!LM.v || LM.w !== el.clientWidth) { LM.v = Panels.fitView(LM.line.length > 1 ? LM.line : [[H.pos[0], H.pos[1]]].concat(lmDest() ? [[lmDest().lat, lmDest().lng]] : []), el.clientWidth, el.clientHeight, 50, 80, 50, 17); LM.w = el.clientWidth; }
+    z = LM.v.z; cx = LM.v.cx; cy = LM.v.cy;
+  } else if (TV) { z = TV.z; cx = TV.cx; cy = TV.cy; }
   travelView = { z: z, cx: cx, cy: cy };
   var m = drawTiles(el, z, cx, cy), w = el.clientWidth, h = el.clientHeight;
   var ox = cx - w / 2, oy = cy - h / 2, n = Math.pow(2, z) * 256;
@@ -422,6 +466,7 @@ function drawTravel(force) {
     drawSegs(ctx, DRV.before, m, w, h, '#1FA352', 6);
     drawSegs(ctx, DRV.boot, m, w, h, '#39FF6E', 7);
   }
+  if (LM) { lmDraw(el, m, z); return; }
   var c = m.p(H.pos[0], H.pos[1]);
   var lastBoot = DRV.boot.length ? DRV.boot[DRV.boot.length - 1].pts : null, tail = lastBoot ? m.p(lastBoot[lastBoot.length - 1][0], lastBoot[lastBoot.length - 1][1]) : null;
   var rd = route.map(function (p, i) { var q = m.p(p[0], p[1]); return (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(' ');
@@ -563,7 +608,8 @@ function setBars(el, n) { el.classList.remove('lit1', 'lit2', 'lit3'); if (n > 0
 window.onHost = function (json) {
   try { H = JSON.parse(json); } catch (e) { return; }
   if (H.path) path = H.path;
-  if (H.route) { route = H.route; travelKey = ''; }
+  if (H.route) { route = H.route; routeEnd = H.routeEnd || null; travelKey = ''; }
+  lmTick();
   var w = H.wifi || {}, g = H.gps || {};
   Array.prototype.forEach.call(document.querySelectorAll('.wifiIcon'), function (el) { setBars(el, w.bars || 0); });
   Array.prototype.forEach.call(document.querySelectorAll('.gpsIcon'), function (el) { setBars(el, g.bars || 0); });

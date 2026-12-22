@@ -102,6 +102,14 @@ class HomeLink : ContentProvider() {
                         val step = maxOf(1, r.lat.size / 400)
                         val line = org.json.JSONArray()
                         for (i in r.lat.indices) if (i % step == 0 || i == r.lat.size - 1) line.put(org.json.JSONArray().put(r.lat[i]).put(r.lng[i]))
+                        // The last 6 km with every point, for Car home's "Last 5 km" map: thinned out, a town's loops are gone.
+                        val end = java.util.LinkedList<org.json.JSONArray>(); var back = 0.0
+                        for (i in r.lat.indices.reversed()) {
+                            if (i < r.lat.size - 1) back += RouteGeo.distM(r.lat[i], r.lng[i], r.lat[i + 1], r.lng[i + 1])
+                            if (back > 6_000 || end.size > 1500) break
+                            end.addFirst(org.json.JSONArray().put(r.lat[i]).put(r.lng[i]))
+                        }
+                        o.put("end", org.json.JSONArray(end as Collection<*>))
                         o.put("route", line).put("straight", r.straight).put("lengthM", r.lengthM).put("durationS", r.durationS ?: org.json.JSONObject.NULL)
                     }
                     Trip.here(app)?.let { h -> Trip.progress(h.latitude, h.longitude)?.let { p -> o.put("alongM", p.alongM).put("leftM", p.leftM).put("offM", p.offM) } }

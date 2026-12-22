@@ -95,6 +95,14 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .osm img.rain{filter:none;opacity:.75}
 .osm svg{position:absolute;left:0;top:0}
 .osm canvas.trk{position:absolute;left:0;top:0;pointer-events:none}
+.lmbtn{position:absolute;top:12px;right:12px;background:rgba(6,10,16,0.88)}
+.travel.lm .stats{display:none}
+.lmbtn.on{border-color:#39FF6E;color:#39FF6E}
+/* The car on the still map: glides from fix to fix. */
+.lmcar{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;transition:transform 1.1s linear}
+.lmcar span{position:absolute;left:-32px;top:-32px;width:64px;height:64px;box-sizing:border-box;border-radius:50%;background:#FFFFFF;border:5px solid #2E8BFF;font-size:36px;line-height:52px;text-align:center}
+.lmcar i{position:absolute;left:-14px;top:-52px;border-left:14px solid transparent;border-right:14px solid transparent;border-bottom:24px solid #2E8BFF;transform-origin:14px 52px}
+.lmcar.out span{border-color:#F2C46B}
 .poibtn{position:absolute;top:12px;right:12px;width:56px;padding:0;justify-content:center;color:#B6C1CE;display:none}
 .stats{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-wrap:wrap;justify-content:space-between;padding:10px 16px;border-radius:16px;background:rgba(6,10,16,0.88);border:1px solid rgba(255,255,255,0.1)}
 .stat{display:flex;flex-direction:column}

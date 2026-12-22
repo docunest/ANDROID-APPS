@@ -93,6 +93,9 @@ draws and shows "Dock not reachable".
 - Keyboard: Dock's side-panel keyboard moved here (`keyboard/`, owner: "only in v2"). Car home
   switches to it once by itself (through Dock's root) and gives it the car's controller log for the
   iDrive; Car home settings → Keyboard switches back. Dock no longer has a keyboard.
+- **Last 5 km** (for the kid): the button on the trip map, or by itself from 5 km before the destination. The map is
+  framed once and stands still; the car glides over it and leaves a green trail. ✕ ends it for this destination.
+  Dock sends the route's last 6 km with every point (`trip` → `end`), MapPal keeps them to 3 m.
 - Trip map: Driven, Left, trip average (stops included) and 15-min average; no current speed (the car shows it).
 
 - What's here: Wikipedia places with photos plus the "cool stuff" from Dock's offline index

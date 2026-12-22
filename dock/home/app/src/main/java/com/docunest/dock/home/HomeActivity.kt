@@ -358,7 +358,7 @@ class HomeActivity : Activity() {
             .put("dest", dest ?: JSONObject.NULL))
         dt?.optJSONArray("route")?.let { r ->
             val key = "${r.length()} ${r.optJSONArray(0)} ${r.optJSONArray(r.length() - 1)}"
-            if (key != routeKey) { routeKey = key; s.put("route", r) }
+            if (key != routeKey) { routeKey = key; s.put("route", r); s.put("routeEnd", dt?.optJSONArray("end") ?: JSONObject.NULL) }
         } ?: run { if (routeKey != "") { routeKey = ""; s.put("route", JSONArray()) } }
         s.put("restart", JSONObject().put("active", restartAt > 0).put("secs", if (restartAt > 0) (now - restartAt) / 1000 else 0).put("step", restartStep))
         s.put("radio", com.docunest.dock.home.radio.Radio.state())
