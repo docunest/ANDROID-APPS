@@ -23,6 +23,8 @@ Not done:
   (`Upkeep.kt`) took over its clock restore and FindPenguins restart; its GPS log (`/sdcard/gpslog.csv`) ends.
   Remove the script and its lines in `/system/etc/init/wifi-keeper.rc` only once 1.143 is on the car
   (backup in `/data/local/tmp/keeper-backup/`).
-- Dock 1.142 starts with the split-screen service, ~10 s before BOOT_COMPLETED reaches it (`PowerOn` "early").
-  Still to prove on the car: the log line "power-on (early)" and that the KSW launcher doesn't end up in front.
+- Dock 1.142 starts with the split-screen service (`PowerOn` "early"). Proven on the car: Car home 21 s after
+  power-on (34 s before), Waze in its area after ~29 s (38 s before).
+- Waze's destination after a start was sent before there was internet and got lost. Car home 2.73 (`Restore.kt`)
+  waits for internet, GPS and the right date, and drops it within 1 km of the place. Proven on the emulator only.
 - Backup navigation took over by itself in a real drive without internet and offered Waze again afterwards.

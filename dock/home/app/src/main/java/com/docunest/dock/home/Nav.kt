@@ -63,6 +63,8 @@ class Nav(private val context: Context, private val offline: OfflineMaps) {
 
     /** Waze got a destination: maybe the backup is needed. */
     fun chosen(title: String, lat: Double, lng: Double) { if (lat.isNaN() || lng.isNaN()) return; wanted = Dest(title, lat, lng); wantedAt = now(); offer.chosen("$lat,$lng", now()) }
+    /** Something else than this place was chosen last. */
+    fun other(lat: Double, lng: Double): Boolean = wanted?.let { Trip.distanceM(it.lat, it.lng, lat, lng) > 100 } ?: false
     fun refuse() = offer.refuse()
     fun stay() = offer.stay()
     private fun now() = System.currentTimeMillis()

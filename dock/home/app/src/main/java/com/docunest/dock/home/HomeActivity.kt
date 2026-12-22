@@ -199,19 +199,44 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
     /**
      * After a cold start (car switched on) Waze comes up without its route: if Dock knows where the
      * trip was going (Waze's own destination, under 6 h old and not reached), send Waze there again.
+     * Only once Waze can use it ([Restore]): sent without internet it is lost (on the car, 2026-12-22).
      */
     private var routeRestored = false
     private fun restoreRoute() {
         if (routeRestored) return
         routeRestored = true
-        io.postDelayed({
-            val t = DockLink.call(this, "trip")?.getString("json")?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return@postDelayed
-            val d = t.optJSONObject("dest") ?: return@postDelayed
-            if (System.currentTimeMillis() - d.optLong("at") > 6 * 3_600_000L) return@postDelayed
-            if (t.has("leftM") && t.optDouble("leftM") < 300) return@postDelayed
-            HomeLog.add("HOME", "Waze started fresh: back to ${d.optString("title")}")
-            Bridge().navigate(d.optString("title"), "", d.getDouble("lat"), d.getDouble("lng"))
-        }, 6000)
+        io.postDelayed({ restoreStep(android.os.SystemClock.elapsedRealtime(), null) }, 6000)
+    }
+
+    /** Dock has checked that the internet answers ("not checked yet" isn't enough here). */
+    private fun online() = DockLink.status(this)?.let { it.getBoolean("wifiConnected") && it.getBoolean("internet") } ?: false
+
+    private fun restoreStep(since: Long, told: JSONObject?) {
+        val t = DockLink.call(this, "trip")?.getString("json")?.let { runCatching { JSONObject(it) }.getOrNull() }
+        val d = t?.optJSONObject("dest") ?: return
+        // Another destination since the start: that one counts.
+        if (told != null && (navi.other(d.getDouble("lat"), d.getDouble("lng")) || d.optString("title") != told.optString("title"))) return
+        val here = tripWatch.last
+        val step = Restore.step(
+            System.currentTimeMillis(), d.optLong("at"), online(), here != null && !here.isFromMockProvider,
+            here?.let { Trip.distanceM(it.latitude, it.longitude, d.getDouble("lat"), d.getDouble("lng")) },
+            android.os.SystemClock.elapsedRealtime() - since,
+        )
+        when (step) {
+            Restore.Step.DROP -> HomeLog.add("HOME", "Waze started fresh: ${d.optString("title")} is reached or old, not sent again")
+            Restore.Step.SEND -> {
+                HomeLog.add("HOME", "Waze started fresh: back to ${d.optString("title")}")
+                Bridge().navigate(d.optString("title"), "", d.getDouble("lat"), d.getDouble("lng"))
+            }
+            Restore.Step.WAIT -> {
+                if (told == null) {
+                    HomeLog.add("HOME", "Waze started fresh: ${d.optString("title")} waits for internet and GPS")
+                    // No internet: the page can offer the backup navigation there meanwhile.
+                    navi.chosen(d.optString("title"), d.getDouble("lat"), d.getDouble("lng"))
+                }
+                io.postDelayed({ restoreStep(since, d) }, 3000)
+            }
+        }
     }
 
     private val kbId by lazy { android.content.ComponentName(this, com.docunest.dock.home.keyboard.DockKeyboard::class.java).flattenToShortString() }
