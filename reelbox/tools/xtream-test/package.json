@@ -1,0 +1,15 @@
+{
+  "name": "xtream-test",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Local test client: what an Xtream server sends, and which versions of each video it has",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "hls.js": "^1.7.5",
+    "mediainfo.js": "^0.3.9"
+  }
+}

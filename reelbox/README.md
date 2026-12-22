@@ -68,6 +68,9 @@ XTREAM_URL=http://localhost:9090 npm run dev     # app on http://localhost:5173
 
 Point `XTREAM_URL` at your real server to use your own library.
 
+To see what a server sends and compare the versions of each video, use the local test page in
+[`tools/xtream-test`](tools/xtream-test/README.md).
+
 ## Install on each device
 
 ### MacBook — web app
