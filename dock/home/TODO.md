@@ -28,3 +28,10 @@ Not done:
 - Waze's destination after a start was sent before there was internet and got lost. Car home 2.73 (`Restore.kt`)
   waits for internet, GPS and the right date, and drops it within 1 km of the place. Proven on the emulator only.
 - Backup navigation took over by itself in a real drive without internet and offered Waze again afterwards.
+
+## Asked for by the owner, not built yet
+
+- **Starlink switch belongs in Car home** (voice, 2026-12-22: "move switch to Starlink car app if it's not in car app").
+  Checked 2026-12-23: by hand it's there already (Wi-Fi page: tap Starlink in the list of networks in range, `wifi.js` "join").
+  Not there: the question "switch to Starlink / back to the iPhone?", which is still a card Dock draws over the screen
+  (`WifiAsk`, `WifiPrefer`). Move that card into Car home; Dock keeps only the work behind it (root).
