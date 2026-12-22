@@ -106,6 +106,11 @@ draws and shows "Dock not reachable".
   by itself. No traffic, no street names. Road data (`files/road/*.rd5`, 5° squares from brouter.de, about 415 MB for
   Spain and Portugal) downloads with the offline maps, by the same rules, and first. Rules in `Guide`, `Course` and
   `BackupOffer` are pure and tested (`GuideTest.kt`). R8: `KinematicModel` must be kept, the profile names it.
+- **Load and task manager** (`Load.kt`, `load.js`; Dock's `Tasks.kt`): CPU and memory beside the clock, every 4 s;
+  orange when the CPU stays at 85 % or more for four readings, or less than a tenth of the memory is free. A tap
+  lists the running apps (CPU share, own memory) with Stop (two taps), "Free up" (`am kill-all`: only cached
+  background apps) and Restart for the app in the map area. Dock decides what may be stopped: never system apps,
+  Dock or Car home. Needs Dock 138 or newer.
 - **Last 5 km** (for the kid): the button on the trip map, or by itself from 5 km before the destination. The map is
   framed once and stands still; the car glides over it and leaves a green trail. ✕ ends it for this destination.
   Dock sends the route's last 6 km with every point (`trip` → `end`), MapPal keeps them to 3 m.

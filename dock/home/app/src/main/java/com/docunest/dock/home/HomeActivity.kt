@@ -292,6 +292,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
     }
 
     private val offline by lazy { OfflineMaps(applicationContext).also { m -> m.onChange = { OfflineTiles.open(application, m.installed()) }; m.onChange?.invoke() } }
+    private val load by lazy { Load(applicationContext) }
     private val navi by lazy { Nav(applicationContext, offline) }
     private val explore by lazy { Explore(this) }
     private val exploreIo by lazy { Handler(HandlerThread("home-explore").apply { start() }.looper) }
@@ -345,6 +346,8 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         val loc = tripWatch.last
         val avg15 = trip.avg15Kmh(now)
         // Where Waze is heading (Dock reads it from Waze), every 5 s.
+        if (pushCount % 4 == 0) load.tick()
+        s.put("load", load.state)
         if (pushCount++ % 5 == 0) dockTrip = DockLink.call(this, "trip")?.getString("json")?.let { runCatching { JSONObject(it) }.getOrNull() }
         val dt = dockTrip
         val dest = dt?.optJSONObject("dest")
@@ -839,6 +842,27 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
             if (what !in setOf("fixGps", "fixGpsStop", "unpark", "park", "packsInstall", "fixWifi")) return
             HomeLog.add("HOME", "asks Dock: $what")
             io.post { DockLink.call(this@HomeActivity, what) }
+        }
+
+        /** Task manager: the running apps, answered with onDock("tasks", json). */
+        @JavascriptInterface
+        fun tasks() {
+            io.post {
+                val json = runCatching { load.tasks() }.getOrElse { JSONObject().put("error", it.message ?: "?").toString() }
+                main.post { web.evaluateJavascript("window.onDock && onDock('tasks'," + JSONObject.quote(json) + ")", null) }
+            }
+        }
+
+        /** Task manager: stop an app, "" = close what only waits in the background. The app in the map area starts again. */
+        @JavascriptInterface
+        fun taskStop(pkg: String) {
+            if (pkg.isNotEmpty() && pkg == embed.pkg && embed.active) { restartPrimary(); return }
+            HomeLog.add("LOAD", if (pkg.isEmpty()) "free memory" else "stop $pkg")
+            io.post {
+                val ok = (if (pkg.isEmpty()) DockLink.call(this@HomeActivity, "tasksFree") else DockLink.call(this@HomeActivity, "taskStop", pkg))?.getBoolean("ok") ?: false
+                if (!ok) HomeLog.add("LOAD", "not stopped: $pkg")
+                tasks()
+            }
         }
 
         /** The Wi-Fi page's buttons: "join <name>", "kick", "reset", "auto" (Dock's WifiPage). */

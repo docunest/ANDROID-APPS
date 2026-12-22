@@ -258,6 +258,11 @@ class HomeLink : ContentProvider() {
                     out.putString("out", r.orEmpty())
                 }
             }
+            // Car home's load indicator and task manager (Tasks).
+            "cpu" -> { AdbShell.init(app); out.putString("json", Tasks.cpuJson()) }
+            "tasks" -> { AdbShell.init(app); out.putString("json", Tasks.json(app)) }
+            "taskStop" -> { AdbShell.init(app); out.putBoolean("ok", Tasks.stop(app, arg.orEmpty())) }
+            "tasksFree" -> { AdbShell.init(app); out.putBoolean("ok", Tasks.free()) }
             "root" -> {
                 val cmd = arg.orEmpty()
                 val ok = rootAllowed(cmd)

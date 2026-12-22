@@ -374,3 +374,23 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .navinfo b{font-family:'Barlow Condensed',sans-serif;font-size:42px;line-height:1;font-weight:600;color:#3DDC97}
 .navinfo span{font-size:22px;color:#E6ECF3;max-width:100%}
 .navask{z-index:8;border-color:#2E8BFF}
+
+/* Load beside the clock, task manager (load.js) */
+.loadbtn{width:84px;height:60px;flex:none;padding:0;border:none;border-radius:16px;background:transparent;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;font-family:'Barlow Condensed',sans-serif;font-size:20px;line-height:1.2;color:#8D9AAB;white-space:nowrap}
+.loadbtn b{color:#E6ECF3;font-weight:600;font-size:22px}
+.loadbtn b.hot{color:#FF8A3D}
+.statusbar.tight .loadbtn{width:60px;font-size:16px}.statusbar.tight .loadbtn b{font-size:19px}
+.statusbar.tight .pill{padding:0 9px}.statusbar.tight #sndBtn svg{width:24px}.statusbar.tight .clockbtn{padding:0 2px}
+.exmode .loadbtn{display:none}
+.tksum{display:flex;flex-wrap:wrap;font-size:24px;color:#8D9AAB;padding:0 6px 10px}
+.tksum span{margin-right:28px}.tksum b{color:#E6ECF3}.tksum i{font-style:normal;font-size:20px}
+.tknote{font-size:20px;color:#9CC8FF;padding:0 6px 10px}
+.tk{padding:0 10px 0 14px}
+.tk img,.tk .noic{width:44px;height:44px;border-radius:12px;flex:none;font-size:30px;text-align:center;line-height:44px}
+.tk .t{flex:1;min-width:0}
+.tkn{flex:none;width:92px;text-align:right;font-family:'Barlow Condensed',sans-serif;font-size:26px;font-weight:600}
+.tk .chip,.tk .tkno{margin-left:10px}
+.tkn.hot{color:#FF8A3D}
+.tk .chip,.tkno{flex:none;width:136px;justify-content:center;text-align:center;box-sizing:border-box;padding:0}
+.tkno{font-size:18px;color:#8D9AAB}
+.chip.sure{background:#C93A3A;border-color:#FF5A5F;color:#FFFFFF}

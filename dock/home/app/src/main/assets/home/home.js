@@ -660,11 +660,12 @@ window.onHost = function (json) {
   if (window.Radio) Radio.onHost(H);
   // Much higher ground with worse weather ahead: on the pill, instead of the usual when there's no room for both.
   var hi = H.height, pill = $('wxBtn'), warn = !!hi && hi.level === 2, tight = 1744 - curW() < 800;
-  pill.classList.toggle('warn', warn); pill.classList.toggle('tight', tight);
+  pill.classList.toggle('warn', warn); pill.classList.toggle('tight', tight); document.querySelector('#second .statusbar').classList.toggle('tight', tight);
   $('wxPillHigh').style.display = warn ? 'flex' : 'none';
   if (warn) { var ht = '<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' + PEAK + '"></path></svg>' + hi.short; if ($('wxPillHigh').getAttribute('data-t') !== ht) { $('wxPillHigh').setAttribute('data-t', ht); $('wxPillHigh').innerHTML = ht; } }
   offlineAsk();
   if (window.NavUI) NavUI.onHost(H.nav);
+  if (window.LoadUI) LoadUI.onHost(H.load);
   if (window.Panels) Panels.onHost(H);
 };
 
@@ -680,6 +681,7 @@ $('offAsk').addEventListener('click', function (e) { var b = e.target.closest('[
 
 // Dock data asked for with Host.dockLoad(name).
 window.onDock = function (name, json) {
+  if (name === 'tasks') { LoadUI.onTasks(json); return; }
   var d = null; try { d = JSON.parse(json); } catch (e) {}
   if (name === 'gps' && window.GpsUI) GpsUI.onData(d);
   if (name === 'wifi' && window.WifiUI) WifiUI.onData(d);
