@@ -61,6 +61,7 @@ class HomeActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         HomeLog.context = applicationContext
+        Weather.dir = java.io.File(cacheDir, "weather")
         com.docunest.dock.home.radio.Radio.init(this)
         zone = Zone(this)
         tripWatch = TripWatch(this)
@@ -754,25 +755,25 @@ class HomeActivity : Activity() {
             io.post { safePush() }
         }
 
-        /** The weather page's text card for one place (WeatherText). Answered with Wx.onText(key, json). */
-        @JavascriptInterface
-        fun weatherText(lat: Double, lon: Double, key: String) {
+        /** For the weather page: [make]'s JSON to Wx.[to]; "null" = no signal, {"busy": s} = the free limit, again in s seconds. */
+        private fun weather(to: String, key: String, make: () -> String) {
             radioIo.post {
-                val json = runCatching { WeatherText.load(lat, lon, userAgent) }
-                    .getOrElse { HomeLog.add("WX", "text: ${it.javaClass.simpleName} ${it.message}"); if (it is Weather.Busy) "{\"busy\":true}" else "null" }
-                main.post { web.evaluateJavascript("window.Wx && Wx.onText(" + JSONObject.quote(key) + "," + JSONObject.quote(json) + ")", null) }
+                val json = runCatching(make).getOrElse {
+                    HomeLog.add("WX", "$to: ${it.javaClass.simpleName} ${it.message}")
+                    if (it is Weather.Busy) "{\"busy\":${it.waitS}}" else "null"
+                }
+                main.post { web.evaluateJavascript("window.Wx && Wx.$to(" + JSONObject.quote(key) + "," + JSONObject.quote(json) + ")", null) }
             }
         }
 
-        /** The weather page: 7-day grid around a place. Answered with Wx.onData(json). */
+        /** The chart for one place (WeatherText): the forecast, then what five weather services say. */
+        @JavascriptInterface fun weatherText(lat: Double, lon: Double, key: String) = weather("onText", key) { WeatherText.load(lat, lon, userAgent) }
+        @JavascriptInterface fun weatherSources(lat: Double, lon: Double, key: String) = weather("onSources", key) { WeatherText.loadSources(lat, lon, userAgent) }
+
+        /** The map: a grid around a place for [days] days from today. */
         @JavascriptInterface
-        fun weatherLoad(lat: Double, lon: Double, spanLat: Double, spanLon: Double, cols: Int, rows: Int, day: Int) {
-            radioIo.post {
-                val json = runCatching { Weather.grid(lat, lon, spanLat, spanLon, userAgent, cols.coerceIn(4, 24), rows.coerceIn(3, 16), day.coerceIn(0, 13)) }
-                    .getOrElse { HomeLog.add("WX", "grid: ${it.javaClass.simpleName} ${it.message}"); if (it is Weather.Busy) "{\"busy\":true}" else "null" }
-                main.post { web.evaluateJavascript("window.Wx && Wx.onData(" + JSONObject.quote(json) + ")", null) }
-            }
-        }
+        fun weatherLoad(lat: Double, lon: Double, spanLat: Double, spanLon: Double, cols: Int, rows: Int, days: Int, key: String) =
+            weather("onData", key) { Weather.grid(lat, lon, spanLat, spanLon, userAgent, cols.coerceIn(3, 16), rows.coerceIn(3, 12), days.coerceIn(1, 14)) }
 
         /**
          * Long press on Home: restart the primary app (Waze hangs sometimes) and send it back to the

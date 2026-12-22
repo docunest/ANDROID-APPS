@@ -127,18 +127,22 @@ function activeStop() {
 function clampW(w) { w = Math.round(w); return w > 1400 ? 1760 : Math.max(380, Math.min(1160, w)); }
 
 var drag = null;
-/** The handle by the clock; the one in the map-only bar brings the rest back. */
+/** Tap sizes: the smallest where Waze still shows the turn, its distance, street and the one after (measured), and the largest with the status bar beside it. */
+var TAP_SMALL = 400, TAP_BIG = 1160;
+/** The handle by the clock: drag = any size, tap = small or big. The one in the map-only bar brings the rest back. */
 ['gripA', 'gripB'].forEach(function (id) {
   var g = $(id);
   g.addEventListener('pointerdown', function (e) { try { g.setPointerCapture(e.pointerId); } catch (x) {} drag = { x: e.clientX, w: curW(), id: id }; g.classList.add('on'); });
   g.addEventListener('pointermove', function (e) {
-    if (!drag || drag.id !== id) return; S.priW = clampW(drag.w + (e.clientX - drag.x) / scale);
+    if (!drag || drag.id !== id || (!drag.moved && Math.abs(e.clientX - drag.x) < 10)) return; drag.moved = true; S.priW = clampW(drag.w + (e.clientX - drag.x) / scale);
     var now = Date.now(), send = now - (drag.sent || 0) > 200; if (send) drag.sent = now;
     layout(send); // the app's picture follows the finger (stretched); it re-lays itself out when the drag ends
   });
-  function end() { if (!drag || drag.id !== id) return; drag = null; g.classList.remove('on'); save(); layout(true); }
+  function swap() { var w = curW(); S.priW = w < 1760 && w > (TAP_SMALL + TAP_BIG) / 2 ? TAP_SMALL : TAP_BIG; }
+  function end(e) { if (!drag || drag.id !== id) return; if (!drag.moved && e.type === 'pointerup') swap(); drag = null; g.classList.remove('on'); save(); layout(true); }
   g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
   g.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); swap(); save(); layout(true); $('gripA').focus(); return; }
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault(); var w = curW(), left = e.key === 'ArrowLeft';
       S.priW = w >= 1760 ? (left ? 1160 : 1760) : w >= 1160 && !left ? 1760 : clampW(w + (left ? -40 : 40)); save(); layout(true);

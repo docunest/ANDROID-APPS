@@ -104,11 +104,19 @@ draws and shows "Dock not reachable".
 
 - Weather page (2026-12-22): the map fills the page, 500 km across with the route; a tap on Here / Destination goes
   there (50 km), again = back. The next 5 h play in a loop; hold play and slide without lifting = pick a time
-  (days above, hours below). Two days per request, ~90 points (Open-Meteo's free limit counts points: 600/min).
-  24 ticks under the bar = 24 h from now, bright up to the hour shown (+ "in 3 h"); drag the white one to any hour, held
-  at the end the hours move on (14 days). Text = the forecast in
-  numbers over the map (`WeatherText.kt`): 12 h, 3 days (six-hour parts), 7 and 14 days, for the destination, else the
-  car, or whichever marker is tapped; hold the map to drop a pin, drag it, ✕ removes it.
+  (days above, hours below). 24 ticks under the bar = 24 h from now, bright up to the hour shown (+ "in 3 h"); drag
+  the white one to any hour, held at the end the hours move on (14 days). Ticks not loaded yet are hollow and pulse.
+  One request = ~90 points over 1.25x the view, 3 days (14 once a later hour is looked at); small moves don't ask again.
+- Its chart (`WeatherText.kt`, "3 days" button, open by default): temperature, rain, wind for 12 h, 3 days (six-hour
+  parts), 7 and 14 days, fixed height; for the destination, else the car, or whichever marker is tapped; hold the map to
+  drop a pin, drag it, x removes it. Tap a column = that hour on the map. Orange = daylight, blue = night: hour by hour
+  in 12 h / 3 days; in 7 / 14 days two lines each (day: warmest and 1 h before sunset; the night after: warmest and
+  coldest). Dotted = the average of all shown. Answers are kept on disk: 1 h, the source comparison 3 h (`Weather.kept`).
+- Sources: Open-Meteo's "best match" (global ICON, GFS, ECMWF + regional models). Compared with ECMWF, ICON,
+  Meteo-France, GFS and UK Met Office: band on the chart, triangle where they differ (rain 3+ mm and 3x, 5+ degrees,
+  wind 20+ km/h); the source button shows one of them. MET Norway steps in for the chart and the weather pill at
+  Open-Meteo's free limit (429; per address, shared behind iPhone/Starlink): after one, nothing asks until the wait is over.
+- Tap on the handle by the clock: Waze 400 (smallest that still shows turn, distance, street and "and then") or 1160.
 - Heights (`HeightWatch.kt`): forecast and height for points on the route ahead (150 km), or 7 and 15 km around.
   300 m or more of difference with worse weather there = amber on the weather pill, the maps and the weather page;
   the same weather = only told on the maps. Close up in hills the map shows temperature + height per spot.

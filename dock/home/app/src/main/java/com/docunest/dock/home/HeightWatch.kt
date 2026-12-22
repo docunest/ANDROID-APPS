@@ -11,7 +11,7 @@ import kotlin.math.roundToInt
  * "10 km further it's 500 m higher and other weather" (owner, 2026-12-22: 30 m → 560 m in 10 km). Looks at the
  * route ahead (150 km), or all around (7 and 15 km) without one: height and forecast at each point, for when
  * the car would be there. [HeightRule] decides whether that's worth a warning. Open-Meteo gives both, and
- * corrects temperatures for the height. Asked again after 20 min or 5 km.
+ * corrects temperatures for the height. Asked again after an hour or 8 km.
  */
 object HeightWatch {
     /** A place ahead: [km] from here (by road on a route), and its weather around arrival. */
@@ -36,7 +36,7 @@ object HeightWatch {
     fun tick(lat: Double, lng: Double, route: JSONArray?, alongM: Double?, ua: String) {
         val now = System.currentTimeMillis()
         val key = route?.let { "${it.length()}:${it.optJSONArray(it.length() - 1)}" }.orEmpty()
-        if (busy || (now - at < 20 * 60_000L && key == routeKey && Trip.distanceM(lat, lng, lat0, lng0) < 5_000)) return
+        if (busy || (now - at < 60 * 60_000L && key == routeKey && Trip.distanceM(lat, lng, lat0, lng0) < 8_000)) return
         if (now - at < 60_000L && key == routeKey) return // no signal: not every second
         busy = true; at = now; lat0 = lat; lng0 = lng; routeKey = key
         val line = route?.let { r -> (0 until r.length()).map { r.getJSONArray(it).let { p -> p.getDouble(0) to p.getDouble(1) } } }
