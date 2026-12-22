@@ -17,6 +17,9 @@
     <!-- Radio keeps playing while other apps are in front. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Film downloads go on while the screen is off or another app is in front. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Keyboard: the iDrive straight from the car's controller log (granted through Dock's root). -->
     <uses-permission android:name="android.permission.READ_LOGS"
@@ -61,6 +64,7 @@
 
         <!-- A timer or alarm from the clock page is due (Alarms). -->
         <receiver android:name=".AlarmReceiver" android:exported="false" />
+        <service android:name=".fi.DownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service
             android:name=".radio.RadioService"
             android:exported="false"

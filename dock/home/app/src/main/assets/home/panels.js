@@ -285,25 +285,24 @@ var Panels = (function () {
     }).filter(Boolean).sort(function (a, b) { return Math.max(b.opened, b.created) - Math.max(a.opened, a.created); });
   }
 
-  // Video starts with a choice: links sent to the car, websites (YouTube, filmai.in) in a full browser
+  // Video starts with a choice: links sent to the car, YouTube in a full browser, films (FI)
   // here, Chrome beside the map, or a video app.
   var SITES = [{ id: 'youtube', name: 'YouTube', url: 'https://m.youtube.com/', mono: 'Y', color: '#FF6B6B' },
-    { id: 'filmai', name: 'Filmai.in', url: 'https://filmai.in/', mono: 'F', color: '#7FE0F0' }];
-  // filmai.in has its own app (fi/ in this repo): used when it's installed, else the website.
-  var FI = 'com.docunest.fi';
-  function hasFi() { return (data.videoapps || []).some(function (a) { return a.pkg === FI; }); }
-  function fiLink(l) { return hasFi() && /(^|\.)filmai\.in$/.test(l.host || ''); }
+    { id: 'filmai', name: 'FI', url: '', mono: 'F', color: '#7FE0F0' }];
+  // Films of filmai.in: our own player inside Car home (fi/ in the Kotlin code), not the website. It also takes
+  // filmai.in pages, the add-on's address and this car's Kino link when they are sent to the car.
+  function fiLink(l) { return /(^|\.)filmai\.in$/.test(l.host || '') || /\/kino\?(.*&)?t=/.test(l.url || ''); }
   var videoOn = null, videoPending = null;
   function videoRect() { var r = bodyRect(); return [r.left, r.top, r.right, r.bottom, window.devicePixelRatio || 1]; }
   function videoStop() { if (Host) { Host.video(false, 0, 0, 0, 0, 1); Host.closeBeside(); } videoOn = null; }
   /** Play a sent link: YouTube in our browser (wheel keys go to it), anything else in Chrome beside the map. */
   function playLink(l) {
-    videoOn = { name: l.title };
+    videoOn = { name: fiLink(l) ? 'FI' : l.title, id: fiLink(l) ? 'filmai' : '' };
     renderPanel();
     setTimeout(function () {
       if (S.panel !== 'Video' || !Host) return;
       if (l.kind === 'yt') Host.videoOpen.apply(Host, [l.url].concat(videoRect()));
-      else if (fiLink(l)) { Host.video(false, 0, 0, 0, 0, 1); Host.fiBeside.apply(Host, [l.url].concat(videoRect())); }
+      else if (fiLink(l)) { Host.films.apply(Host, [l.url].concat(videoRect())); }
       else { Host.video(false, 0, 0, 0, 0, 1); Host.urlBeside.apply(Host, [l.url].concat(videoRect())); }
     }, 350);
   }
@@ -327,12 +326,12 @@ var Panels = (function () {
       if (videoOn) { body.innerHTML = '<div class="vframe"></div>'; return; }
       var links = sentLinks(data.sent).slice(0, 30);
       PANELS.Video.links = links;
-      var apps = (data.videoapps || []).filter(function (a) { return a.pkg !== 'com.google.android.youtube' && a.pkg !== FI; });
+      var apps = (data.videoapps || []).filter(function (a) { return a.pkg !== 'com.google.android.youtube'; });
       var tile = function (attr, name, mono, color) {
         return '<div class="appt"><button class="open" ' + attr + ' aria-label="Open ' + esc(name) + '"><span class="mono96" style="width:56px;height:56px;border-radius:15px;font-size:28px;background:' + color + '">' + esc(mono) + '</span><span class="nm ell">' + esc(name) + '</span></button></div>';
       };
       body.innerHTML = '<div class="vg12">' +
-        '<div class="appgrid">' + SITES.map(function (s) { return tile('data-site="' + s.id + '"', s.id === 'filmai' && hasFi() ? 'FI' : s.name, s.mono, s.color); }).join('') +
+        '<div class="appgrid">' + SITES.map(function (s) { return tile('data-site="' + s.id + '"', s.name, s.mono, s.color); }).join('') +
         tile('data-chrome="1"', 'Chrome', 'C', '#F2C46B') +
         apps.map(function (a) { return tile('data-app="' + esc(a.pkg) + '"', a.name, a.name.charAt(0), '#9CC8FF'); }).join('') + '</div>' +
         (links.length ? '<span style="font-size:20px;color:#8D9AAB">Sent to the car</span><div class="vg8">' + links.map(function (l, i) {
@@ -347,9 +346,8 @@ var Panels = (function () {
       var site = b.getAttribute('data-site');
       if (site) {
         videoOn = SITES.filter(function (s) { return s.id === site; })[0];
-        if (site === 'filmai' && hasFi()) { videoOn = { name: 'FI' }; renderPanel(); Host.fiBeside.apply(Host, [''].concat(videoRect())); return; }
         renderPanel();
-        setTimeout(function () { if (S.panel === 'Video' && videoOn) Host.videoOpen.apply(Host, [videoOn.url].concat(videoRect())); }, 350);
+        setTimeout(function () { if (S.panel !== 'Video' || !videoOn) return; if (site === 'filmai') Host.films.apply(Host, [''].concat(videoRect())); else Host.videoOpen.apply(Host, [videoOn.url].concat(videoRect())); }, 350);
       } else {
         videoOn = { name: b.querySelector('.nm').textContent }; renderPanel();
         Host.appBeside.apply(Host, [b.getAttribute('data-app')].concat(videoRect()));
@@ -497,7 +495,7 @@ var Panels = (function () {
     sentLinks: sentLinks, fitView: fitView, packsView: packsView, askPacks: askPacks,
     packsInstall: function () { Host.dockDo('packsInstall'); packs = null; packsAsked = 0; askPacks(); },
     /** The zones changed size: Bookmarks may get or lose its map. */
-    resize: function () { Explore.resize(); if (S.panel === 'Bookmarks' && !PV.p) { BV.v = null; renderPanel(); } },
+    resize: function () { Explore.resize(); if (S.panel === 'Video' && videoOn && videoOn.id === 'filmai' && Host) Host.films.apply(Host, [''].concat(videoRect())); if (S.panel === 'Bookmarks' && !PV.p) { BV.v = null; renderPanel(); } },
     /** Back key: a held place's map goes first. */
     closePlace: function () { if (!PV.p) return false; pvClose(); return true; },
     /** From the radio's Videos list: open Video and play it there. */

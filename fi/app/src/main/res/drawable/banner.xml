@@ -1,4 +1,0 @@
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:width="320dp" android:height="180dp"><shape><solid android:color="#101114" /><size android:width="320dp" android:height="180dp" /></shape></item>
-    <item android:width="180dp" android:height="180dp" android:gravity="center" android:drawable="@drawable/fi_mark" />
-</layer-list>

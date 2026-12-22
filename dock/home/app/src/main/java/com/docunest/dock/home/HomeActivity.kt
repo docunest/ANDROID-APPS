@@ -1,7 +1,6 @@
 package com.docunest.dock.home
 
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Rect
@@ -16,6 +15,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.ComponentActivity
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
@@ -29,13 +29,15 @@ import java.util.Calendar
  * Translucent window: the page leaves the primary zone see-through, and the primary app's
  * freeform window sits there ([Zone]).
  */
-class HomeActivity : Activity() {
+class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its lifecycle
     private lateinit var web: WebView
     private lateinit var zone: Zone
     private lateinit var embed: Embed
     /** Second window over the widget pages: Google Maps beside the map (Explore), video apps (Video). */
     private lateinit var beside: Zone
     private var video: WebView? = null
+    /** Video → FI: the films of filmai.in (fi/). */
+    private var films: com.docunest.dock.home.fi.ui.FiView? = null
     private lateinit var rootView: android.widget.FrameLayout
     private var zoneRect: Rect? = null
     private lateinit var tripWatch: TripWatch
@@ -118,6 +120,8 @@ class HomeActivity : Activity() {
         io.post { hiddenApis(); keyboardOnce() }
         embed.onStarted = { restoreRoute() }
         HomeLog.add("HOME", "Car home ${BuildConfig.VERSION_NAME} started")
+        // Film downloads left over from before a restart go on.
+        main.postDelayed({ com.docunest.dock.home.fi.Fi.of(this).startDownloads() }, 30_000)
         FloatButton.start(this) // places one tap away when Waze ends up full screen
     }
 
@@ -135,6 +139,7 @@ class HomeActivity : Activity() {
         FloatButton.homeInFront = false
         main.removeCallbacks(tick)
         tripWatch.save() // keeps counting while another app is in front; stops when Car home closes
+        films?.pause()
         backAfterDvr()
         super.onStop()
     }
@@ -163,6 +168,7 @@ class HomeActivity : Activity() {
         tripWatch.stop()
         tripStarted = false
         videoKeys(false) // the wheel goes back to the radio
+        films?.close()
         if (isFinishing) embed.release() // the app moves back to the main screen by itself
         super.onDestroy()
     }
@@ -258,6 +264,8 @@ class HomeActivity : Activity() {
     /** Back closes the page's open panel; it never leaves Car home by accident. */
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (films?.back() == true) return
+        if (films != null && onBackPressedDispatcher.hasEnabledCallbacks()) { onBackPressedDispatcher.onBackPressed(); return }
         web.evaluateJavascript("window.hostBack && hostBack()", null)
     }
 
@@ -484,6 +492,7 @@ class HomeActivity : Activity() {
 
     /** One wheel key → the YouTube page: its own buttons when it has them, else the video element / keyboard shortcuts. */
     private fun ytKey(code: Int): Boolean {
+        films?.let { return it.key(code) }
         val v = video ?: return false
         if (v.url?.contains("youtube.com") != true) return false
         val js = when (code) {
@@ -506,7 +515,7 @@ class HomeActivity : Activity() {
 
     private fun videoApps(): String {
         val pm = packageManager
-        val known = listOf(FI, "com.google.android.youtube", "org.videolan.vlc", "com.netflix.mediaclient", "com.amazon.avod.thirdpartyclient", "com.disney.disneyplus",
+        val known = listOf("com.google.android.youtube", "org.videolan.vlc", "com.netflix.mediaclient", "com.amazon.avod.thirdpartyclient", "com.disney.disneyplus",
             "tv.twitch.android.app", "com.mxtech.videoplayer.ad", "com.google.android.apps.youtube.kids", "com.teamsmart.videomanager.tv", "app.revanced.android.youtube")
         val arr = JSONArray()
         known.forEach { p -> pm.getLaunchIntentForPackage(p)?.let { arr.put(JSONObject().put("pkg", p).put("name", pm.getApplicationLabel(pm.getApplicationInfo(p, 0)).toString())) } }
@@ -706,17 +715,16 @@ class HomeActivity : Activity() {
             main.post { beside.place(rect, pkg) }
         }
 
-        /** FI, the film app, beside the map; [url] = a filmai.in link to look up there, "" = just open it. */
+        /** Video → FI in the given rectangle of the page; again = a new place or size. [link]: something sent to the car for it, or "". */
         @JavascriptInterface
-        fun fiBeside(url: String, l: Double, t: Double, r: Double, b: Double, dpr: Double) {
-            com.docunest.dock.home.radio.Radio.pause()
-            val rect = rectOf(l, t, r, b, dpr)
-            main.post { if (url.startsWith("https://")) beside.place(rect, FI, Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).setPackage(FI)) else beside.place(rect, FI) }
+        fun films(link: String, l: Double, t: Double, r: Double, b: Double, dpr: Double) {
+            main.post {
+                val rect = rectOf(l, t, r, b, dpr)
+                val v = films ?: com.docunest.dock.home.fi.ui.FiView(this@HomeActivity).also { films = it; rootView.addView(it); videoKeys(true) }
+                v.layoutParams = android.widget.FrameLayout.LayoutParams(rect.width(), rect.height()).apply { leftMargin = rect.left; topMargin = rect.top }
+                if (link.isNotEmpty()) v.open(link)
+            }
         }
-
-        /** Answer to "Download the offline map over the iPhone?". */
-        @JavascriptInterface
-        fun offlineAnswer(yes: Boolean) = offline.answer(yes)
 
         /** One of Explore's tabs, off the page's thread; answered with Explore.onData(json). */
         @JavascriptInterface
@@ -767,6 +775,8 @@ class HomeActivity : Activity() {
                 android.webkit.CookieManager.getInstance().flush()
                 video?.let { rootView.removeView(it); it.destroy() }
                 video = null
+                films?.let { it.close(); rootView.removeView(it) }
+                films = null
                 videoKeys(false)
             }
         }
@@ -962,7 +972,6 @@ class HomeActivity : Activity() {
     companion object {
         const val MAPS = "com.google.android.apps.maps"
         const val CHROME = "com.android.chrome"
-        const val FI = "com.docunest.fi"
         private const val YT_TOGGLE = "(function(){var v=document.querySelector('video');if(!v)return;if(v.paused)v.play();else v.pause();})()"
         private const val YT_NEXT = "(function(){var b=document.querySelector('button[aria-label*=\"Next\" i],.ytp-next-button');" +
             "if(b){b.click();return;}document.dispatchEvent(new KeyboardEvent('keydown',{key:'N',code:'KeyN',shiftKey:true,keyCode:78,bubbles:true}));})()"
