@@ -24,11 +24,22 @@ class GoButtonTest {
         assertNull(GoButton.find(page { _, box -> box(0, 0, 700, 460, blue) }, w, h, 1f)) // all blue is no button
     }
 
-    @org.junit.Test fun `black or one colour isn't a picture yet`() {
-        val black = IntArray(587 * 459) { 0xFF000000.toInt() }
-        org.junit.Assert.assertFalse(GoButton.drawn(black))
-        org.junit.Assert.assertFalse(GoButton.drawn(IntArray(0)))
-        for (i in 0 until black.size / 20) black[black.size / 2 + i] = 0xFF33CCFF.toInt()
-        org.junit.Assert.assertTrue(GoButton.drawn(black))
+    @org.junit.Test fun `a black map with buttons around it isn't a picture yet`() {
+        val w = 587; val h = 459; val px = IntArray(w * h) { 0xFF000000.toInt() }
+        org.junit.Assert.assertFalse(GoButton.drawn(px, w, h))
+        org.junit.Assert.assertFalse(GoButton.drawn(IntArray(0), 0, 0))
+        for (y in h * 6 / 10 until h) for (x in 0 until w) px[y * w + x] = 0xFF2A2F36.toInt() // Waze's search sheet
+        org.junit.Assert.assertFalse(GoButton.drawn(px, w, h))
+        for (y in 0 until h * 6 / 10) for (x in 0 until w) px[y * w + x] = 0xFF1E2A3C.toInt() // its night map
+        org.junit.Assert.assertTrue(GoButton.drawn(px, w, h))
+    }
+
+    @org.junit.Test fun `Waze's logo page isn't the map, a day map with sea is`() {
+        val w = 300; val h = 460
+        fun flat(c: Long) = IntArray(w * h) { c.toInt() }
+        org.junit.Assert.assertFalse(GoButton.drawn(flat(0xFF33CCFF), w, h))
+        org.junit.Assert.assertFalse("dimmed", GoButton.drawn(flat(0xFF195E75), w, h))
+        org.junit.Assert.assertTrue("sea", GoButton.drawn(flat(0xFFAADAFF), w, h))
+        org.junit.Assert.assertTrue("night", GoButton.drawn(flat(0xFF1E2A3C), w, h))
     }
 }

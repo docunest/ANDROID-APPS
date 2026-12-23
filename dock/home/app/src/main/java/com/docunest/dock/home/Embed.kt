@@ -295,11 +295,14 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
     private fun uncover() {
         val p = pkg
         Thread {
-            val from = SystemClock.uptimeMillis()
+            val from = SystemClock.uptimeMillis(); var good = 0
             while (SystemClock.uptimeMillis() - from < 12_000 && p == pkg && hosted) {
                 val w = bufW; val h = bufH
-                if (surface != null && w > 0 && h > 0 && picture(w, h)?.let { GoButton.drawn(it) } == true) break
-                Thread.sleep(100)
+                // Waze shows its logo, then black, the logo again, then the map (pictures on the emulator, 2026-12-23):
+                // the map has to stay for a moment.
+                good = if (surface != null && w > 0 && h > 0 && picture(w, h)?.let { GoButton.drawn(it, w, h) } == true) good + 1 else 0
+                if (good >= 4) break
+                Thread.sleep(120)
             }
             if (p == pkg && hosted) { covered(false); HomeLog.add("ZONE", "$p shows after ${SystemClock.uptimeMillis() - from} ms") }
         }.start()

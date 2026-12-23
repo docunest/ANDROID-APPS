@@ -6,15 +6,17 @@ package com.docunest.dock.home
  * accessibility services nothing of a second display, so it's found by its colour and shape. Pure, tested.
  */
 object GoButton {
-    /** A picture, not one flat colour: at least 1 in 200 of the pixels looked at differs clearly from the first. */
-    fun drawn(px: IntArray): Boolean {
-        if (px.isEmpty()) return false
-        val step = maxOf(1, px.size / 4000); val a = px[0]; var other = 0; var all = 0
-        for (i in px.indices step step) {
-            val b = px[i]; all++
-            if (Math.abs((a shr 16 and 255) - (b shr 16 and 255)) + Math.abs((a shr 8 and 255) - (b shr 8 and 255)) + Math.abs((a and 255) - (b and 255)) > 40) other++
+    /** The middle of the picture (where a map is) is neither black nor Waze's blue logo page (also dimmed); buttons around a black map don't count. */
+    fun drawn(px: IntArray, w: Int, h: Int): Boolean {
+        if (w <= 0 || h <= 0 || px.size < w * h) return false
+        var black = 0; var all = 0
+        for (y in h / 4 until h * 11 / 20 step maxOf(1, h / 60)) for (x in w / 8 until w * 5 / 8 step maxOf(1, w / 60)) {
+            val c = px[y * w + x]; all++
+            val r = c shr 16 and 255; val g = c shr 8 and 255; val b = c and 255
+            if (r < 14 && g < 14 && b < 14) black++
+            else if (b > 60 && r * 100 < b * 35 && g * 100 > b * 65 && g * 100 < b * 95) black++ // #33CCFF
         }
-        return other * 200 >= all
+        return all > 0 && black * 10 < all * 4
     }
 
     private fun blue(c: Int) = (c shr 16 and 255) < 45 && (c shr 8 and 255) in 125..180 && (c and 255) > 225
