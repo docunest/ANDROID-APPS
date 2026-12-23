@@ -385,7 +385,7 @@ KSW-Q userdebug v4.2.9 (BMW NBT/EVO UI), Android 10, Snapdragon msm8953, SELinux
 
 After that it **updates itself** — silently on the rooted head unit; on a phone without root Android shows one "Update" tap the first time (after allowing "install unknown apps" for Dock once), and on Android 12+ later updates are silent too: every push to `dock/` on `main` builds a new release, and the app installs it silently with root (`pm install -r`) as soon as the dock starts (car on) and every 3 minutes — tap the version badge in the dock window to check now. Signing key `dock/dock.keystore` is committed on purpose so every build installs over the previous one.
 
-**Car home asks first** (`UpdateAsk.kt`, 2026-12-23): its install closes the screen for a few seconds, so once the file is on the unit a card offers Install now / In 30 min / Skip it; no answer in 30 s = install. "Update now" on the Updates page doesn't ask. Dock and Restart install without a card: nothing on the screen changes. Log tag UPD.
+**Car home asks first** (`UpdateAsk.kt`, 2026-12-23): its install closes the screen for a few seconds, so once the file is on the unit a card offers Install now / In 30 min / Skip it; no answer in 30 s = install. "Update now" on the Updates page doesn't ask. Dock and Restart install without a card: nothing on the screen changes (Car home from 2.80 on: it calls Dock through an unstable provider client, else Android closes it together with Dock). Log tag UPD.
 
 ### Updates over metered mobile data
 
