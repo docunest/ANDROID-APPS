@@ -39,8 +39,12 @@ var RadioUI = (function () {
   function widget() {
     var playing = !!R.playing;
     setT('stName', R.mode === 'offline' ? 'Saved songs' : (R.station || 'Radio'));
-    setT('stSong', R.title ? ' · ' + R.title : (R.mode === 'offline' ? ' · offline' : (R.station ? '' : ' · tap play: stations from Vilnius')));
-    setS('liveDot', 'background', !playing ? '#8D9AAB' : (R.mode === 'offline' ? '#FFB27F' : (R.online ? '#3DDC97' : '#F2C46B')));
+    // Bars only while sound really leaves the unit; grey = off, yellow = on its way, red = this station can't play here.
+    var st = R.status || 'off', eq = st === 'playing' || st === 'saved';
+    setT('stSong', R.say ? ' · ' + R.say : R.title ? ' · ' + R.title : (R.mode === 'offline' ? ' · offline' : (R.station ? '' : ' · tap play: stations from Vilnius')));
+    $('liveDot').classList.toggle('eq', eq);
+    setS('liveDot', 'color', st === 'saved' ? '#FFB27F' : '#3DDC97');
+    setS('liveDot', 'background', st === 'off' ? '#8D9AAB' : st === 'unplayable' ? '#FF6B6B' : '#F2C46B');
     setA('playPath', 'd', playing ? PAUSE : PLAY);
     setA('playBtn', 'aria-label', playing ? 'Pause' : 'Play');
     $('recBtn').classList.toggle('rec', !!R.rec);
@@ -83,7 +87,7 @@ var RadioUI = (function () {
       return h;
     }).join('');
     var lib = R.lib || {};
-    var foot = '<span style="font-size:18px;color:' + (R.mode === 'offline' ? '#FFB27F' : (R.online ? '#3DDC97' : '#8D9AAB')) + '">' + (R.mode === 'offline' ? 'Offline · saved songs' : (R.online ? 'Online' + (R.quality ? ' · ' + esc(R.quality) : '') : (R.playing ? 'Connecting… ' + esc(R.why || '') : 'Online when playing'))) + '</span>' +
+    var foot = '<span style="font-size:18px;color:' + (R.mode === 'offline' ? '#FFB27F' : (R.online ? '#3DDC97' : '#8D9AAB')) + '">' + (R.mode === 'offline' ? 'Offline · saved songs' : (R.online ? 'Online' + (R.quality ? ' · ' + esc(R.quality) : '') : (R.say ? esc(R.say) : 'Online when playing'))) + '</span>' +
       '<span style="font-size:18px;color:#8D9AAB">Saved ' + (lib.count || 0) + ' songs · ' + (lib.mb || 0) + ' MB of ' + Math.round((lib.capMb || 4096) / 1024 * 10) / 10 + ' GB</span>' +
       '<button class="chip" data-cap="-1024">−1 GB</button><button class="chip" data-cap="1024">+1 GB</button>';
     (R.kinds || []).forEach(function (k) { foot += '<button class="chip" data-unkind="' + esc(k) + '">Blocked: ' + esc(k.replace('lang:', '').replace('cc:', 'from ')) + ' ✕</button>'; });

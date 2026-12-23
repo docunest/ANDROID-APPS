@@ -39,12 +39,15 @@ draws and shows "Dock not reachable".
    itself ("does not support launch on secondary displays") and throws it full screen. It also outlives a restart of Car
    home, and passes touches on. After each new size two more changes of 2 px, or Waze keeps painting its map at the old one.
    Needs SELinux permissive (the car is; on the emulator `adb shell setenforce 0`). Fallbacks, tried again after some
-   minutes: freeform window (`Zone.kt`), then full screen. The method used is in Settings and the log.
+   minutes: freeform window (what each start spent its time on: the small ⓘ on "Waze is starting…", `StartSteps.kt`, also in Settings and the log) (`Zone.kt`), then full screen. The method used is in Settings and the log.
 3. **Radio** (`radio/`): real stations from radio-browser.info (first run: Vilnius), Favourites /
    Lithuanian / Local / Global / Saved, block a station or a whole language/country, taste learned
    from 3-min keeps and early skips, ICY song titles, recording with the 3-minute rule, 4 GB cap
    (oldest out), Offline mode in dead zones, background recording of favourites only on unmetered
    non-iPhone Wi-Fi, media session for the steering wheel (keys seen are listed in Settings).
+   HLS stations (`Hls.kt`): plain AAC/MP3 pieces only; LRT Opus/Klasika/Radijas are listed as video and play from LRT's own
+   audio list instead (320 kbit/s, about 145 MB an hour; LRT has nothing smaller). A station that can't play says so and stops.
+   The dot: grey off, yellow on its way (with the reason), red can't play, dancing bars only while the player really moves on.
 4. **Bookmarks** (Dock's places), **Explore** (what's ahead and open: see below),
    **Video** (map shrinks, real m.youtube.com, other video apps beside), **What's here** (Wikipedia
    around the car, one sentence each), **Apps** with edit mode (hide/reorder) and **Car home

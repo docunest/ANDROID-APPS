@@ -515,6 +515,7 @@ var Panels = (function () {
       var row = function (t, i, btns) { return '<div class="row"><div class="main" style="flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;padding:8px 0 8px 16px"><span class="t ell">' + t + '</span><span class="i ell">' + esc(i) + '</span></div>' + btns + '</div>'; };
       body.innerHTML = '<div class="vg8">' +
         row('Primary zone', (z.name || '') + ': ' + (z.method || ''), '<button class="chip" data-s="reembed">Try again</button>') +
+        (z.start ? row('Last start of ' + esc(z.name || 'the map'), z.start, '') : '') +
         row('Radio recording', r.rec ? 'On: songs heard 3+ min are kept for dead zones' : 'Off', '<button class="chip" data-s="rec">' + (r.rec ? 'Turn off' : 'Turn on') + '</button>') +
         row('Radio storage', (lib.count || 0) + ' songs, ' + (lib.mb || 0) + ' MB of ' + Math.round((lib.capMb || 4096) / 1024 * 10) / 10 + ' GB · oldest removed first', '<button class="chip" data-s="cap-">−1 GB</button><button class="chip" data-s="cap+">+1 GB</button>') +
         row('Background recording', r.bg || '', '') +

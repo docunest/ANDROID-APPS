@@ -104,6 +104,14 @@ object Radio {
     @Volatile var streamWhy = ""
     @Volatile var offlineItem: JSONObject? = null
     private var player: MediaPlayer? = null
+    /** Failed connections in a row, for the page. */
+    @Volatile private var fails = 0
+    /** Why the chosen station can't play at all; cleared by the next play. */
+    @Volatile private var unplayable: String? = null
+    /** The player really moves on: sound goes out of the unit (the volume may still be down). */
+    @Volatile private var sounding = false
+    @Volatile private var internet = true
+    private var lastPos = -1; private var movedAt = 0L
     private var reader: LiveReader? = null
     private var buffer: Buffer? = null
     private var segment: Library.Segment? = null
@@ -133,8 +141,16 @@ object Radio {
         taste = Taste.fromJson(runCatching { JSONObject(prefs.getString("taste", "{}")!!) }.getOrNull())
         prefs.getString("station", null)?.let { s -> station = runCatching { Station.fromJson(JSONObject(s)) }.getOrNull() }
         io.post(tickLoop)
+        io.postDelayed({ resumeAfterUpdate() }, 2_500)
         io.postDelayed(syncSoon, 8_000) // taste from MapPal after a reinstall, or ours up to it
         io.postDelayed(object : Runnable { override fun run() { syncSoon.run(); io.postDelayed(this, 3_600_000L) } }, 3_600_000L)
+    }
+
+    /** An update closed Car home while the radio played: it goes on by itself (owner, 2026-12-23). Only after an update. */
+    private fun resumeAfterUpdate() {
+        val was = prefs.getInt("ranVersion", 0); val ago = System.currentTimeMillis() - prefs.getLong("playingAt", 0L)
+        prefs.edit().putInt("ranVersion", BuildConfig.VERSION_CODE).apply()
+        if (was != 0 && was != BuildConfig.VERSION_CODE && ago in 0..90_000 && !playing) { HomeLog.add("RADIO", "goes on after the update"); playNow() }
     }
 
     private fun saveTaste() {
@@ -332,7 +348,8 @@ object Radio {
         player?.runCatching { release() }
         player = null
         stopReader()
-        playing = false
+        playing = false; sounding = false; unplayable = null
+        prefs.edit().remove("playingAt").apply()
         updateSession()
     }
 
@@ -366,10 +383,11 @@ object Radio {
         prefs.edit().putString("station", s.toJson().toString()).apply()
         // Best stream (owner: good quality): a higher variant found earlier, else the directory's best.
         val up = upgradeOf(s.url)
-        val streamUrl = up?.first ?: s.url
+        val streamUrl = up?.first ?: Hls.audioOnly(s.url)
+        fails = 0; unplayable = null; streamOnline = false; streamWhy = ""
         liveUrl = streamUrl
         liveAlt = if (up != null) s.url else s.alt
-        liveBr = up?.second ?: s.bitrate
+        liveBr = up?.second ?: if (streamUrl == s.url) s.bitrate else 0 // the directory's number is the video's
         HomeLog.add("RADIO", "play ${s.name} (${s.codec} $liveBr kbit/s)" + if (liveAlt.isNotBlank()) " — better stream than the listed one" else "")
         if (up == null) probeHigher(s)
         val b = Buffer()
@@ -377,11 +395,14 @@ object Radio {
         val r = LiveReader(streamUrl, ua, b,
             onTitle = { t -> io.post { onTitle(t) } },
             onState = { on, why ->
+                if (buffer !== b) return@LiveReader // the station before this one
+                if (!on) { fails++; if (why != streamWhy) HomeLog.add("RADIO", "${s.name}: $why") } else if (b.written > 32 * 1024) fails = 0
                 streamOnline = on; streamWhy = why
                 // The better stream doesn't answer right at the start: back to the listed one.
                 if (!on && liveAlt.isNotBlank() && liveUrl == streamUrl && System.currentTimeMillis() - stationStartedAt < 15_000) io.post { fallBack(s, streamUrl, why) }
             },
-            tee = { bytes, n -> segment?.let { seg -> runCatching { seg.out.write(bytes, 0, n); seg.bytes += n } } })
+            tee = { bytes, n -> segment?.let { seg -> runCatching { seg.out.write(bytes, 0, n); seg.bytes += n } } },
+            onUnplayable = { why -> io.post { if (buffer === b) cantPlay(s, streamUrl, why) } })
         reader = r
         r.start()
         segment = lib.start(s, null, "audio/mpeg")
@@ -390,12 +411,20 @@ object Radio {
         logPlay(s, null)
     }
 
+    /** This station never will: stop and say so, instead of trying for ever behind a yellow dot. */
+    private fun cantPlay(s: Station, url: String, why: String) {
+        if (liveAlt.isNotBlank() && liveUrl == url) { fallBack(s, url, why); return }
+        HomeLog.add("RADIO", "${s.name} can't play: $why")
+        pauseNow()
+        unplayable = why
+    }
+
     private fun startOffline(item: JSONObject, auto: Boolean) {
         ensureService()
         countListening()
         endSegment(skipped = false)
         stopReader()
-        mode = "offline"
+        mode = "offline"; unplayable = null
         autoOffline = auto
         offlineItem = item
         title = item.optString("title")
@@ -415,6 +444,7 @@ object Radio {
 
     private fun playUrl(url: String, onDone: (() -> Unit)? = null) {
         player?.runCatching { release() }
+        sounding = false; lastPos = -1; movedAt = 0L
         val p = MediaPlayer()
         player = p
         p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
@@ -526,6 +556,13 @@ object Radio {
             val dt = if (lastTick > 0) now - lastTick else 0
             lastTick = now
             if (playing && mode == "online") segment?.let { it.heardMs += dt }
+            // Does the player's position move? The only sure sign of sound from here.
+            val pos = if (playing) player?.runCatching { if (isPlaying) currentPosition else -1 }?.getOrNull() ?: -1 else -1
+            if (pos >= 0 && lastPos >= 0 && pos != lastPos) movedAt = now
+            lastPos = pos
+            sounding = playing && movedAt > 0 && now - movedAt in 0..2_500
+            internet = hasInternet()
+            if (sounding && now - prefs.getLong("playingAt", 0L) !in 0..20_000) prefs.edit().putLong("playingAt", now).apply()
             // Stations that send no song titles: a new recording every 15 min (silence splitting: later).
             segment?.let { seg ->
                 if (seg.title == null && mode == "online" && now - seg.startedAt > 15 * 60_000L) {
@@ -556,7 +593,7 @@ object Radio {
         bgStatus = "recording ${s.name}"
         val b = Buffer(64 * 1024)
         var r: LiveReader? = null
-        r = LiveReader(s.url, ua, b,
+        r = LiveReader(Hls.audioOnly(s.url), ua, b,
             onTitle = { t -> io.post {
                 bgSeg?.let { it.complete = true; lib.finish(it, recording, capBytes, background = true) }
                 bgSeg = if (t != null) lib.start(s, t, r?.contentType ?: "audio/mpeg").also { it.complete = false } else null
@@ -619,11 +656,13 @@ object Radio {
 
     // ---------------- State for the page ----------------
 
-    fun state(): JSONObject = JSONObject()
+    private fun status() = RadioStatus.of(playing, mode == "offline", sounding, unplayable, internet, streamOnline, fails)
+
+    fun state(): JSONObject = JSONObject().also { o -> val s = status(); o.put("status", s.name.lowercase()).put("say", RadioStatus.text(s, unplayable, fails)) }
         .put("station", station?.name ?: JSONObject.NULL).put("stationId", station?.id ?: JSONObject.NULL)
         .put("title", title ?: JSONObject.NULL).put("playing", playing).put("mode", mode).put("auto", autoOffline)
         .put("online", streamOnline).put("why", streamWhy).put("rec", recording)
-        .put("quality", station?.takeIf { mode == "online" }?.let { st -> (st.codec.uppercase().ifBlank { "MP3" }) + if (liveBr > 0) " $liveBr kbit/s" else "" } ?: "")
+        .put("quality", station?.takeIf { mode == "online" }?.let { st -> (st.codec.uppercase().takeIf { it.isNotBlank() && it != "UNKNOWN" } ?: if (liveUrl != st.url) "AAC" else "MP3") + if ((liveBr.takeIf { it > 0 } ?: reader?.bitrate ?: 0) > 0) " ${liveBr.takeIf { it > 0 } ?: reader?.bitrate} kbit/s" else "" } ?: "")
         .put("fav", station?.let { it.id in taste.favourites } ?: false)
         .put("source", source).put("sources", sourcesJson)
         .put("lib", JSONObject().put("count", lib.items.size).put("mb", lib.totalBytes() / 1_048_576).put("capMb", capBytes / 1_048_576))

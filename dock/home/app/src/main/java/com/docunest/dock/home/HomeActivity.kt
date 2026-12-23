@@ -488,7 +488,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         }
         val zPkg = if (embed.failed == null) embed.pkg ?: zone.pkg else zone.pkg
         val zMethod = if (embed.failed == null && embed.pkg != null) embed.method else zone.method
-        s.put("zone", JSONObject().put("pkg", zPkg).put("method", zMethod).put("embedded", embed.active)
+        s.put("zone", JSONObject().put("pkg", zPkg).put("method", zMethod).put("embedded", embed.active).put("start", if (embed.steps.running) "" else embed.steps.summary())
             .put("name", appNames.getOrPut(zPkg) { runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(zPkg, 0)).toString() }.getOrDefault(zPkg) }))
         s.put("log", JSONArray(HomeLog.tail(12)))
         if (dest != null) dt?.optJSONArray("route")?.let { r ->

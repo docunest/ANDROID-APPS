@@ -46,7 +46,29 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
     @Volatile private var bufW = 0
     @Volatile private var bufH = 0
     /** Over the map area until the app is there: it used to be a black hole for up to 20 s after switching the car on (owner, 2026-12-22). */
-    private val cover = android.widget.TextView(activity).apply { setBackgroundColor(0xFF0A0F16.toInt()); setTextColor(0xFFB6C1CE.toInt()); textSize = 20f; gravity = android.view.Gravity.CENTER; visibility = View.GONE }
+    private val coverText = android.widget.TextView(activity).apply { setTextColor(0xFFB6C1CE.toInt()); textSize = 20f; gravity = android.view.Gravity.CENTER }
+    /** What is going on, in plain words with times ([StartSteps]): only after a tap on the small ⓘ, so passengers just see "Waze is starting…". */
+    val steps = StartSteps { SystemClock.elapsedRealtime() }
+    private val stepText = android.widget.TextView(activity).apply { setTextColor(0xFF8D9AAB.toInt()); textSize = 15f; setLineSpacing(0f, 1.25f); gravity = android.view.Gravity.START; visibility = View.GONE }
+    private val info = android.widget.TextView(activity).apply { text = "ⓘ"; setTextColor(0xFF56616F.toInt()); textSize = 20f; gravity = android.view.Gravity.CENTER; contentDescription = "What is happening" }
+    private val cover = FrameLayout(activity).apply {
+        setBackgroundColor(0xFF0A0F16.toInt()); visibility = View.GONE; isClickable = true
+        val wrap = FrameLayout.LayoutParams.WRAP_CONTENT; val d = activity.resources.displayMetrics.density
+        addView(android.widget.LinearLayout(activity).apply {
+            orientation = android.widget.LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER_HORIZONTAL
+            addView(coverText)
+            addView(stepText, android.widget.LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = (14 * d).toInt() })
+        }, FrameLayout.LayoutParams(wrap, wrap, android.view.Gravity.CENTER))
+        addView(info, FrameLayout.LayoutParams((56 * d).toInt(), (56 * d).toInt(), android.view.Gravity.BOTTOM or android.view.Gravity.END))
+    }
+    private val showSteps = object : Runnable {
+        override fun run() {
+            if (cover.visibility != View.VISIBLE || stepText.visibility != View.VISIBLE) return
+            stepText.text = steps.lines().joinToString("\n")
+            view.postDelayed(this, 300)
+        }
+    }
+    private val label get() = runCatching { app.packageManager.run { getApplicationLabel(getApplicationInfo(pkg.orEmpty(), 0)) } }.getOrNull()?.toString() ?: "Map"
     private val dpi get() = activity.resources.displayMetrics.densityDpi
 
     init {
@@ -55,10 +77,11 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         parent.addView(view, FrameLayout.LayoutParams(1, 1))
         view.setOnTouchListener { _, e -> touch(e); true }
         parent.addView(cover, FrameLayout.LayoutParams(1, 1))
+        info.setOnClickListener { stepText.visibility = if (stepText.visibility == View.VISIBLE) View.GONE else View.VISIBLE; view.removeCallbacks(showSteps); showSteps.run() }
     }
 
     private fun covered(on: Boolean) = activity.runOnUiThread {
-        if (on) cover.text = (runCatching { app.packageManager.run { getApplicationLabel(getApplicationInfo(pkg.orEmpty(), 0)) } }.getOrNull() ?: "Map").toString() + " is starting…"
+        if (on) { coverText.text = "$label is starting…"; stepText.visibility = View.GONE }
         cover.visibility = if (on) View.VISIBLE else View.GONE
     }
 
@@ -82,6 +105,7 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         if (newPkg != pkg || !hosted) {
             val old = pkg
             pkg = newPkg
+            steps.start(SystemClock.elapsedRealtime().takeIf { old == null && it < 3 * 60_000L })
             covered(true)
             worker.execute { runCatching { host(newPkg, old) }.onFailure { fail("embed error: ${it.message}") } }
         }
@@ -129,7 +153,9 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
 
     /** Connected and with a display to put the app on. Blocking. */
     private fun ready(): Int {
+        steps.step("Waiting for the unit to give Dock control")
         if (!connect()) return -1
+        steps.step("Making room for the map")
         for (i in 0 until 125) {
             if (displayId >= 0) return displayId
             if (surface != null) pen.execute { draw() }
@@ -143,6 +169,7 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
     fun restart(p: String, done: () -> Unit) {
         hosted = false
         pkg = p
+        steps.start()
         covered(true)
         worker.execute {
             runCatching { host(p, null) }.onFailure { fail("restart: ${it.message}") }
@@ -230,6 +257,7 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         // Just after power-on these two commands took 5 s (car, 2026-12-22). They only matter for a zone taller than wide,
         // where Waze would come up turned; otherwise Waze doesn't wait for them.
         if (bufH > bufW) lockRotation(id) else Thread { lockRotation(id) }.start()
+        steps.step("Checking whether $label is already open")
         var list = stacks()
         for (i in 0 until 25) { if (list.isNotEmpty()) break; Thread.sleep(200); list = stacks() }
         if (list.isEmpty()) return fail("Dock can't read the window list (no root?)")
@@ -239,6 +267,7 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         var how = "embedded (already)"
         if (here == null) {
             val t = list.firstOrNull { it.pkg == p }
+            steps.step(if (t != null) "Moving $label into place" else "Opening $label")
             if (t != null) { how = "embedded (moved, state kept)"; DockLink.root(app, "am display move-stack ${t.stackId} $id") }
             else {
                 how = "embedded (started)"
@@ -287,6 +316,7 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         hosted = true; tries = 0
         uncover()
         method = how
+        steps.step("$label is loading its map")
         if (how.contains("started")) onStarted?.invoke()
         HomeLog.add("ZONE", "$pkg: $how on display $displayId")
     }
@@ -304,13 +334,17 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
                 if (good >= 4) break
                 Thread.sleep(120)
             }
-            if (p == pkg && hosted) { covered(false); HomeLog.add("ZONE", "$p shows after ${SystemClock.uptimeMillis() - from} ms") }
+            if (p == pkg && hosted) {
+                covered(false)
+                if (steps.running) { steps.end(); HomeLog.add("ZONE", "start took ${steps.summary()}") }
+                HomeLog.add("ZONE", "$p shows after ${SystemClock.uptimeMillis() - from} ms") }
         }.start()
     }
 
     private var tries = 0
     private fun fail(why: String) {
         failed = why; hosted = false
+        if (steps.running) { steps.end(); HomeLog.add("ZONE", "start failed after ${steps.summary()}") }
         covered(false)
         method = "embedding failed"
         val again = listOf(10, 30, 60, 300).getOrElse(tries++) { 900 }
