@@ -51,7 +51,7 @@ class Buffer(private val cap: Int = CAP) {
 
     fun close() = synchronized(lock) { closed = true; lock.notifyAll() }
 
-    companion object { const val CAP = 8 * 1024 * 1024 } // ~3.5 min at 320 kbit/s, ~8 min at 128
+    companion object { const val CAP = 4 * 1024 * 1024 } // ~3 min at 192 kbit/s, 4 at 128; two stations at once while flicking
 }
 
 /**

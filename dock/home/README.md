@@ -47,6 +47,10 @@ draws and shows "Dock not reachable".
    non-iPhone Wi-Fi, media session for the steering wheel (keys seen are listed in Settings).
    HLS stations (`Hls.kt`): plain AAC/MP3 pieces only; LRT Opus/Klasika/Radijas are listed as video and play from LRT's own
    audio list instead (320 kbit/s, about 145 MB an hour; LRT has nothing smaller). A station that can't play says so and stops.
+   When it starts to sound it tells the unit "source = music" (MUSIC_COMMAND), else the car may stay silent.
+   Live MP3/AAC plays through our own `LivePlayer` (1.5 s of sound is enough to start; Android's player took 3–8 s, longer for AAC).
+   After next/previous the station after it gets ready too, until a minute after the last tap. Level: −8 dB by default (Settings),
+   lower still while Waze speaks (audio focus).
    The dot: grey off, yellow on its way (with the reason), red can't play, dancing bars only while the player really moves on.
 4. **Bookmarks** (Dock's places), **Explore** (what's ahead and open: see below),
    **Video** (map shrinks, real m.youtube.com, other video apps beside), **What's here** (Wikipedia

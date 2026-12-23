@@ -24,7 +24,7 @@ object Quality {
     fun effective(codec: String, kbps: Int): Int {
         val c = codec.lowercase()
         if ("flac" in c) return 1 // lossless: only if nothing else exists
-        val br = if (kbps > 0) kbps else 96 // unknown: assume an average stream
+        val br = if (kbps > 0) kbps else if ("aac" in c) 64 else 96 // unknown: assume an average stream
         val f = when {
             "opus" in c -> 2.0
             "aac+" in c || "he-aac" in c || "aacp" in c -> 1.3
@@ -35,14 +35,19 @@ object Quality {
         return (br * f).toInt()
     }
 
+    /** The listed bit rate, else the one in the URL (`phr192-mp3`): an unlisted 192 MP3 lost to an 89 kbit/s AAC (car, 2026-12-23). */
+    fun rate(s: Station): Int = if (s.bitrate > 0) s.bitrate else
+        urlRate.findAll(s.url.substringAfter("://").substringAfter('/', "")).toList().singleOrNull()?.value?.toInt() ?: 0
+
     /** True when [b] sounds better than [a] (or the same, with less data). */
     fun better(a: Station, b: Station): Boolean {
-        val aOver = a.bitrate > CAP; val bOver = b.bitrate > CAP
+        val ra = rate(a); val rb = rate(b)
+        val aOver = ra > CAP; val bOver = rb > CAP
         if (aOver != bOver) return aOver // under the cap beats over it
-        if (aOver) return b.bitrate < a.bitrate // both over: the smaller
-        val qa = minOf(effective(a.codec, a.bitrate), ENOUGH)
-        val qb = minOf(effective(b.codec, b.bitrate), ENOUGH)
-        return qb > qa || (qb == qa && b.bitrate in 1 until a.bitrate)
+        if (aOver) return rb < ra // both over: the smaller
+        val qa = minOf(effective(a.codec, ra), ENOUGH)
+        val qb = minOf(effective(b.codec, rb), ENOUGH)
+        return qb > qa || (qb == qa && rb in 1 until ra)
     }
 
     private val rates = "24|32|40|48|56|64|80|96|112|128|160|192|256|320"
@@ -71,7 +76,7 @@ object Quality {
     private val urlRate = Regex("""(?<=[^0-9])($rates)(?=(k|kbps)?([^0-9]|$))""")
 
     /** Is it worth trying [betterVariants] for this stream? */
-    fun wantsProbe(s: Station): Boolean = s.bitrate > CAP || effective(s.codec, s.bitrate) < PROBE_BELOW
+    fun wantsProbe(s: Station): Boolean = rate(s) > CAP || effective(s.codec, rate(s)) < PROBE_BELOW
 
     /**
      * Other bit rates of the same URL to try, best first (only when the URL clearly carries one rate):

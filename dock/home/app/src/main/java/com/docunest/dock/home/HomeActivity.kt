@@ -1065,7 +1065,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         @JavascriptInterface
         fun keyboard(which: String) { io.post { useKeyboard(which == "ours"); push() } }
 
-        /** Radio controls: play|next|prev|station <id>|saved <file>|fav <id>|unfav <id>|block <id>|blockKind <kind>|unblockKind <kind>|rec on|off|cap <mb>. */
+        /** Radio controls: play|next|prev|station <id>|saved <file>|fav <id>|unfav <id>|block <id>|blockKind <kind>|unblockKind <kind>|rec on|off|cap <mb>|level <dB>. */
         @JavascriptInterface
         fun radio(action: String, arg: String) {
             val r = com.docunest.dock.home.radio.Radio
@@ -1082,6 +1082,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
                 "unblockKind" -> r.unblockKind(arg)
                 "rec" -> r.setRecording(arg == "on")
                 "cap" -> arg.toLongOrNull()?.let { r.setCapMb(it) }
+                "level" -> arg.toIntOrNull()?.let { r.setLevelDb(it) }
                 "like" -> r.like()
                 "source" -> r.setSource(arg)
             }
