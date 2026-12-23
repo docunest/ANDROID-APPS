@@ -291,6 +291,8 @@ class HomeLink : ContentProvider() {
             // The window list, without a log line: Car home looks every few seconds whether its map app still has a window.
             "stacks" -> { AdbShell.init(app); out.putString("out", Root.output("am stack list").orEmpty().take(64_000)) }
             "tasksFree" -> { AdbShell.init(app); out.putBoolean("ok", Tasks.free()) }
+            // Car home's test page, every 2 s while it's open: not logged.
+            "carRead" -> { AdbShell.init(app); out.putString("out", Root.output(CarApi.READ).orEmpty().take(64_000)) }
             "root" -> {
                 val cmd = arg.orEmpty()
                 val ok = rootAllowed(cmd)
@@ -361,6 +363,6 @@ class HomeLink : ContentProvider() {
         )
 
         /** Exactly one allowed command: no `;`, pipes or substitutions can sneak through a full match. */
-        fun rootAllowed(cmd: String): Boolean = ROOT_ALLOWED.any { it.matches(cmd) }
+        fun rootAllowed(cmd: String): Boolean = ROOT_ALLOWED.any { it.matches(cmd) } || CarApi.allowed(cmd)
     }
 }

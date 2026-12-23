@@ -163,6 +163,9 @@ Settings: `service call wits_pms 12 s16 <key> i32 <n>` (used for `Default_PowerB
 125 save and reboot · 200 load config · 300 clear memory · 699 raw controller message · OTA (command 9).
 A wrong controller update can brick the unit.
 
+**Test page:** Car home → Sound → "Car modes (test)" tries all of these in the car (Dock's `CarApi.kt` is the list of what may be sent;
+the log tag CAR has every test, the owner's Worked/Nothing and every changed reading). After each power-on the source is "car" again.
+
 ## 6. Not available, and how to get more
 
 ❌ Not in this firmware: parking sensor distances and steering angle (KSW defines callbacks for them but
