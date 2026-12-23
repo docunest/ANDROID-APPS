@@ -46,6 +46,13 @@ for m in status trip places gps wifi tasks cpu ownApps packs api frozen carRead;
 sleep 15; adb exec-out screencap -p > handover-home.png
 [ "$(sh_ dumpsys activity services $D/.DockService | grep -c 'ServiceRecord{')" -le 1 ]; check "Dock has one quiet service" $?
 
+home_front() { adb shell dumpsys activity activities | grep mResumedActivity | grep -q "$H/"; }
+until_ 60 sh -c "timeout 20 adb shell dumpsys package $H | grep -q 'READ_LOGS: granted=true'"; sh_ am force-stop $H; sh_ am start -n $H/.HomeActivity >/dev/null; until_ 60 core_up; sleep 20 # the log permission counts from a start
+sh_ am start -a android.settings.SETTINGS >/dev/null; sleep 4; ! home_front; check "another app is in front" $?
+sh_ "log -p i -t KswMcuListener 'cmdType:A1 - data:17-08-01'"; until_ 8 home_front; check "the car's home button brings Car home to the front" $?
+sh_ pm enable $H/$H.Launcher >/dev/null; sh_ cmd package set-home-activity $H/$H.Launcher >/dev/null; sleep 3
+sh_ am start -a android.settings.SETTINGS >/dev/null; sleep 4; sh_ input keyevent 3; until_ 8 home_front; check "the Home key too" $?
+
 LIMIT=120 adb install -r "$HOME_APK" >/dev/null; until_ 60 core_up; check "back after an update of Car home" $?
 dock_still; check "Dock kept still during the update" $?
 
@@ -58,5 +65,5 @@ adb reboot; sleep 10; LIMIT=180 adb wait-for-device; until_ 240 sh -c "timeout 2
 until_ 120 core_up; check "after a restart of the unit: Car home works by itself" $?; dock_still; check "and Dock is on standby" $?
 until_ 90 sh -c "timeout 20 adb shell dumpsys activity activities | grep mResumedActivity | grep -q $H"; check "Car home is on the screen after the restart" $?
 sleep 5; adb logcat -b crash -d > crash.txt; grep -E "docunest|FATAL" crash.txt | head -20; ! grep -q "Process: com.docunest" crash.txt; check "no crashes since the restart" $?
-adb logcat -d | grep -E "CarHome |AndroidRuntime" | tail -80 > carhome.txt
+adb logcat -d | grep -E "CarHome |AndroidRuntime|home button" | tail -80 > carhome.txt
 echo; [ $fails = 0 ] && echo "ALL GOOD" || echo "$fails FAILED"; exit $((fails>0))

@@ -132,7 +132,10 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
     }
 
     /** "Drive" on the card of a place sent from a phone (core/CoreService). */
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); driveFrom(intent) }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); driveFrom(intent)
+        // The home button: the first page, whatever was open here.
+        if (intent.action == com.docunest.dock.home.core.HomeButton.ACTION) web.evaluateJavascript("window.pickRail && pickRail('Home')", null)
+    }
     private fun driveFrom(i: Intent?) {
         if (i?.action != ACTION_DRIVE) return
         i.action = null // not again when Android recreates the screen

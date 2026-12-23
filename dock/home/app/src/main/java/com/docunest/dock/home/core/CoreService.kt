@@ -107,6 +107,7 @@ class CoreService : Service() {
         ParkedPosition.start(this)
         AutoDoctor.start(this)
         WifiDoctor.start(this)
+        HomeButton.start(this)
         main.post(levelLoop)
         // Overlay, location in the background, and the early start at power-on: ours to grant with root.
         Thread({
