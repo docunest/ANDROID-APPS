@@ -337,6 +337,8 @@ class HomeLink : ContentProvider() {
             // Window state, read-only.
             Regex("dumpsys activity (activities|recents)"),
             Regex("am stack list"),
+            // Which sounds play, for Car home's equalizer (read-only).
+            Regex("dumpsys media\\.audio_flinger"),
             // Put an app into the zone: start it freeform, move/resize its task.
             Regex("am start (--windowingMode [15] |--display \\d+ )?-n ${component.pattern}"),
             // Embedding: move a task's stack onto Car home's virtual display (or back to 0), touch it.
