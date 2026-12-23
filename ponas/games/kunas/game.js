@@ -3,6 +3,8 @@
  *   Tyrinėk: five layers (skin, muscles, bones, blood, organs); tap a part: it is named, explained and
  *            can be turned round with a finger. "?" on heart/stomach shows why the heart isn't on the stomach.
  *   Mokykis: find it / drag it to its place / who does this job. New organs join as the old ones are known.
+ *   Every spoken line is also on the screen (texts.js); 📖 opens a longer text for a parent to read (story.js);
+ *   the speaker button in the menu turns the voice off, then lines wait as long as reading them takes.
  *   Gydyk:   a patient complains; look inside, tap the organ in trouble, pick what helps. */
 (function () {
   'use strict';
@@ -18,6 +20,25 @@
   function hide(id, h) { $(id).classList.toggle('hidden', h !== false); }
   function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   function portrait() { return P.orientation() === 'portrait'; }
+
+  // ---------------------------------------------------------------- text on the screen, voice on/off
+  var TX = window.TEXTS, ST = window.STORY;
+  K.onClip = function (n) { $('text').textContent = mode !== 'menu' && $('card').classList.contains('hidden') ? TX[n] || '' : ''; };
+  function setVoice(on) {
+    P.save('voice', on); K.quiet = on ? null : function (n) { return 900 + (TX[n] || '').length * 75; };
+    $('voice').textContent = on ? '🔊' : '🔇'; $('voice').classList.toggle('off', !on);
+  }
+  setVoice(P.load('voice', true));
+  tap($('voice'), function () { K.stop(); setVoice(!!K.quiet); if (!K.quiet) K.say('menu'); });
+  function story(n) {
+    var s = ST[n] || ST[layer], e = $('story'); if (!s) return;
+    K.stop(); K.noHint(); e.innerHTML = '';
+    var h = document.createElement('h1'); h.textContent = '📖 ' + (ST[n] ? D.names[n] : LAYERS[layer]); e.appendChild(h);
+    s.forEach(function (t, i) { var p = document.createElement('p'); p.textContent = t; if (i) p.className = 'try'; e.appendChild(p); });
+    hide('story', false);
+  }
+  tap($('story'), function () { hide('story'); });
+  var LAYERS = { oda: 'Oda', raumenys: 'Raumenys', kaulai: 'Kaulai', kraujas: 'Kraujagyslės', organai: 'Organai' };
 
   // ---------------------------------------------------------------- the body
   var NS = 'http://www.w3.org/2000/svg';
@@ -66,13 +87,18 @@
     function put(st, l, t, w, h) { st.left = l + 'px'; st.top = t + 'px'; st.width = w + 'px'; st.height = h + 'px'; }
     if (p) {
       if (lay) { put(L, 6, H - 70, W - 12, 64); r.h -= 74; }
-      if (card) { put(C, 6, H - 74 - 176, W - 12, 172); r.h -= 178; }
+      if (card) { put(C, 6, H - 74 - 200, W - 12, 196); r.h -= 202; }
       if (side) { put(S, 0, H - 146, W, 140); r.h -= 146; }
     } else {
       if (lay) { put(L, 6, 72, 78, H - 78); r.l = 88; r.w -= 88; }
       if (card) { put(C, W - 226, 70, 220, H - 77); r.w -= 230; }
       if (side) { put(S, W - 156, 68, 150, H - 72); r.w -= 156; }
     }
+    // the text: under the body in portrait, beside it in landscape
+    var c = $('cap').style, wide = !$('who').classList.contains('hidden');
+    c.top = 'auto';
+    if (p || wide) { if (p && !card && !wide) r.h -= 58; c.left = '8px'; c.width = W - 16 + 'px'; c.bottom = (p && !wide ? H - r.t - r.h - 54 : 6) + 'px'; }
+    else { c.left = r.l + 6 + 'px'; c.width = '168px'; c.bottom = '10px'; }
     put(stage.style, r.l, r.t, r.w, r.h);
     return r;
   }
@@ -174,12 +200,13 @@
   // ---------------------------------------------------------------- menu
   function reset() {
     K.clearTimers(); K.stop(); K.noHint(); turn = null; busy = false; onStage = null; redo = null; clear(); mood('ok');
-    ['menu', 'layers', 'card', 'side', 'who', 'label'].forEach(function (i) { hide(i); });
+    $('text').textContent = '';
+    ['menu', 'layers', 'card', 'side', 'who', 'label', 'story', 'voice'].forEach(function (i) { hide(i); });
     $('side').innerHTML = ''; $('who').innerHTML = ''; $('card').innerHTML = '';
     var d = $('drag'); if (d) d.remove();
   }
   function menu() {
-    reset(); mode = 'menu'; hide('home'); hide('stage'); hide('menu', false);
+    reset(); mode = 'menu'; hide('home'); hide('stage'); hide('menu', false); hide('voice', false); layout();
     P.score.mode('menu');
     if (started) { K.say('menu'); K.hint(function () { K.say('menu'); }); }
     redo = menu;
@@ -247,21 +274,25 @@
     world.appendChild(shown[n]);     // in front, so hidden organs can be seen
     sel = n; fact = 1; alive(n);
     var c = $('card'); c.innerHTML = ''; hide('card', false);
-    spinner(el('spin', c), n);
+    spinner(el('spin', c), n); $('text').textContent = '';
     var col = el('col', c), h = document.createElement('h1'); h.textContent = D.names[n]; col.appendChild(h);
+    var ft = tap(el('', col), speak); ft.id = 'fact'; ft.textContent = TX[n + '-1'];
     var row = el('row', col);
-    function b(html, fn, id) { var x = tap(el('btn', row), fn); x.innerHTML = html; if (id) x.id = id; }
+    function b(html, fn, id) { var x = tap(el('btn', id ? c : row), fn); x.innerHTML = html; if (id) x.id = id; }
     b('<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="#0277BD" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>', function () { step(-1); });
+    b('📖', function () { story(n); }, 'read');
     if (n === 'sirdis' || n === 'skrandis') b('?', why, 'why');
-    else b('<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z" fill="#0277BD"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="#0277BD" stroke-width="2" stroke-linecap="round"/></svg>', speak);
+    b('<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z" fill="#0277BD"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="#0277BD" stroke-width="2" stroke-linecap="round"/></svg>', speak);
     b('<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="#0277BD" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>', function () { step(1); });
     var g = G[n]; view(boxOf(n, Math.max(40, 130 - Math.min(g.w, g.h) / 2)));
     if (n === 'sirdis') lubdub(3, 0.85);
-    K.say(all(n));
+    K.say(n + '-1');
     redo = function () { select(n); };
   }
-  function all(n) { var a = []; for (var i = 1; i <= (D.facts[n] || 1); i++) a.push(n + '-' + i); return a; }
-  function speak() { K.say(all(sel)); }
+  function speak() {               // the next fact, one at a time
+    fact = fact % (D.facts[sel] || 1) + 1;
+    $('fact').textContent = TX[sel + '-' + fact]; K.say(sel + '-' + fact);
+  }
   function step(d) {
     var list = layer === 'organai' ? D.walk : parts(), i = list.indexOf(sel);
     select(list[(i + d + list.length) % list.length]);
@@ -372,7 +403,7 @@
 
   function who() {
     var opts = [target].concat(shuffle(D.ask.filter(function (o) { return o !== target; })).slice(0, 2)), box = $('who');
-    hide('stage'); hide('who', false);
+    hide('stage'); hide('who', false); layout();
     var ask = function () { K.say(target + '-q'); };
     shuffle(opts).forEach(function (o) {
       var b = el('btn', box); b.dataset.o = o; cell(el('spin', b), o, 0);

@@ -48,6 +48,8 @@
       if (my !== seqId) return;
       if (i >= names.length) { if (done) done(); return; }
       var n = names[i++];
+      if (K.onClip) K.onClip(n);                       // Kūnas: the line is also shown as text
+      if (K.quiet) { K.later(next, K.quiet(n)); return; }   // a parent reads: wait as long as reading takes
       load(n, function (b) {
         var ctx = P.audio();
         if (my !== seqId) return;
