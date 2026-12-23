@@ -118,6 +118,8 @@ object Sound {
         HomeLog.add("SOUND", "$k: ${preset(k)}, bass ${bass(k)}, treble ${treble(k)}")
         if (k == Kind.MUSIC) onChange()
         on.forEach { (s, q) -> apply(q, if (s == radio) Kind.MUSIC else Kind.MOVIE) }
+        if (radio > 0) attach(radio)
+        if (k == Kind.MOVIE && playsMovie) scan.run()
     }.let { }
 
     /** The radio's (or a saved song's) own session, as soon as it exists. */
@@ -130,9 +132,15 @@ object Sound {
 
     private fun attach(session: Int) {
         if (session in on) return
+        val k = if (session == radio) Kind.MUSIC else Kind.MOVIE
+        if (curve(k).all { it == 0 }) return // Flat: nothing to do
+        // Android's equalizer is native code: should it ever take the app down, it stays off from then on.
+        if (prefs.getBoolean("trying", false)) { error = "switched off, it crashed before"; return }
+        prefs.edit().putBoolean("trying", true).commit()
         runCatching { Equalizer(0, session).also { apply(it, if (session == radio) Kind.MUSIC else Kind.MOVIE); on[session] = it } }
             .onSuccess { error = ""; HomeLog.add("SOUND", "equalizer on for ${if (session == radio) "music" else "a movie"}") }
             .onFailure { error = "not possible for what plays now"; HomeLog.add("SOUND", "equalizer: ${it.javaClass.simpleName} ${it.message}") }
+        prefs.edit().putBoolean("trying", false).commit()
     }
 
     private fun apply(q: Equalizer, k: Kind) = runCatching {

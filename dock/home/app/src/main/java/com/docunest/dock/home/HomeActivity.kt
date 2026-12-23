@@ -1067,6 +1067,14 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         @JavascriptInterface
         fun keyboard(which: String) { io.post { useKeyboard(which == "ours"); push() } }
 
+        // ---- "Car modes" test page ([CarTest]) ----
+        @JavascriptInterface fun carPress(cmd: Int, arg: String, label: String, stay: Boolean) = CarTest.press(this@HomeActivity, cmd, arg, label, stay)
+        @JavascriptInterface fun carHome() = CarTest.home(this@HomeActivity)
+        @JavascriptInterface fun carSet(key: String, value: Int) = CarTest.set(this@HomeActivity, key, value)
+        @JavascriptInterface fun carPutBack() = CarTest.putBack(this@HomeActivity)
+        @JavascriptInterface fun carVerdict(ok: Boolean) = CarTest.verdict(ok)
+        @JavascriptInterface fun carRead() = CarTest.read(this@HomeActivity) { j -> main.post { web.evaluateJavascript("window.CarUI && CarUI.on($j)", null) } }
+
         /** Equalizer: ("MUSIC" or "MOVIE", preset|bass|treble, value). */
         @JavascriptInterface fun sound(kind: String, what: String, value: String) { Sound.set(kind, what, value); io.postDelayed({ safePush() }, 60) }
 
