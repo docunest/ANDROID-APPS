@@ -205,7 +205,7 @@ class HomeActivity : Activity() {
 
     private fun renderTabs() {
         if (::timeChip.isInitialized) {
-            val min = Suns.secondsToday(this) / 60
+            val min = (Suns.secondsToday(this) + VideoStore.load(this).total) / 60
             timeChip.text = if (min < 60) "⏱ $min min" else "⏱ ${min / 60} h ${min % 60} min"
             val now = java.util.Calendar.getInstance()
             clockText.text = String.format(java.util.Locale.US, "%d:%02d", now.get(java.util.Calendar.HOUR_OF_DAY), now.get(java.util.Calendar.MINUTE))
@@ -420,7 +420,9 @@ class HomeActivity : Activity() {
         val apps = AppShortcuts.onHome(this)
         val balance = Suns.balance(this)
         val canPlay = !Suns.enforced(this) || balance > 0 || Suns.playLeft(this) > 0
-        val sig = tab + "#" + games.joinToString("|") { "${it.id}:${it.hash}:${it.title}:${it.color}:${it.order}:${it.group}" } +
+        val video = VideoStore.load(this)
+        val videoLabel = if (video.unlimited) "Video ∞" else "Video · ${(video.left + 59) / 60} min"
+        val sig = tab + "#" + videoLabel + "#" + video.total / 60 + "#" + games.joinToString("|") { "${it.id}:${it.hash}:${it.title}:${it.color}:${it.order}:${it.group}" } +
             "#" + apps.joinToString(",") { it.pkg } +
             "#$cols#$size#${games.isEmpty()}#$catalogEmpty#$running#$balance#$canPlay" +
             (if (tab == "suns" || tab == "stats") "#" + Suns.get(this, "wallet") + Suns.get(this, "plan") + Suns.get(this, "days") else "")
@@ -437,6 +439,12 @@ class HomeActivity : Activity() {
 
         val known = setOf("learning", "fun", "other")
         val inTab = games.filter { (if (it.group in known) it.group else "other") == tab }
+        if (tab == "fun") {
+            // Curated YouTube: has its own time limits, costs no suns.
+            grid.addView(makeTile(videoLabel, Color.parseColor("#E53935"), null, R.drawable.ic_video, size) {
+                startActivity(VideoActivity.intent(this))
+            }.apply { if (video.out) alpha = 0.45f })
+        }
         for (g in inTab) {
             val bmp = loadIcon(File(Store.gameDir(this, g.id, g.hash), g.icon), size)
             val t = makeTile(g.title, parseColor(g.color), bmp, null, size) { openGame(g) }
@@ -500,9 +508,11 @@ class HomeActivity : Activity() {
         val learn = today?.optInt("learn") ?: 0
         val play = today?.optInt("play") ?: 0
         val other = today?.optInt("other") ?: 0
-        walletPanel.addView(line("⏱ Šiandien: ${mins(learn + play + other)}", 30f, true, "#3E2723"))
+        walletPanel.addView(line("⏱ Šiandien: ${mins(learn + play + other + VideoStore.load(this).total)}", 30f, true, "#3E2723"))
         walletPanel.addView(line("📚 Mokėsi ${mins(learn)}    🎈 Žaidė ${mins(play)}" + (if (other > 0) "    🧩 ${mins(other)}" else ""), 19f, true))
         walletPanel.addView(line("☀️ Uždirbo ${today?.optInt("earned") ?: 0}    ☀️ Išleido ${today?.optInt("spent") ?: 0}", 19f))
+        val video = VideoStore.load(this).total
+        if (video > 0) walletPanel.addView(line("📺 Video ${mins(video)}", 19f, true))
         // per game today, longest first
         val per = today?.optJSONObject("games")
         if (per != null && per.length() > 0) {

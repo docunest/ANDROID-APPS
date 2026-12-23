@@ -108,5 +108,15 @@
             android:resizeableActivity="false"
             android:screenOrientation="fullUser"
             android:theme="@style/Theme.Ponas.Game" />
+
+        <!-- Curated YouTube (VideoActivity). Same process as the games: two processes can't share WebView's data. -->
+        <activity
+            android:name=".VideoActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode"
+            android:exported="false"
+            android:process=":game"
+            android:resizeableActivity="false"
+            android:screenOrientation="fullUser"
+            android:theme="@style/Theme.Ponas.Game" />
     </application>
 </manifest>

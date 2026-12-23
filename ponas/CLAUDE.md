@@ -203,4 +203,4 @@ chan.send({ pic: 'heart' });               // any JSON, under ~3.8 KB
   publishes release `ponas-v<n>`, which tablets install by themselves (self-update, `Updater.kt`).
   Never publish a release from another branch.
 - `android/`: the Kotlin app. HomeActivity (tiles), InstallActivity (parent picks games),
-  GameActivity (one game per process), SyncManager (downloads/updates), ParentMenu.
+  GameActivity (one game per process), VideoActivity (curated YouTube, time limits), SyncManager (downloads/updates), ParentMenu.
