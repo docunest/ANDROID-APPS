@@ -43,6 +43,12 @@ class LivePlayerTest {
         val x = FrameReader(o, 0); assertNull(x.next(20)); assertTrue(x.lost > 96 * 1024)
     }
 
+    /** Haze Pub Radio (Ogg), 2026-12-23: 8 s until Android's player got it. */
+    @Test fun anOggStreamIsKnownAtOnce() {
+        val b = Buffer(1 shl 20); b.put(ByteArray(300) { 7 }); b.put("OggS".toByteArray() + ByteArray(60))
+        val r = FrameReader(b, 0); assertNull(r.next(20)); assertTrue(r.ogg)
+    }
+
     private fun st(url: String, codec: String, br: Int) = Station.fromJson(org.json.JSONObject().put("id", url).put("name", "Power Hit Radio LT").put("url", url).put("cc", "LT").put("codec", codec).put("br", br))
 
     /** The car's case: 192 kbit/s MP3 listed without a bit rate, next to an 89 kbit/s AAC without one. */

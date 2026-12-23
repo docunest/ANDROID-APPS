@@ -50,6 +50,9 @@ class FrameReader(private val buffer: Buffer, from: Long) {
     /** Bytes thrown away without finding a frame: a format this player doesn't know. */
     var lost = 0L
         private set
+    /** An Ogg page seen: Vorbis, Opus or FLAC, for Android's player. Known at once, not after [lost] has grown for seconds. */
+    var ogg = false
+        private set
     @Volatile var ended = false
         private set
     private var bytes = 0L; private var ms = 0.0
@@ -84,6 +87,8 @@ class FrameReader(private val buffer: Buffer, from: Long) {
                     return f
                 }
             }
+            if (last == null && held[off] == 'O'.code.toByte() && held[off + 1] == 'g'.code.toByte() && held[off + 2] == 'g'.code.toByte() &&
+                held[off + 3] == 'S'.code.toByte() && held[off + 4] == 0.toByte()) { ogg = true; return null }
             last = null; off++; lost++
         }
     }
@@ -135,6 +140,7 @@ class LivePlayer(
                 held = null
                 if (f == null) {
                     if (frames.ended) return
+                    if (frames.ogg) { onUnsupported("an Ogg stream"); return }
                     if (frames.lost > 96 * 1024) { onUnsupported("no MP3 or AAC in it"); return }
                     drain(0)
                     if (started && !fill && position().toLong() and 0xFFFFFFFFL >= written) { fill = true; need = REFILL_MS; fillUntil = System.currentTimeMillis() + FILL_MAX_MS }
