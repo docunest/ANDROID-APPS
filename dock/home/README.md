@@ -51,6 +51,8 @@ draws and shows "Dock not reachable".
    Live MP3/AAC plays through our own `LivePlayer` (1.5 s of sound is enough to start; Android's player took 3–8 s, longer for AAC).
    After next/previous the station after it gets ready too, until a minute after the last tap. Level: −8 dB by default (Settings),
    lower still while Waze speaks (audio focus).
+   Equalizer (`Sound.kt`, Sound page): one preset for music and one for movies; the radio is music, every other media sound a movie
+   (Spotify and the like too). Per audio session, so Waze's voice isn't changed.
    The dot: grey off, yellow on its way (with the reason), red can't play, dancing bars only while the player really moves on.
 4. **Bookmarks** (Dock's places), **Explore** (what's ahead and open: see below),
    **Video** (map shrinks, real m.youtube.com, other video apps beside), **What's here** (Wikipedia

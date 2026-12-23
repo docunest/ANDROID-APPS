@@ -104,6 +104,8 @@ class LivePlayer(
     private val onStart: () -> Unit,
     /** Not MP3 or AAC after all, or the unit has no decoder for it. */
     private val onUnsupported: (String) -> Unit,
+    /** Its audio session, for the equalizer. */
+    private val onSession: (Int) -> Unit = {},
 ) {
     private val frames = FrameReader(buffer, from)
     @Volatile private var stop = false
@@ -201,7 +203,7 @@ class LivePlayer(
                 track = AudioTrack.Builder()
                     .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
                     .setAudioFormat(AudioFormat.Builder().setSampleRate(r).setChannelMask(mask).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
-                    .setBufferSizeInBytes(size).build().apply { setVolume(level); play() }
+                    .setBufferSizeInBytes(size).build().apply { setVolume(level); onSession(audioSessionId); play() }
                 trackRate = r; trackCh = ch; written = 0
             }
             track!!

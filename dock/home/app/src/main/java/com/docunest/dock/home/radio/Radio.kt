@@ -28,6 +28,7 @@ import com.docunest.dock.home.HomeActivity
 import com.docunest.dock.home.DockLink
 import com.docunest.dock.home.HomeLog
 import com.docunest.dock.home.MUSIC_COMMAND
+import com.docunest.dock.home.Sound
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -147,6 +148,7 @@ object Radio {
         lib = Library(app)
         taste = Taste.fromJson(runCatching { JSONObject(prefs.getString("taste", "{}")!!) }.getOrNull())
         prefs.getString("station", null)?.let { s -> station = runCatching { Station.fromJson(JSONObject(s)) }.getOrNull() }
+        Sound.onChange = { io.post { applyLevel() } }
         io.post(tickLoop)
         io.postDelayed({ resumeAfterUpdate() }, 2_500)
         io.postDelayed(syncSoon, 8_000) // taste from MapPal after a reinstall, or ours up to it
@@ -219,7 +221,7 @@ object Radio {
     @Volatile private var speech = false
     private val speechOver = Runnable { speech = false; applyLevel() }
 
-    private fun volume(): Float = LivePlayer.loudness(levelDb, ducked, speech)
+    private fun volume(): Float = LivePlayer.loudness(minOf(levelDb, -Sound.musicBoost()), ducked, speech)
     private fun applyLevel() { val v = volume(); livePlayer?.level(v); player?.runCatching { setVolume(v, v) } }
 
     private val focus by lazy {
@@ -481,7 +483,8 @@ object Radio {
         val p = LivePlayer(l.buffer, maxOf(0L, l.buffer.written - LivePlayer.BEHIND), volume(),
             onStart = { io.post { if (live === l) { HomeLog.add("RADIO", "${l.s.name} sounds after ${System.currentTimeMillis() - t0} ms"); warmUp() } } },
             // Ogg, FLAC…: Android's own player.
-            onUnsupported = { why -> io.post { if (live === l && playing) { HomeLog.add("RADIO", "${l.s.name}: $why, Android's player instead"); playUrl(server.publish(l.buffer) { l.reader.contentType }) } } })
+            onUnsupported = { why -> io.post { if (live === l && playing) { HomeLog.add("RADIO", "${l.s.name}: $why, Android's player instead"); playUrl(server.publish(l.buffer) { l.reader.contentType }) } } },
+            onSession = { Sound.radioSession(it) })
         livePlayer = p
         p.start()
         // Sound comes in but none goes out: Android's own player gets a try.
@@ -543,7 +546,7 @@ object Radio {
         player = p
         p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
         // Paused (or another station chosen) while this one was still connecting: don't start it anyway.
-        p.setOnPreparedListener { if (player === p && playing) { val v = volume(); it.setVolume(v, v); it.start(); updateSession() } else runCatching { it.release() } }
+        p.setOnPreparedListener { if (player === p && playing) { Sound.radioSession(it.audioSessionId); val v = volume(); it.setVolume(v, v); it.start(); updateSession() } else runCatching { it.release() } }
         p.setOnErrorListener { _, what, extra -> HomeLog.add("RADIO", "player error $what/$extra"); io.post { onPlayerError() }; true }
         p.setOnCompletionListener { onDone?.invoke() ?: io.post { onPlayerError() } }
         runCatching { p.setDataSource(url); p.prepareAsync() }.onFailure { HomeLog.add("RADIO", "can't play: ${it.message}") }

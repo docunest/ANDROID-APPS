@@ -517,7 +517,6 @@ var Panels = (function () {
         row('Primary zone', (z.name || '') + ': ' + (z.method || ''), '<button class="chip" data-s="reembed">Try again</button>') +
         (z.start ? row('Last start of ' + esc(z.name || 'the map'), z.start, '') : '') +
         row('Radio recording', r.rec ? 'On: songs heard 3+ min are kept for dead zones' : 'Off', '<button class="chip" data-s="rec">' + (r.rec ? 'Turn off' : 'Turn on') + '</button>') +
-        row('Radio level', (r.levelDb ? r.levelDb + ' dB' : 'Full') + ' · quieter than this while Waze speaks', '<button class="chip" data-s="lev-">Quieter</button><button class="chip" data-s="lev+">Louder</button>') +
         row('Radio storage', (lib.count || 0) + ' songs, ' + (lib.mb || 0) + ' MB of ' + Math.round((lib.capMb || 4096) / 1024 * 10) / 10 + ' GB · oldest removed first', '<button class="chip" data-s="cap-">−1 GB</button><button class="chip" data-s="cap+">+1 GB</button>') +
         row('Background recording', r.bg || '', '') +
         row('Keyboard', H.kb && H.kb.ours ? 'Car home keyboard in use: side panel, iDrive controllable' : 'In use now: ' + ((H.kb && H.kb.current) || '?'),
@@ -531,7 +530,6 @@ var Panels = (function () {
     onClick: function (e) {
       var b = e.target.closest('[data-s]'); if (!b || !Host) return; var s = b.getAttribute('data-s'), r = H.radio || {};
       if (s === 'rec') Host.radio('rec', r.rec ? 'off' : 'on');
-      if (s === 'lev-' || s === 'lev+') Host.radio('level', String((r.levelDb || 0) + (s === 'lev+' ? 2 : -2)));
       if (s === 'cap-' || s === 'cap+') Host.radio('cap', String(Math.max(256, ((r.lib && r.lib.capMb) || 4096) + (s === 'cap+' ? 1024 : -1024))));
       if (s === 'dock') Host.openDock();
       if (s === 'kbOurs') Host.keyboard('ours');

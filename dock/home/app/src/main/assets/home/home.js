@@ -225,6 +225,7 @@ $('volUp').onclick = function () { if (Host) Host.volume(1); };
 function onPage(i) {
   if (i === 4 && window.Wx) Wx.open();
   if (i === 6 && window.GpsUI) GpsUI.open();
+  if (i === 7 && window.SoundUI) SoundUI.open();
   if (i === 5 && window.WifiUI) WifiUI.open();
   if (i === 3) { if (window.ClockUI) ClockUI.open(); else drawSun(); }
   if (i === 0) drawTravel(true);
@@ -742,6 +743,7 @@ window.onHost = function (json) {
   if (S.page === 5 && window.WifiUI) WifiUI.poll();
   if (S.page === 4 && window.Wx) Wx.poll();
   if (window.Radio) Radio.onHost(H);
+  if (window.SoundUI) SoundUI.onHost(H);
   // Much higher ground with worse weather ahead: on the pill, instead of the usual when there's no room for both.
   var hi = H.height, pill = $('wxBtn'), warn = !!hi && hi.level === 2, tight = 1784 - curW() < 800;
   pill.classList.toggle('warn', warn); pill.classList.toggle('tight', tight); document.querySelector('#second .statusbar').classList.toggle('tight', tight);

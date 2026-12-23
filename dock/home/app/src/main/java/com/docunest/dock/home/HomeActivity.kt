@@ -69,6 +69,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         HomeLog.context = applicationContext
         Weather.dir = java.io.File(cacheDir, "weather")
         com.docunest.dock.home.radio.Radio.init(this)
+        Sound.init(this)
         zone = Zone(this)
         tripWatch = TripWatch(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -417,6 +418,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         } ?: run { if (routeKey != "") { routeKey = ""; s.put("route", JSONArray()) } }
         s.put("restart", JSONObject().put("active", restartAt > 0).put("secs", if (restartAt > 0) (now - restartAt) / 1000 else 0).put("step", restartStep))
         s.put("radio", com.docunest.dock.home.radio.Radio.state())
+        s.put("sound", Sound.state())
         if (loc != null) {
             com.docunest.dock.home.radio.Radio.position = loc.latitude to loc.longitude
             s.put("pos", JSONArray().put(loc.latitude).put(loc.longitude).put(if (loc.hasBearing()) loc.bearing.toDouble() else JSONObject.NULL))
@@ -1064,6 +1066,9 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         /** Settings: "ours" = the Car home keyboard, "previous" = the one before it. */
         @JavascriptInterface
         fun keyboard(which: String) { io.post { useKeyboard(which == "ours"); push() } }
+
+        /** Equalizer: ("MUSIC" or "MOVIE", preset|bass|treble, value). */
+        @JavascriptInterface fun sound(kind: String, what: String, value: String) { Sound.set(kind, what, value); io.postDelayed({ safePush() }, 60) }
 
         /** Radio controls: play|next|prev|station <id>|saved <file>|fav <id>|unfav <id>|block <id>|blockKind <kind>|unblockKind <kind>|rec on|off|cap <mb>|level <dB>. */
         @JavascriptInterface
