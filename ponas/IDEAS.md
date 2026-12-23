@@ -8,6 +8,7 @@ Montessori-style games for the kid (5–6, Lithuanian). Built ones live in `game
 | Karoliukai: build numbers from golden beads, road-life tasks | Golden Beads, bank game | liked, built | `games/karoliukai` |
 | Darbai: camper jobs in order + sorting rubbish into street bins | Practical Life, sequencing | liked, built | `games/darbai` |
 | Garsai: find sound pairs, quietest to loudest (real recordings) | Sound Cylinders | liked, built | `games/garsai` |
+| Kūnas: real organs in their real places (MRI body), find/place/who, doctor cases | Human body puzzle | owner asked 2026-12-23, built | `games/kunas` |
 | Žemėlapis: Spain/Portugal puzzle map + city photos | Puzzle maps | refine: real data and photos, one-level test first | `games/zemelapis` |
 | Raidės: trace Lithuanian letters, build trip words | Sandpaper Letters, Movable Alphabet | **parked** (partly covered by Rašyk / Dėliok) | — |
 | Kortėlės: match picture cards of things seen nearby | Three-part cards | dropped | — |
