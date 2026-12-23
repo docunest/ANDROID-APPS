@@ -4,11 +4,14 @@
 #   handover-test.sh <old dock.apk> <new dock.apk> <car home.apk (x86_64)>
 set -uo pipefail
 OLD=$1 NEW=$2 HOME_APK=$3; D=com.docunest.dock; H=com.docunest.dock.home; fails=0
+# Nothing may hang: every adb call has a limit.
+adb() { command timeout ${LIMIT:-40} adb "$@"; }
+say() { echo "[$(date +%T)] $*"; }
 sh_() { adb shell "$@" | tr -d '\r'; }
 core() { sh_ content call --uri content://$H.core --method "$@" 2>&1; }
 dock() { sh_ content call --uri content://$D.homelink --method "$@" 2>&1; }
-check() { if [ "$2" = 0 ]; then echo "✓ $1"; else echo "✗ $1"; fails=$((fails+1)); fi; }
-until_() { local t=$1; shift; for i in $(seq 1 "$t"); do if "$@" >/dev/null 2>&1; then echo "  (after ~$i s)"; return 0; fi; sleep 1; done; return 1; }
+check() { if [ "$2" = 0 ]; then say "✓ $1"; else say "✗ $1"; fails=$((fails+1)); fi; }
+until_() { local t=$1; shift; local t0=$SECONDS; while [ $((SECONDS-t0)) -lt "$t" ]; do if "$@" >/dev/null 2>&1; then echo "  (after ~$((SECONDS-t0)) s)"; return 0; fi; sleep 1; done; return 1; }
 core_up() { core ping | grep -q "started=true"; }
 dock_works() { dock standby | grep -q "standby=false"; }
 dock_still() { dock standby | grep -q "standby=true"; }
@@ -16,33 +19,34 @@ root() { adb root >/dev/null 2>&1; sleep 3; adb wait-for-device; }
 grants() { for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION; do sh_ pm grant $1 android.permission.$p; done; sh_ appops set $1 SYSTEM_ALERT_WINDOW allow; }
 
 # The apps' root is the unit's own adb on 127.0.0.1:5555. adbd reads the port when it starts.
-port() { sh_ "setprop persist.adb.tcp.port 5555; setprop service.adb.tcp.port 5555"; adb shell "stop adbd; start adbd" >/dev/null 2>&1; sleep 4; adb wait-for-device; root; }
+# "adb tcpip" restarts it on that port; the emulator's own link comes back through the same port.
+port() { adb tcpip 5555; sleep 5; command adb kill-server; command timeout 60 adb start-server; for i in 1 2 3 4 5 6; do adb wait-for-device && break; command timeout 10 adb connect localhost:5555; done; root; }
 # Never the owner's real server (the car's places, taste, logs, remote commands), nor GitHub's releases.
 offline() { sh_ "iptables -I OUTPUT ! -o lo -p tcp --dport 443 -j REJECT; ip6tables -I OUTPUT ! -o lo -p tcp --dport 443 -j REJECT"; }
 root; adb logcat -G 8M; port; offline
 sh_ iptables -S OUTPUT | grep -q "dport 443" || { echo "can't cut the emulator off: stopping"; exit 1; }
 sh_ "netstat -ltn" | grep -q ":5555"; check "the emulator's adb listens like the car's" $?
-adb install -r "$OLD" >/dev/null; grants $D; sh_ am start -n $D/.DockActivity >/dev/null; sleep 25
+LIMIT=120 adb install -r "$OLD" >/dev/null; grants $D; sh_ am start -n $D/.DockActivity >/dev/null; sleep 25
 sh_ am force-stop $D
 sh_ "sed -i 's#</map>#<string name=\"marker\">from-dock</string></map>#' /data/data/$D/shared_prefs/dock.xml; echo hello > /data/data/$D/files/marker.txt"
-adb install -r "$NEW" >/dev/null; sh_ am start -n $D/.DockActivity >/dev/null
+LIMIT=120 adb install -r "$NEW" >/dev/null; sh_ am start -n $D/.DockActivity >/dev/null
 until_ 60 dock_works; check "new Dock works while Car home isn't there" $?
-until_ 60 sh -c "adb shell content call --uri content://$D.homelink --method status | grep -q 'rootVia=adb (root)'"; check "Dock has root" $?
+until_ 60 sh -c "timeout 20 adb shell content call --uri content://$D.homelink --method status | grep -q 'rootVia=adb (root)'"; check "Dock has root" $?
 
-adb install -r "$HOME_APK" >/dev/null; grants $H; sh_ am start -n $H/.HomeActivity >/dev/null
+LIMIT=120 adb install -r "$HOME_APK" >/dev/null; grants $H; sh_ am start -n $H/.HomeActivity >/dev/null
 until_ 120 core_up; check "Car home's background part took over" $?
 until_ 30 dock_still; check "Dock is on standby" $?
 sh_ grep -c from-dock /data/data/$H/shared_prefs/core_dock.xml | grep -q '^1'; check "Dock's settings came along" $?
 sh_ cat /data/data/$H/files/core/marker.txt | grep -q hello; check "Dock's files came along" $?
 [ "$(sh_ sha1sum /data/data/$D/files/adb/adbkey | cut -c1-40)" = "$(sh_ sha1sum /data/data/$H/files/core/adb/adbkey | cut -c1-40)" ]; check "the same root key" $?
-until_ 60 sh -c "adb shell content call --uri content://$H.core --method status | grep -q 'rootVia=adb (root)'"; check "Car home has root of its own" $?
+until_ 60 sh -c "timeout 20 adb shell content call --uri content://$H.core --method status | grep -q 'rootVia=adb (root)'"; check "Car home has root of its own" $?
 core root --arg "'am stack list'" | grep -q "ok=true"; check "a root command" $?
 core root --arg "'reboot'" | grep -q "ok=false"; check "a command that isn't on the list is refused" $?
 for m in status trip places gps wifi tasks cpu ownApps packs api frozen carRead; do core $m | grep -q "Bundle\["; check "answers: $m" $?; done
 sleep 15; adb exec-out screencap -p > handover-home.png
 [ "$(sh_ dumpsys activity services $D/.DockService | grep -c 'ServiceRecord{')" -le 1 ]; check "Dock has one quiet service" $?
 
-adb install -r "$HOME_APK" >/dev/null; until_ 60 core_up; check "back after an update of Car home" $?
+LIMIT=120 adb install -r "$HOME_APK" >/dev/null; until_ 60 core_up; check "back after an update of Car home" $?
 dock_still; check "Dock kept still during the update" $?
 
 sh_ pm disable-user --user 0 $H >/dev/null; sleep 60; dock_still; check "Car home gone for 1 min: Dock waits" $?
@@ -50,9 +54,9 @@ until_ 200 dock_works; check "gone for 3 min: Dock works again" $?
 sh_ pm enable $H >/dev/null; sh_ am start -n $H/.HomeActivity >/dev/null
 until_ 120 core_up; check "Car home is back and works" $?; until_ 30 dock_still; check "Dock stepped back" $?
 
-adb reboot; sleep 10; adb wait-for-device; until_ 240 sh -c "adb shell getprop sys.boot_completed | grep -q 1"; root; offline
+adb reboot; sleep 10; LIMIT=180 adb wait-for-device; until_ 240 sh -c "timeout 20 adb shell getprop sys.boot_completed | grep -q 1"; root; offline
 until_ 120 core_up; check "after a restart of the unit: Car home works by itself" $?; dock_still; check "and Dock is on standby" $?
-until_ 90 sh -c "adb shell dumpsys activity activities | grep mResumedActivity | grep -q $H"; check "Car home is on the screen after the restart" $?
+until_ 90 sh -c "timeout 20 adb shell dumpsys activity activities | grep mResumedActivity | grep -q $H"; check "Car home is on the screen after the restart" $?
 sleep 5; adb logcat -b crash -d > crash.txt; grep -E "docunest|FATAL" crash.txt | head -20; ! grep -q "Process: com.docunest" crash.txt; check "no crashes since the restart" $?
 adb logcat -d | grep -E "CarHome |AndroidRuntime" | tail -80 > carhome.txt
 echo; [ $fails = 0 ] && echo "ALL GOOD" || echo "$fails FAILED"; exit $((fails>0))

@@ -58,14 +58,9 @@
         <button id="lmBtn" class="chip lmbtn" aria-pressed="false" style="display:none">🏁 Last 5 km</button>
         <button id="poiBtn" class="chip poibtn" aria-pressed="false" aria-label="Points of interest"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z M12 6.5a2.5 2.5 0 1 1 0 5a2.5 2.5 0 1 1 0-5"></path></svg></button>
         <div id="avgPop" class="avgpop" style="display:none" role="dialog" aria-label="How the average speed is counted"></div>
-        <div class="stats">
-          <div class="stat"><span style="color:#3DDC97">Driven</span><b id="tDriven">0 km</b></div>
-          <div class="stat"><span style="color:#9CC8FF">Left</span><b id="tLeft">–</b></div>
-          <div class="stat" data-avgs="1"><span>Avg trip ▾</span><b id="tSpeed">0 km/h</b></div>
-          <div class="stat" data-avgs="1"><span>Avg 15 min ▾</span><b id="tAvg">0 km/h</b></div>
-        </div>
+        <button id="drvBtn" class="chip drvbtn" aria-label="Driven and average speed. Tap to choose the numbers"><b id="drvKm">0 km</b><span id="drvAvg">–</span></button>
       </div>
-      <div class="tile span2 radio" id="radioMini">
+      <div class="span2 radio" id="radioMini">
         <button id="radioTop" class="radiotop" aria-label="Radio. Tap to browse stations">
           <span id="liveDot" class="dot12" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
           <span class="ell" style="flex:1;min-width:0"><span id="stName" style="font-size:30px;font-weight:600">Radio</span><span id="stSong" style="font-size:22px;color:#B6C1CE"></span></span>

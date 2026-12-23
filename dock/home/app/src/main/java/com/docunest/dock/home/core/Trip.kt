@@ -49,9 +49,8 @@ object Trip {
     @Volatile private var loaded = false
     private var lastWazeStamp = ""
     private var lastRouteTry = 0L
-    private var offSince = 0L
     private const val ARRIVED_M = 250.0
-    private const val OFF_ROUTE_M = 700.0
+    private val off = OffRoute()
 
     fun addListener(l: () -> Unit) = synchronized(listeners) { listeners += l }
     fun removeListener(l: () -> Unit) = synchronized(listeners) { listeners -= l }
@@ -99,7 +98,20 @@ object Trip {
         if (now - quickAt < 4_500) return
         quickAt = now
         val app = ctx.applicationContext
-        worker.post { runCatching { pollWaze(app) } }
+        worker.post { runCatching { pollWaze(app) }; runCatching { followDetour(app) } }
+    }
+
+    /** Off the line (a detour, another way than Waze's), driving back along it, or Waze itself chose anew: a route from here, the way the car is heading. */
+    private fun followDetour(app: Context) {
+        val d = dest ?: return
+        val r = route?.takeIf { !it.straight && it.lat.size > 1 } ?: return
+        val here = here(app) ?: return
+        val now = System.currentTimeMillis()
+        val p = progress(here.latitude, here.longitude) ?: return
+        val why = off.step(now, p.offM, p.alongM, here.accuracy.toDouble(), here.speed.toDouble(), RouteGeo.distM(here.latitude, here.longitude, d.lat, d.lng), r.builtAt)
+            ?: WazeRoute.changedSince(r.builtAt, now)?.takeIf { now - lastRouteTry > OffRoute.AGAIN_MS } ?: return
+        DebugLog.log("TRIP", "$why — new route from here")
+        buildRoute(app, d, here.latitude, here.longitude, here)
     }
 
     /** Every ~30 s from the dock service: Waze's destination, arrival, off-route, fetch the real route. */
@@ -119,19 +131,11 @@ object Trip {
             }
             val r = route
             val now = System.currentTimeMillis()
-            if (r == null || (r.straight && now - lastRouteTry > 3 * 60_000)) {
+            if (r == null || (r.straight && now - lastRouteTry > 45_000)) {
                 buildRoute(app, d, here.latitude, here.longitude)
                 return@post
             }
-            val p = progress(here.latitude, here.longitude)
-            if (p != null && !r.straight && p.offM > OFF_ROUTE_M) {
-                if (offSince == 0L) offSince = now
-                if (now - offSince > 60_000 && now - lastRouteTry > 3 * 60_000) {
-                    DebugLog.log("TRIP", "off the route by ${p.offM.toInt()} m — new route from here")
-                    offSince = 0L
-                    buildRoute(app, d, here.latitude, here.longitude)
-                }
-            } else offSince = 0L
+            followDetour(app)
         }
     }
 
@@ -179,9 +183,12 @@ object Trip {
         buildRoute(app, dest!!, from.first, from.second)
     }
 
-    private fun buildRoute(app: Context, d: Dest, fromLat: Double, fromLng: Double) {
+    /** [moving]: the fix a new route starts from, mid-drive. Without internet the line that's there stays until there's a better one. */
+    private fun buildRoute(app: Context, d: Dest, fromLat: Double, fromLng: Double, moving: Location? = null) {
         lastRouteTry = System.currentTimeMillis()
-        val r = runCatching { serverRoute(app, fromLat, fromLng, d) }.getOrElse {
+        off.asked(lastRouteTry)
+        val r = runCatching { serverRoute(app, fromLat, fromLng, d, moving) }.getOrElse {
+            if (moving != null && route != null) { DebugLog.log("TRIP", "no new route yet (${it.message}): the old line stays"); return }
             DebugLog.log("TRIP", "no road route (${it.message}) — straight line for now")
             val (la, ln) = RouteGeo.straight(fromLat, fromLng, d.lat, d.lng)
             Route(la, ln, true, RouteGeo.distM(fromLat, fromLng, d.lat, d.lng), null, System.currentTimeMillis())
@@ -200,11 +207,13 @@ object Trip {
         save(app)
     }
 
-    private fun serverRoute(app: Context, fromLat: Double, fromLng: Double, d: Dest): Route {
+    private fun serverRoute(app: Context, fromLat: Double, fromLng: Double, d: Dest, moving: Location?): Route {
         val body = JSONObject()
             .put("from", JSONObject().put("lat", fromLat).put("lng", fromLng))
             .put("to", JSONObject().put("lat", d.lat).put("lng", d.lng))
-            .put("layers", JSONArray().put("fuel")) // only the line is used; places come from the packs
+            .put("layers", JSONArray()) // only the line is used; places come from the packs
+        if (moving != null && moving.hasBearing() && moving.speed > 2.5f) body.put("heading", moving.bearing.toDouble().coerceIn(0.0, 360.0))
+        WazeRoute.lengthM(System.currentTimeMillis())?.let { body.put("lengthM", it) }
         val j = Api(app).call("POST", "/api/dock/road", body, readTimeoutMs = 65_000).getJSONObject("route")
         val line = j.getJSONArray("line")
         if (line.length() < 2) throw IllegalStateException("empty route")

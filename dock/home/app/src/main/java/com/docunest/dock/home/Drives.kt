@@ -13,8 +13,8 @@ import java.util.Locale
 
 /**
  * Every drive, kept for good (owner, 2026-12-20: "always draw my past drives"). The travel map draws
- * them: bright green since this start of the head unit, dark green earlier today, light green every
- * other day and the imported FindPenguins trips; blue is what's left of the route (the page).
+ * them: bright green since this start of the head unit, then through yellow, orange and violet to a dim blue-grey
+ * the older the day is (home.js ageStyle); blue is what's left of the route.
  *
  *  - Today: one CSV per local day (`t,lat,lon`), a point every 30 m or more (no GPS leaps).
  *  - Older days and imports: one file of encoded polylines each (`<key>.poly`), segments split by
@@ -48,20 +48,35 @@ object Drives {
         val fresh = dir.listFiles().orEmpty().none { it.name.endsWith(".csv") || it.name.endsWith(".poly") }
         // First run: the current trip Car home already has becomes the first recorded drive.
         if (fresh) seed.forEach { f -> appendCsv(P(f.t, f.lat, f.lon)) }
-        // Older days → polylines (and queued for the backup).
-        dir.listFiles().orEmpty().filter { it.name.endsWith(".csv") && it.name.removeSuffix(".csv") != day }.forEach { f ->
-            val key = f.name.removeSuffix(".csv")
-            val pts = readCsv(f)
-            if (pts.isNotEmpty()) {
-                writePoly(key, DriveRules.encode(DriveRules.segments(pts)), pts.last().t)
-            }
-            f.delete()
-        }
         dir.listFiles().orEmpty().filter { it.name.endsWith(".poly") }.forEach { f -> past[keyOf(f.name.removeSuffix(".poly"))] = f.readText() }
-        today.clear(); today.addAll(readCsv(File(dir, "$day.csv")))
+        openDay(day)
         saveMeta()
         pastVer++; todayVer++
         HomeLog.add("DRIVES", "${past.size} days/trips kept, today ${today.size} points")
+    }
+
+    /**
+     * [d] is the day now: its points in memory, every other day's file added to that day's lines. Right after power-on
+     * the unit's clock says 2023 until GPS or the internet sets it. Nothing is closed then: on 2026-12-23 each start
+     * took today for an old day and replaced it with only what had been driven since the start before.
+     */
+    private fun openDay(d: String) {
+        day = d
+        if (DriveRules.clockSet(d)) dir.listFiles().orEmpty().filter { it.name.endsWith(".csv") && it.name.removeSuffix(".csv") != d }.forEach { f ->
+            val pts = readCsv(f)
+            val segs = DriveRules.encode(DriveRules.segments(pts))
+            if (segs.isNotEmpty()) addTo(f.name.removeSuffix(".csv"), segs, pts.last().t)
+            f.delete()
+        }
+        today.clear(); today.addAll(readCsv(File(dir, "$d.csv")))
+        pastVer++; todayVer++
+    }
+
+    /** More of [key]'s driving: added to what's there, never instead of it. */
+    private fun addTo(key: String, poly: String, at: Long) {
+        val old = past[key].orEmpty()
+        val all = DriveRules.merge(old, poly)
+        if (all != old) writePoly(key, all, maxOf(at, (meta.optJSONObject(key)?.optLong("at") ?: 0L) + 1))
     }
 
     /** A real GPS fix (not Dock's parked mock), accuracy already checked by the caller. */
@@ -69,17 +84,15 @@ object Drives {
     fun record(t: Long, lat: Double, lon: Double) {
         if (!::dir.isInitialized) return
         val d = dayOf(t)
-        if (d != day) { // midnight: yesterday becomes a past day
-            if (today.isNotEmpty()) { writePoly(day, DriveRules.encode(DriveRules.segments(today)), today.last().t); File(dir, "$day.csv").delete(); pastVer++ }
-            today.clear(); day = d
-        }
+        if (d != day) openDay(d) // midnight, or the clock was set after power-on
         val last = today.lastOrNull()
         if (last != null) {
             val m = Trip.distanceM(last.lat, last.lon, lat, lon)
             if (m < MIN_STEP_M || t <= last.t) return
             if (m / ((t - last.t) / 1000.0) > Trip.MAX_SPEED_MS && t - last.t < 10 * 60_000L) return // a GPS leap
         }
-        val p = P(t, lat, lon)
+        // As it's written in the file, so the lines come out the same after a restart.
+        val p = P(t, Math.round(lat * 1e6) / 1e6, Math.round(lon * 1e6) / 1e6)
         today += p
         appendCsv(p)
         todayDirty = true
@@ -89,15 +102,17 @@ object Drives {
     @Synchronized
     fun tick() {
         val now = System.currentTimeMillis()
+        if (::dir.isInitialized) dayOf(now).let { d -> if (d != day && DriveRules.clockSet(d)) openDay(d) }
         if (todayDirty && now - todayChangedAt > 20_000L) { todayChangedAt = now; todayDirty = false; todayVer++ }
     }
 
-    /** For the page: "past" (other days + imports) or "today" ({boot:[…], before:[…]}), segments as encoded polylines. */
+    /** For the page: "past" (other days + imports, each with its key: the page colours them by age) or "today" ({boot:[…], before:[…]}), segments as encoded polylines. */
     @Synchronized
     fun json(part: String): String {
         if (!::dir.isInitialized) return "{}"
         return if (part == "past") {
-            JSONObject().put("ver", pastVer).put("segs", org.json.JSONArray(past.values.flatMap { it.split(' ') }.filter { it.isNotEmpty() })).toString()
+            JSONObject().put("ver", pastVer).put("today", day).put("days", org.json.JSONArray(past.filterValues { it.isNotBlank() }.map { (k, v) ->
+                JSONObject().put("k", k).put("s", org.json.JSONArray(v.split(' ').filter { it.isNotEmpty() })) })).toString()
         } else {
             val boot = bootAt
             val before = today.filter { it.t < boot }
@@ -128,9 +143,13 @@ object Drives {
             for (i in 0 until days.length()) {
                 val o = days.getJSONObject(i)
                 val key = o.getString("day"); val at = o.getLong("updatedAt")
-                if (key == day) continue // today is this unit's own
+                val poly = o.getString("poly")
                 val local = meta.optJSONObject(key)?.optLong("at") ?: 0L
-                if (at > local || key !in past) { writePoly(key, o.getString("poly"), at, uploaded = true); got++ }
+                if (key.startsWith("fp:")) { if (at > local || key !in past) { writePoly(key, poly, at, uploaded = true); got++ }; continue }
+                // A driven day: both versions together (MapPal does the same). Today too: its older part is drawn from here.
+                val mine = past[key].orEmpty()
+                val all = DriveRules.merge(poly, mine)
+                if (DriveRules.merge(mine, poly) != mine) { writePoly(key, all, maxOf(at, local), uploaded = all == poly); got++ }
             }
             if (got > 0) { pastVer++; saveMeta() }
         }
@@ -138,9 +157,9 @@ object Drives {
         // Push: past days not backed up yet, then today.
         val pending = synchronized(this) {
             past.keys.filter { k -> meta.optJSONObject(k)?.let { it.optLong("at") > it.optLong("up") } ?: false }
-                .map { k -> Triple(k, past[k]!!, meta.getJSONObject(k).getLong("at")) } +
+                .filter { it != day }.map { k -> Triple(k, past[k]!!, meta.getJSONObject(k).getLong("at")) } +
                 listOfNotNull(today.takeIf { it.isNotEmpty() && (meta.optJSONObject(day)?.optLong("up") ?: 0L) < it.last().t }
-                    ?.let { Triple(day, DriveRules.encode(DriveRules.segments(it)), it.last().t) })
+                    ?.let { Triple(day, DriveRules.merge(past[day].orEmpty(), DriveRules.encode(DriveRules.segments(it))), it.last().t) })
         }
         for ((key, poly, at) in pending) {
             if (poly.isBlank()) continue // nothing drawable that day (single points only)
@@ -186,6 +205,24 @@ object Drives {
 
 /** Pure rules (tested without a device): splitting drives into segments, Google's polyline encoding. */
 object DriveRules {
+    /** "2026-12-23" is a real day; "2023-12-25" is the unit's clock before it was set. */
+    fun clockSet(day: String) = day >= "2026-01-01"
+
+    /** Both versions of a day: every piece kept, one that grew only once (MapPal: lib/dock/drives.ts mergePoly). */
+    fun merge(a: String, b: String): String {
+        val kept = ArrayList<Pair<String, List<DoubleArray>>>()
+        for (s in (a.split(' ') + b.split(' ')).filter { it.isNotEmpty() }) {
+            val p = runCatching { decode(s) }.getOrNull() ?: continue
+            if (kept.any { startOf(p, it.second) }) continue
+            val grew = kept.indexOfFirst { startOf(it.second, p) }
+            if (grew >= 0) kept[grew] = s to p else kept += s to p
+        }
+        return kept.joinToString(" ") { it.first }
+    }
+
+    private fun startOf(a: List<DoubleArray>, b: List<DoubleArray>) =
+        a.size <= b.size && a.indices.all { Math.abs(a[it][0] - b[it][0]) < 3.5e-5 && Math.abs(a[it][1] - b[it][1]) < 3.5e-5 }
+
     /** A new segment after a 20-minute gap or a 3 km jump, so the map never joins two separate drives with a line. */
     fun segments(pts: List<Drives.P>): List<List<Drives.P>> {
         val out = ArrayList<List<Drives.P>>()

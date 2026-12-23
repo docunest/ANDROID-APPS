@@ -50,7 +50,7 @@ class CoreService : Service() {
         override fun run() { Trip.tick(this@CoreService); main.postDelayed(this, 30_000) }
     }
     private val updateLoop = object : Runnable {
-        override fun run() { checkUpdate(); Updater.post { Freezer.tick(applicationContext) }; main.postDelayed(this, Updater.EVERY_MS) }
+        override fun run() { checkUpdate(); Updater.post { Freezer.tick(applicationContext); runCatching { UnitMusic.quiet() } }; main.postDelayed(this, Updater.EVERY_MS) }
     }
     private val locationLoop = object : Runnable {
         override fun run() { Locator.current(this@CoreService) { loc -> if (loc != null) Locator.last = loc }; main.postDelayed(this, 2 * 60_000L) }
@@ -95,7 +95,7 @@ class CoreService : Service() {
         Updater.checkSoon(this, force = true)
         main.postDelayed(updateLoop, 30_000) // root isn't there at the very start
         main.postDelayed({ Thread { HomeScreen.watch(applicationContext) }.start() }, 3 * 60_000L)
-        main.postDelayed({ Updater.post { Freezer.tick(applicationContext) } }, 45_000L) // the root link needs a moment after a start
+        main.postDelayed({ Updater.post { Freezer.tick(applicationContext); runCatching { UnitMusic.quiet() } } }, 45_000L) // the root link needs a moment after a start
         main.post(locationLoop)
         Trip.init(this)
         main.postDelayed(tripLoop, 3000)

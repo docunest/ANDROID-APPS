@@ -113,6 +113,7 @@ object Police {
             val inReport = depth > 0 || lines[i].contains("add_alert_action {")
             line(lines[i])
             runCatching { WazeLinkCheck.line(lines[i]) }
+            runCatching { WazeRoute.line(lines[i]) }
             if (!inReport) runCatching { WazeTap.line(lines[i]) }
         }
     }

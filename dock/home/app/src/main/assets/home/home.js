@@ -354,12 +354,25 @@ function worldToLatLng(x, y, z) {
 }
 
 // ---------- Travel overview: every drive, the car, the route left (owner, 2026-12-20) ----------
-// Light green = every other day and the FindPenguins trips, dark green = earlier today, bright green =
-// since this start of the head unit, blue = the route still to drive. Framed on this start's drive and
+// Bright green = since this start of the head unit, then by the day's age (ageStyle), blue = the route still to drive. Framed on this start's drive and
 // the route ahead (never all of Europe). History is drawn on a canvas, only when the view or the data changes.
 var path = [], route = [], routeEnd = null, wazeRoute = [[], null], navLine = null;
 var travelKey = '';
 var DRV = { p: -1, t: -1, past: [], before: [], boot: [] };
+/**
+ * A drive's colour by its age in days (owner, 2026-12-23: two weeks in one town shouldn't be one green mess). Logarithmic:
+ * yesterday and the day before differ as much as one week and two. Bright and wide when fresh, dark and thin when old.
+ */
+var AGE = [[0, 166, 226, 46], [1, 240, 205, 50], [3, 232, 140, 48], [7, 205, 84, 78], [14, 156, 72, 128], [30, 104, 78, 150], [90, 66, 84, 112]];
+function ageStyle(days) {
+  var L = function (d) { return Math.log(1 + Math.max(0, d)); }, x = L(days), i = 0;
+  while (i < AGE.length - 2 && x > L(AGE[i + 1][0])) i++;
+  var a = AGE[i], b = AGE[i + 1], u = Math.max(0, Math.min(1, (x - L(a[0])) / (L(b[0]) - L(a[0])))), t = Math.min(1, x / L(90));
+  return { color: 'rgba(' + [1, 2, 3].map(function (k) { return Math.round(a[k] + (b[k] - a[k]) * u); }).join(',') + ',' + (0.95 - 0.2 * t).toFixed(2) + ')', width: 6 - 2.5 * t };
+}
+/** "2026-12-20" → whole days before [today]; an imported trip (FindPenguins) is simply old. */
+function ageDays(key, today) { var d = Date.parse(key + 'T12:00:00Z'), n = Date.parse((today || '') + 'T12:00:00Z'); return isNaN(d) || isNaN(n) ? 999 : Math.max(0, Math.round((n - d) / 86400000)); }
+
 function decPoly(s) {
   var out = [], i = 0, lat = 0, lon = 0;
   while (i < s.length) {
@@ -394,7 +407,7 @@ function segsOf(list) {
 function loadDrives() {
   var v = H.drv; if (!v || !Host || !Host.drives) return;
   try {
-    if (v.p !== DRV.p) { var a = JSON.parse(Host.drives('past')); DRV.past = segsOf(a.segs); DRV.p = v.p; travelKey = ''; }
+    if (v.p !== DRV.p) { var a = JSON.parse(Host.drives('past')); DRV.past = (a.days || []).map(function (d) { return { age: ageDays(d.k, a.today), segs: segsOf(d.s) }; }).sort(function (x, y) { return y.age - x.age; }); DRV.p = v.p; travelKey = ''; }
     if (v.t !== DRV.t) { var b = JSON.parse(Host.drives('today')); DRV.before = segsOf(b.before); DRV.boot = segsOf(b.boot); DRV.t = v.t; travelKey = ''; }
   } catch (e) { if (Host) Host.log('drives: ' + e.message); }
 }
@@ -455,7 +468,7 @@ function lmDraw(el, m, z) {
     (LM.trail.length > 1 ? '<path d="' + P(LM.trail) + '" fill="none" stroke="#39FF6E" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"></path>' : '') +
     lastBit(m, full, lmDest(), 9) + (lmDest() ? destMark(m.p(lmDest().lat, lmDest().lng)[0], m.p(lmDest().lat, lmDest().lng)[1]) : e ? destMark(e[0], e[1]) : '');
   // The car; still outside the picture = at its edge, on the side it will come from.
-  var c = m.p(H.pos[0], H.pos[1]), x = Math.max(44, Math.min(w - 44, c[0])), y = Math.max(60, Math.min(h - 150, c[1])), out = Math.abs(x - c[0]) + Math.abs(y - c[1]) > 60, car = $('lmCar');
+  var c = m.p(H.pos[0], H.pos[1]), x = Math.max(44, Math.min(w - 44, c[0])), y = Math.max(60, Math.min(h - 90, c[1])), out = Math.abs(x - c[0]) + Math.abs(y - c[1]) > 60, car = $('lmCar');
   if (!out) { x = c[0]; y = c[1]; }
   if (H.pos[2] != null) LM.lb = H.pos[2];
   var a = out ? Math.atan2(c[0] - x, y - c[1]) * 180 / Math.PI : LM.lb;
@@ -464,22 +477,41 @@ function lmDraw(el, m, z) {
 }
 
 // ---------- Average speed: how it's counted (owner, 2026-12-22) ----------
-var AVG = [['drive', 'Driving', 'Without stops over 2 min and the slow first minutes'], ['roll', 'Wheels turning', 'Every stop left out, traffic lights too'], ['all', 'Everything', 'All the time since the start, stops included']], avgHow = 'drive';
-try { var ah = localStorage.getItem('avg'); if (AVG.some(function (a) { return a[0] === ah; })) avgHow = ah; } catch (e) {}
+// One small button on the map, "3.4 km · 24 km/h"; tapped, it says what each number can be (owner, 2026-12-23).
+var AVG = [['drive', 'Driving', 'Without stops over 2 min and the slow first minutes'], ['roll', 'Wheels turning', 'Every stop left out, traffic lights too'], ['all', 'Everything', 'All the time since the start, stops included']];
+var KMS = [['trip', 'This drive'], ['today', 'Today'], ['left', 'To go']], shown = { avg: 'drive', span: 0, km: 'trip' };
+try { var sh = JSON.parse(localStorage.getItem('drvShown') || 'null') || { avg: localStorage.getItem('avg'), span: 0, km: 'trip' };
+  if (AVG.some(function (a) { return a[0] === sh.avg; })) shown.avg = sh.avg; if (sh.span === 1) shown.span = 1; if (KMS.some(function (a) { return a[0] === sh.km; })) shown.km = sh.km; } catch (e) {}
 function kmh(v) { return v == null ? '–' : Math.round(v) + ' km/h'; }
+function kmT(v) { return v == null ? '–' : (v < 9.95 ? v.toFixed(1) : Math.round(v)) + ' km'; }
+function segsKm(l) { return l.reduce(function (n, sg) { for (var i = 1; i < sg.pts.length; i++) n += metres(sg.pts[i - 1], sg.pts[i]); return n; }, 0) / 1000; }
+var todayKm = { k: '', v: 0 };
+function kmOf(what) {
+  var t = H.trip || {}; if (what === 'left') return t.leftKm; if (what === 'trip') return t.drivenKm || 0;
+  var k = DRV.p + ':' + DRV.t; if (todayKm.k !== k) todayKm = { k: k, v: segsKm(DRV.before) + segsKm(DRV.boot) + DRV.past.reduce(function (n, d) { return n + (d.age === 0 ? segsKm(d.segs) : 0); }, 0) };
+  return Math.max(todayKm.v, t.drivenKm || 0);
+}
 function drawAvg(a) {
-  var v = a[avgHow] || []; setT('tSpeed', kmh(v[0])); setT('tAvg', kmh(v[1]));
+  setT('drvKm', kmT(kmOf(shown.km)) + (shown.km === 'left' ? ' to go' : '')); setT('drvAvg', kmh((a[shown.avg] || [])[shown.span]));
   if ($('avgPop').style.display === 'none') return;
+  KMS.forEach(function (x) { setT('km_' + x[0], kmT(kmOf(x[0]))); });
   AVG.forEach(function (x) { var q = a[x[0]] || []; setT('avg_' + x[0], kmh(q[0])); setT('avg15_' + x[0], kmh(q[1])); });
 }
 function openAvg(on) {
-  $('avgPop').style.display = on ? 'flex' : 'none'; if (!on) return;
-  $('avgPop').innerHTML = '<div class="avhead"><b>Average speed</b><span>Trip</span><span>15 min</span></div>' + AVG.map(function (x) {
-    return '<button class="avrow' + (x[0] === avgHow ? ' sel' : '') + '" data-avg="' + x[0] + '"><span class="tx"><b>' + x[1] + '</b><small>' + x[2] + '</small></span><i id="avg_' + x[0] + '"></i><i id="avg15_' + x[0] + '"></i></button>'; }).join('');
+  $('avgPop').style.display = on ? 'flex' : 'none'; $('drvBtn').classList.toggle('sel', on); if (!on) return;
+  var cell = function (id, on, d) { return '<button class="avcell' + (on ? ' sel' : '') + '" ' + d + '><i id="' + id + '"></i></button>'; };
+  $('avgPop').innerHTML = '<div class="avkm">' + KMS.map(function (x) { return '<button class="avcell km' + (x[0] === shown.km ? ' sel' : '') + '" data-km="' + x[0] + '"><small>' + x[1] + '</small><i id="km_' + x[0] + '"></i></button>'; }).join('') + '</div>' +
+    '<div class="avhead"><b>Average speed</b><span>Drive</span><span>15 min</span></div>' + AVG.map(function (x) {
+      return '<div class="avrow"><span class="tx"><b>' + x[1] + '</b><small>' + x[2] + '</small></span>' + cell('avg_' + x[0], x[0] === shown.avg && !shown.span, 'data-avg="' + x[0] + '" data-span="0"') + cell('avg15_' + x[0], x[0] === shown.avg && !!shown.span, 'data-avg="' + x[0] + '" data-span="1"') + '</div>'; }).join('') +
+    '<div class="avage"><span><u style="background:#39FF6E"></u>Now</span>' + [[0, 'Today'], [1, 'Yesterday'], [3, '3 days'], [7, 'Week'], [14, '2 weeks'], [30, 'Month'], [90, 'Older']].map(function (x) { return '<span><u style="background:' + ageStyle(x[0]).color + '"></u>' + x[1] + '</span>'; }).join('') + '</div>';
   drawAvg(H.trip && H.trip.avgs || {}); fixGaps($('avgPop'));
 }
-$('avgPop').addEventListener('click', function (e) { var b = e.target.closest('[data-avg]'); if (!b) return; avgHow = b.getAttribute('data-avg'); try { localStorage.setItem('avg', avgHow); } catch (x) {} openAvg(false); drawAvg(H.trip && H.trip.avgs || {}); });
-document.querySelector('.stats').addEventListener('click', function (e) { if (e.target.closest('[data-avgs]')) openAvg($('avgPop').style.display === 'none'); });
+$('avgPop').addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (!b) return;
+  if (b.hasAttribute('data-km')) shown.km = b.getAttribute('data-km'); else { shown.avg = b.getAttribute('data-avg'); shown.span = +b.getAttribute('data-span'); }
+  try { localStorage.setItem('drvShown', JSON.stringify(shown)); } catch (x) {} openAvg(true);
+});
+$('drvBtn').addEventListener('click', function () { openAvg($('avgPop').style.display === 'none'); });
 
 // ---------- Marks on the maps: plain and small (owner, 2026-12-22: "definitely not realistic icons") ----------
 /** The car: a ring with a see-through middle and a small wedge showing where it's heading. */
@@ -530,12 +562,12 @@ function drawTravel(force) {
   var minLa = 90, maxLa = -90, minLo = 180, maxLo = -180;
   pts.forEach(function (p) { minLa = Math.min(minLa, p[0]); maxLa = Math.max(maxLa, p[0]); minLo = Math.min(minLo, p[1]); maxLo = Math.max(maxLo, p[1]); });
   var z = pts.length > 1 ? 15 : 13;
-  // Margins: the stats card covers the bottom ~100 px.
-  while (z > 5 && (lon2x(maxLo, z) - lon2x(minLo, z) > el.clientWidth - 100 || lat2y(minLa, z) - lat2y(maxLa, z) > el.clientHeight - 170)) z--;
-  var cx = (lon2x(minLo, z) + lon2x(maxLo, z)) / 2, cy = (lat2y(minLa, z) + lat2y(maxLa, z)) / 2 + 50;
+  // Margins: the button with the numbers is at the bottom.
+  while (z > 5 && (lon2x(maxLo, z) - lon2x(minLo, z) > el.clientWidth - 100 || lat2y(minLa, z) - lat2y(maxLa, z) > el.clientHeight - 130)) z--;
+  var cx = (lon2x(minLo, z) + lon2x(maxLo, z)) / 2, cy = (lat2y(minLa, z) + lat2y(maxLa, z)) / 2 + 25;
   if (LM) {
     // Framed once (again only when the map's own size changes), then never moved.
-    if (!LM.v || LM.w !== el.clientWidth) { LM.v = Panels.fitView(LM.line.length > 1 ? LM.line : [[H.pos[0], H.pos[1]]].concat(lmDest() ? [[lmDest().lat, lmDest().lng]] : []), el.clientWidth, el.clientHeight, 50, 80, 150, 17); LM.w = el.clientWidth; }
+    if (!LM.v || LM.w !== el.clientWidth) { LM.v = Panels.fitView(LM.line.length > 1 ? LM.line : [[H.pos[0], H.pos[1]]].concat(lmDest() ? [[lmDest().lat, lmDest().lng]] : []), el.clientWidth, el.clientHeight, 50, 80, 90, 17); LM.w = el.clientWidth; }
     z = LM.v.z; cx = LM.v.cx; cy = LM.v.cy;
   } else if (TV) { z = TV.z; cx = TV.cx; cy = TV.cy; }
   travelView = { z: z, cx: cx, cy: cy };
@@ -551,8 +583,8 @@ function drawTravel(force) {
     cv.setAttribute('data-ck', ck);
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     var ctx = cv.getContext('2d'); ctx.clearRect(0, 0, w, h);
-    drawSegs(ctx, DRV.past, m, w, h, 'rgba(170,230,175,0.85)', 4);
-    drawSegs(ctx, DRV.before, m, w, h, '#1FA352', 6);
+    DRV.past.forEach(function (d) { var st = ageStyle(d.age); drawSegs(ctx, d.segs, m, w, h, st.color, st.width); }); // the oldest first, the newest on top
+    var st0 = ageStyle(0); drawSegs(ctx, DRV.before, m, w, h, st0.color, st0.width);
     drawSegs(ctx, DRV.boot, m, w, h, '#39FF6E', 7);
   }
   if (LM) { lmDraw(el, m, z); return; }
@@ -751,9 +783,7 @@ window.onHost = function (json) {
     setA('wxBtn', 'aria-label', (H.weather.where === 'destination' ? 'Weather at the destination, from arrival: ' : 'Weather here, next 3 hours: ') + H.weather.note + '. Tap for the weather map');
   }
   var t = H.trip || {};
-  setT('tDriven', Math.round(t.drivenKm || 0) + ' km');
   drawAvg(t.avgs || {});
-  setT('tLeft', t.leftKm != null ? Math.round(t.leftKm) + ' km' : '–');
   // Long press on Home: blink while the primary app restarts.
   var rs = H.restart || {}, home = document.querySelector('[data-rail="Home"]');
   if (home) { home.classList.toggle('restart', !!rs.active); var lab = home.querySelector('span'); if (lab) setT(lab, rs.active ? 'Restart ' + rs.secs + 's' : 'Home'); }
