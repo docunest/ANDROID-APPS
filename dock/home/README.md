@@ -76,6 +76,10 @@ draws and shows "Dock not reachable".
 ## More (owner's bug list, 2026-12-20)
 
 - Widget pages: only the current one is drawn (short slide/fade in; swipe or the dots/pills).
+- Clock page, under the sun: high and low tide today at the sea beach nearest to the destination (without one: to the car),
+  hidden when none is within 50 km (`Tide.kt`). Beaches: `assets/beaches.tsv`, © OpenStreetMap contributors (ODbL), Spain and
+  Portugal without the Atlantic islands. Levels: Open-Meteo marine, +30 min (checked against Spain's official tables, 2026-12:
+  3-4 min off in the middle; up to about 50 min in river mouths). Not for navigation.
 - Destination: the trip map shows the route, km left and ETA; the sunrise page marks arrival; the
   weather pill is for the destination from arrival to arrival + 3 h.
 - Weather page: a real forecast map (Open-Meteo), hour by hour for 7 days, here or at the

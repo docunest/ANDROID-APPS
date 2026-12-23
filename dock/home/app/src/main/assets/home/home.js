@@ -578,21 +578,47 @@ function drawSun() {
   var curve = s.elev.map(function (e, i) { return (i ? 'L' : 'M') + (i * 600 / 96).toFixed(1) + ' ' + Y(e).toFixed(1); }).join(' ');
   var now = Date.now(), nx = X(now);
   var ne = s.elev[Math.min(96, Math.round((now - s.dayStart) / 900000))];
+  // With the tide under it the sun's chart is lower; both share the hours.
+  var T = H.tide ? 56 : 0, B = H.tide ? 244 : 260;
+  $('sunSvg').setAttribute('viewBox', '0 ' + T + ' 600 ' + (B - T));
   var h = '<rect width="600" height="260" fill="#09101A"></rect>';
   if (s.rise && s.set) h += '<rect x="' + X(s.rise) + '" y="0" width="' + (X(s.set) - X(s.rise)) + '" height="150" fill="rgba(242,196,107,0.08)"></rect>';
-  h += '<path d="M0 150 H600" stroke="rgba(255,255,255,0.22)" stroke-width="2"></path><path d="M150 0 V260 M300 0 V260 M450 0 V260" stroke="#152030" stroke-width="2"></path>';
+  h += '<path d="M0 150 H600" stroke="rgba(255,255,255,0.22)" stroke-width="2"></path><path d="M150 0 V260 M300 0 V260 M450 ' + T + ' V260" stroke="#152030" stroke-width="2"></path>';
   h += '<path d="' + curve + '" fill="none" stroke="#F2C46B" stroke-width="4" stroke-linecap="round"></path>';
   var ts = H.trip && H.trip.startedAt;
-  if (ts && ts > s.dayStart) { var tx = X(ts); h += '<rect x="' + tx + '" y="0" width="' + Math.max(0, nx - tx) + '" height="260" fill="rgba(46,139,255,0.10)"></rect><path d="M' + tx + ' 0 V260" stroke="#9CC8FF" stroke-width="3"></path><path d="M' + (tx - 8) + ' 0 H' + (tx + 8) + ' L' + tx + ' 12Z" fill="#9CC8FF"></path>'; }
+  if (ts && ts > s.dayStart) { var tx = X(ts); h += '<rect x="' + tx + '" y="0" width="' + Math.max(0, nx - tx) + '" height="260" fill="rgba(46,139,255,0.10)"></rect><path d="M' + tx + ' ' + T + ' V260" stroke="#9CC8FF" stroke-width="3"></path><path d="M' + (tx - 8) + ' ' + T + ' H' + (tx + 8) + ' L' + tx + ' ' + (T + 12) + 'Z" fill="#9CC8FF"></path>'; }
   var eta = H.trip && H.trip.eta;
-  if (eta && eta > now && eta < s.dayStart + 86400000) { var ex = X(eta); h += '<rect x="' + nx + '" y="0" width="' + Math.max(0, ex - nx) + '" height="260" fill="rgba(46,139,255,0.10)"></rect><path d="M' + ex + ' 0 V260" stroke="#3DDC97" stroke-width="3"></path><path d="M' + (ex - 8) + ' 0 H' + (ex + 8) + ' L' + ex + ' 12Z" fill="#3DDC97"></path>'; }
-  h += '<path d="M' + nx + ' 0 V260" stroke="rgba(230,236,243,0.6)" stroke-width="2" stroke-dasharray="6 6"></path><circle cx="' + nx + '" cy="' + Y(ne) + '" r="10" fill="#F2C46B" stroke="#04060A" stroke-width="3"></circle>';
+  if (eta && eta > now && eta < s.dayStart + 86400000) { var ex = X(eta); h += '<rect x="' + nx + '" y="0" width="' + Math.max(0, ex - nx) + '" height="260" fill="rgba(46,139,255,0.10)"></rect><path d="M' + ex + ' ' + T + ' V260" stroke="#3DDC97" stroke-width="3"></path><path d="M' + (ex - 8) + ' ' + T + ' H' + (ex + 8) + ' L' + ex + ' ' + (T + 12) + 'Z" fill="#3DDC97"></path>'; }
+  h += '<path d="M' + nx + ' ' + T + ' V260" stroke="rgba(230,236,243,0.6)" stroke-width="2" stroke-dasharray="6 6"></path><circle cx="' + nx + '" cy="' + Y(ne) + '" r="10" fill="#F2C46B" stroke="#04060A" stroke-width="3"></circle>';
   $('sunSvg').innerHTML = h;
   $('sRise').textContent = s.rise ? hhmm(s.rise) : (s.polar === 'day' ? 'Up all day' : '–');
   $('sSet').textContent = s.set ? hhmm(s.set) : (s.polar === 'night' ? 'Down all day' : '–');
   if (s.rise && s.set) { var mins = Math.round((s.set - s.rise) / 60000); $('sLight').textContent = Math.floor(mins / 60) + ' h ' + two(mins % 60); }
   $('sTrip').textContent = ts ? hhmm(ts) : '–';
   $('sEta').textContent = eta ? hhmm(eta) : '–';
+  drawTide(X, nx, eta && eta > now && eta < s.dayStart + 86400000 ? X(eta) : null);
+}
+
+/** High and low tide today at the sea beach nearest to the destination (Tide.kt). Hidden when it's over 50 km away. */
+function drawTide(X, nx, ex) {
+  var t = H.tide; $('tideBox').style.display = t ? 'flex' : 'none'; if (!t) return;
+  var now = Date.now(), max = Math.max.apply(null, t.lvl), min = Math.min.apply(null, t.lvl), mid = (max + min) / 2, half = Math.max((max - min) / 2, 0.3); // a small tide looks small
+  var Y = function (m) { return 60 - (m - mid) / half * 42; };
+  var curve = t.lvl.map(function (m, i) { return (i ? 'L' : 'M') + (i * 600 / 96).toFixed(1) + ' ' + Y(m).toFixed(1); }).join(' ');
+  var h = '<rect width="600" height="120" fill="#09101A"></rect><path d="M150 0 V120 M300 0 V120 M450 0 V120" stroke="#152030" stroke-width="2"></path>' +
+    '<path d="' + curve + ' L600 120 L0 120Z" fill="rgba(79,195,247,0.16)"></path><path d="' + curve + '" fill="none" stroke="#4FC3F7" stroke-width="4" stroke-linecap="round"></path>';
+  if (ex !== null) h += '<path d="M' + ex + ' 0 V120" stroke="#3DDC97" stroke-width="3"></path>';
+  h += '<path d="M' + nx + ' 0 V120" stroke="rgba(230,236,243,0.6)" stroke-width="2" stroke-dasharray="6 6"></path>';
+  t.ext.forEach(function (e) {
+    if (e[0] >= t.dayStart + 86400000) return;
+    h += '<text x="' + Math.max(34, Math.min(566, X(e[0]))) + '" y="' + (Y(e[1]) + (e[2] ? 32 : -14)) + '" text-anchor="middle" font-size="22" font-weight="600" fill="#E6ECF3" stroke="#09101A" stroke-width="5" paint-order="stroke">' + hhmm(e[0]) + '</text>';
+  });
+  h += '<circle cx="' + nx + '" cy="' + Y(t.lvl[Math.max(0, Math.min(96, Math.round((now - t.dayStart) / 900000)))]) + '" r="9" fill="#4FC3F7" stroke="#04060A" stroke-width="3"></circle>';
+  $('tideSvg').innerHTML = h;
+  $('tideAt').textContent = t.beach || 'Nearest beach';
+  $('tideKm').textContent = ', ' + (t.km < 10 ? t.km : Math.round(t.km)) + ' km';
+  var next = t.ext.filter(function (e) { return e[0] > now; })[0];
+  $('tideNext').textContent = next ? (next[2] ? 'High ' : 'Low ') + hhmm(next[0]) + ' · ' + (max - min).toFixed(1) + ' m' : '';
 }
 
 // ---------- Panels over the widget pages ----------

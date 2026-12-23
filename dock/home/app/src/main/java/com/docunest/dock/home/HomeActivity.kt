@@ -423,6 +423,8 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
             com.docunest.dock.home.radio.Radio.position = loc.latitude to loc.longitude
             s.put("pos", JSONArray().put(loc.latitude).put(loc.longitude).put(if (loc.hasBearing()) loc.bearing.toDouble() else JSONObject.NULL))
             s.put("sun", sun(loc.latitude, loc.longitude, now))
+            val to = dest?.let { it.optDouble("lat") to it.optDouble("lng") }?.takeIf { !it.first.isNaN() && !it.second.isNaN() }
+            Tide.state(this, to?.first ?: loc.latitude, to?.second ?: loc.longitude, to != null, sunCache!!.second.getLong("dayStart"), now, userAgent)?.let { s.put("tide", it) }
         }
         // Offline maps: what the car's surroundings, the way and the destination need.
         val ssid = st?.getString("ssid")
