@@ -18,6 +18,8 @@ var WifiUI = (function () {
   $('wifiDebug').onclick = function () { if (Host) Host.openDoctor('debug'); };
   $('wfAuto').onclick = function () { send('auto'); };
   $('wfKick').onclick = function () { send('kick'); };
+  $('wfOff3').onclick = function () { send(D && D.btOff != null ? 'bton' : 'btoff 3'); };
+  $('wfOff5').onclick = function () { send('btoff 5'); };
   $('wfReset').onclick = function () { send('reset'); };
   $('wfNets').addEventListener('click', function (e) {
     var b = e.target.closest('[data-n]'); if (!b || !D) return;
@@ -71,6 +73,8 @@ var WifiUI = (function () {
     set('wifiFixText', [note, check === note ? '' : check, !D.root ? 'No root yet: joining and resetting don\'t work.' : ''].filter(Boolean).join('\n'));
     set('wfKick', waits && /kick/.test(D.next) ? 'Kick Bluetooth now' : 'Kick Bluetooth');
     ['wfAuto', 'wfKick', 'wfReset'].forEach(function (id) { $(id).disabled = busy; });
+    var off = D.btOff != null; $('wfBt').hidden = !D.btCan; $('wfOff5').hidden = off; if (off) $('wfKick').disabled = true;
+    set('wfOff3', off ? 'Bluetooth on now \u00b7 ' + Math.floor(D.btOff / 60) + ':' + ('0' + D.btOff % 60).slice(-2) : 'Bluetooth off 3 min');
     nets();
   }
 

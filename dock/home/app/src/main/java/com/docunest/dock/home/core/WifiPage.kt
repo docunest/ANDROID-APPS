@@ -61,7 +61,7 @@ object WifiPage {
             .put("webMs", c?.httpMs ?: JSONObject.NULL).put("checkedAgoS", ago(w.checkedAt))
             .put("downS", if (!w.connected) ago(w.downSince) else JSONObject.NULL).put("upS", if (w.connected) ago(w.upSince) else JSONObject.NULL)
             .put("root", w.hasRoot == true).put("pinned", w.pinned ?: "")
-            .put("phone", BtKick.phone ?: "").put("btKnown", BtKick.usable)
+            .put("phone", BtKick.phone ?: "").put("btKnown", BtKick.usable).put("btOff", if (BtPause.on) BtPause.leftS() else JSONObject.NULL).put("btCan", GocBt.present())
             .put("kicks", BtKick.summary(context) ?: "")
             .put("nets", nets)
             .put("state", p.state).put("text", p.text).put("next", p.next ?: "").put("inS", p.inS ?: JSONObject.NULL)
@@ -70,11 +70,13 @@ object WifiPage {
     }
 
     /** "join <name>", "kick", "reset" or "auto". False = not one of ours. */
-    fun act(arg: String): Boolean {
+    fun act(context: Context, arg: String): Boolean {
         DebugLog.log("WIFI", "Car home: $arg")
         when {
             arg == "kick" -> WifiDoctor.kickNow()
             arg == "reset" -> WifiDoctor.resetNow()
+            arg == "bton" -> BtPause.end()
+            arg.startsWith("btoff ") -> BtPause.start(context, arg.removePrefix("btoff ").toIntOrNull() ?: 0)
             arg == "auto" -> WifiDoctor.autoNow()
             arg.startsWith("join ") -> WifiDoctor.joinNow(arg.removePrefix("join "))
             else -> return false

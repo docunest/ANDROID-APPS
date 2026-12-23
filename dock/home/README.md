@@ -191,6 +191,11 @@ To remove Dock for good: uninstall it; nothing else to do.
   a map of all its places and the car; a tap on a point finds its row.
 - No divider between Waze and the rest: the ⇔ handle by the clock sizes them (far right = map only).
 
+## Phone calls (owner, 2026-12-23)
+A call is a slim card at the top (`core/Calls`), a pill after 10 s of talking; the unit's own full-screen page is switched off
+(`core/CallScreen`, undone by Dock if it takes over; by hand: `pm enable com.wits.ksw.bt/.Bt6CallActivity`). "Bluetooth off 3 / 5 min"
+(`core/BtPause`, also on the Wi-Fi page) drops the phone, keeps it off, then connects it again. Only the number is shown, not the contact's name.
+
 ## Known gaps
 
 - Navigation voice level and music ducking: once the unit's voice channel is known.

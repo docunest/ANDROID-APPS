@@ -6,6 +6,8 @@
 -keep class com.docunest.dock.home.cast.AirPlay { *; }
 # Started by its name in a process of its own (Dock's screenHost).
 -keep class com.docunest.dock.home.ScreenHost { public static void main(java.lang.String[]); }
+# Started by its name as root (the unit's own call page, off or on).
+-keep class com.docunest.dock.home.core.CallScreen { public static void main(java.lang.String[]); }
 # mapsforge: optional parts it looks for but the app doesn't ship.
 -dontwarn org.mapsforge.**
 -dontwarn org.xmlpull.v1.**

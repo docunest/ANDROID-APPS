@@ -76,7 +76,7 @@ class CoreLink : ContentProvider() {
                 WifiDoctor.pageOpen()
                 out.putString("json", WifiPage.json(app))
             }
-            "wifiDo" -> out.putBoolean("ok", WifiPage.act(arg.orEmpty()))
+            "wifiDo" -> out.putBoolean("ok", WifiPage.act(app, arg.orEmpty()))
             // Where the van is going (Waze's destination or the place picked in Dock), the route, what's left.
             "trip" -> {
                 Trip.init(app)

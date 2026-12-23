@@ -22,6 +22,9 @@ class GocState {
         private set
     var name: String? = null
         private set
+    /** The other side of the call going on, as the phone tells it; null = none or hidden. */
+    var number: String? = null
+        private set
     /** Time (ms, the caller's clock) the phone last connected, -1 = not connected. */
     var connectedAt = -1L
         private set
@@ -50,6 +53,9 @@ class GocState {
             if (mac == null) mac = it.groupValues[1].uppercase()
             if (name == null) name = it.groupValues[2].trim().takeIf { n -> n.isNotEmpty() }
         }
+        // IC out · ID in · IG talking · IR, each with the number once known: "[IG+34600000000]".
+        Regex("\\bI[CDGR](\\+?[0-9*#]{3,})\\]").find(line)?.let { number = it.groupValues[1] }
+        if (!inCall) number = null
         if (phoneConnected && !before) connectedAt = t
         if (!phoneConnected) connectedAt = -1
     }

@@ -58,6 +58,7 @@ object GocBt {
      * then connect it again (fires "connected"). Blocking ~[offMs] — worker thread.
      */
     fun kick(offMs: Long = 3_000L): String {
+        if (BtPause.on) return "Bluetooth is off for ${BtPause.leftS()} s more — left alone"
         val mac = phoneMac() ?: run {
             send("QA") // ask for the current device's MAC; it lands in the log
             SystemClock.sleep(1500)
@@ -65,10 +66,11 @@ object GocBt {
         } ?: return "no phone MAC known yet — nothing to reconnect"
         if (!send("CD")) return "couldn't write to $SERIAL"
         SystemClock.sleep(offMs)
-        send("CC$mac")
-        ensureBack(mac)
+        connect(mac)
         return "phone dropped and reconnecting via the Bluetooth module ($mac)"
     }
+
+    fun connect(mac: String) { if (BtPause.on) return; send("CC$mac"); ensureBack(mac) }
 
     @Volatile private var ensuring = false
 
@@ -85,6 +87,7 @@ object GocBt {
                 var waited = 0L
                 for (wait in longArrayOf(15_000, 15_000, 30_000)) {
                     SystemClock.sleep(wait); waited += wait
+                    if (BtPause.on) return@Thread
                     if (state.phoneConnected) {
                         DebugLog.log("BT", "kick: phone back on Bluetooth (checked after ${waited / 1000} s)")
                         return@Thread
@@ -145,7 +148,7 @@ object GocBt {
         val after = Triple(state.phoneConnected, state.inCall, state.a2dp)
         if (after != before) {
             DebugLog.log("BT", "module: phone ${if (state.phoneConnected) "CONNECTED ${state.name ?: ""}" else "not connected"} · " +
-                "call ${state.inCall} · audio ${state.a2dp} · hfp ${state.hfp} · mac ${state.mac ?: "?"}  [${line.takeLast(80).trim()}]")
+                "call ${state.inCall} · audio ${state.a2dp} · hfp ${state.hfp} · mac ${state.mac ?: "?"}  [${line.takeLast(80).trim().replace(Regex("\\+?\\d{7,}"), "…")}]")
             BtKick.refresh()
         }
     }

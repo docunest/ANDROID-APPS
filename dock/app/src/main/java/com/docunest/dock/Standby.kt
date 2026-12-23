@@ -1,6 +1,7 @@
 package com.docunest.dock
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Handler
 import android.os.HandlerThread
@@ -15,6 +16,7 @@ object Standby {
     private const val LOST_MS = 3 * 60_000L
     private val core by lazy { Uri.parse("content://com.docunest.dock.home.core") }
     private val worker by lazy { Handler(HandlerThread("standby").apply { start() }.looper) }
+    private val callPage = android.content.ComponentName("com.wits.ksw.bt", "com.wits.ksw.bt.Bt6CallActivity")
     /** Dock's own service does the work. */
     @Volatile var working = false
     @Volatile private var lastOk = 0L
@@ -57,6 +59,8 @@ object Standby {
                     }
                     Do.TAKE_OVER -> {
                         takenOver = true
+                        // Car home's call card is gone with it: the unit's own call page back (this restarts its Bluetooth app if it was off).
+                        Thread { runCatching { if (app.packageManager.getComponentEnabledSetting(callPage) == PackageManager.COMPONENT_ENABLED_STATE_DISABLED) Root.run("pm enable ${callPage.flattenToShortString()}", "sleep 2", "am startservice com.wits.ksw.bt/.BTService") } }.start()
                         Handler(app.mainLooper).post { DockService.start(app); PowerOn.onIgnition(app, "Car home doesn't answer") }
                     }
                     Do.NOTHING -> {}
