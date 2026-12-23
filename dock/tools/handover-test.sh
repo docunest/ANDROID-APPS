@@ -18,14 +18,14 @@ dock_still() { dock standby | grep -q "standby=true"; }
 root() { adb root >/dev/null 2>&1; sleep 3; adb wait-for-device; }
 grants() { for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION; do sh_ pm grant $1 android.permission.$p; done; sh_ appops set $1 SYSTEM_ALERT_WINDOW allow; }
 
-# The apps' root is the unit's own adb on 127.0.0.1:5555. adbd reads the port when it starts.
-# "adb tcpip" restarts it on that port; the emulator's own link comes back through the same port.
-port() { adb tcpip 5555; sleep 5; command adb kill-server; command timeout 60 adb start-server; for i in 1 2 3 4 5 6; do adb wait-for-device && break; command timeout 10 adb connect localhost:5555; done; root; }
+# The apps' root is the unit's own adb on 127.0.0.1:5555. An emulator's adbd has no such port: fake-adbd.py stands in for it.
+python3 "$(dirname "$0")/fake-adbd.py" 6555 & FAKE=$!; trap 'kill $FAKE' EXIT
+port() { adb reverse tcp:5555 tcp:6555 >/dev/null; }
 # Never the owner's real server (the car's places, taste, logs, remote commands), nor GitHub's releases.
 offline() { sh_ "iptables -I OUTPUT ! -o lo -p tcp --dport 443 -j REJECT; ip6tables -I OUTPUT ! -o lo -p tcp --dport 443 -j REJECT"; }
 root; adb logcat -G 8M; port; offline
 sh_ iptables -S OUTPUT | grep -q "dport 443" || { echo "can't cut the emulator off: stopping"; exit 1; }
-sh_ "netstat -ltn" | grep -q ":5555"; check "the emulator's adb listens like the car's" $?
+adb reverse --list | grep -q 5555; check "a debugging port like the car's" $?
 LIMIT=120 adb install -r "$OLD" >/dev/null; grants $D; sh_ am start -n $D/.DockActivity >/dev/null; sleep 25
 sh_ am force-stop $D
 sh_ "sed -i 's#</map>#<string name=\"marker\">from-dock</string></map>#' /data/data/$D/shared_prefs/dock.xml; echo hello > /data/data/$D/files/marker.txt"
@@ -33,7 +33,7 @@ LIMIT=120 adb install -r "$NEW" >/dev/null; sh_ am start -n $D/.DockActivity >/d
 until_ 60 dock_works; check "new Dock works while Car home isn't there" $?
 until_ 60 sh -c "timeout 20 adb shell content call --uri content://$D.homelink --method status | grep -q 'rootVia=adb (root)'"; check "Dock has root" $?
 
-LIMIT=120 adb install -r "$HOME_APK" >/dev/null; grants $H; sh_ am start -n $H/.HomeActivity >/dev/null
+LIMIT=120 adb install -r "$HOME_APK" | tail -1; grants $H; sh_ am start -n $H/.HomeActivity >/dev/null
 until_ 120 core_up; check "Car home's background part took over" $?
 until_ 30 dock_still; check "Dock is on standby" $?
 sh_ grep -c from-dock /data/data/$H/shared_prefs/core_dock.xml | grep -q '^1'; check "Dock's settings came along" $?
@@ -61,7 +61,7 @@ until_ 200 dock_works; check "gone for 3 min: Dock works again" $?
 sh_ pm enable $H >/dev/null; sh_ am start -n $H/.HomeActivity >/dev/null
 until_ 120 core_up; check "Car home is back and works" $?; until_ 30 dock_still; check "Dock stepped back" $?
 
-adb reboot; sleep 10; LIMIT=180 adb wait-for-device; until_ 240 sh -c "timeout 20 adb shell getprop sys.boot_completed | grep -q 1"; root; offline
+adb reboot; sleep 10; LIMIT=180 adb wait-for-device; until_ 240 sh -c "timeout 20 adb shell getprop sys.boot_completed | grep -q 1"; root; offline; port
 until_ 120 core_up; check "after a restart of the unit: Car home works by itself" $?; dock_still; check "and Dock is on standby" $?
 until_ 90 sh -c "timeout 20 adb shell dumpsys activity activities | grep mResumedActivity | grep -q $H"; check "Car home is on the screen after the restart" $?
 sleep 5; adb logcat -b crash -d > crash.txt; grep -E "docunest|FATAL" crash.txt | head -20; ! grep -q "Process: com.docunest" crash.txt; check "no crashes since the restart" $?
