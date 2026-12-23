@@ -17,7 +17,7 @@ android {
         versionName = "1.$buildNumber"
     }
     signingConfigs {
-        // Dock's key: Dock's HomeLink (one of the ways to restart) answers only apps signed with it.
+        // The same key as our other apps on the unit.
         create("dock") {
             storeFile = file("../dock.keystore")
             storePassword = "dockdock"

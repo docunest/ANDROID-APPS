@@ -4,8 +4,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="com.docunest.dock.permission.HOME_LINK" />
-    <queries><package android:name="com.docunest.dock" /></queries>
 
     <application
         android:allowBackup="false"

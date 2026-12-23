@@ -41,6 +41,8 @@
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <!-- Car home (v2, com.docunest.dock.home) talks to Dock through HomeLink: only apps signed with Dock's key. -->
+    <!-- "Are you there?" to Car home's background part (Standby). -->
+    <uses-permission android:name="com.docunest.dock.home.permission.CORE" />
     <permission
         android:name="com.docunest.dock.permission.HOME_LINK"
         android:protectionLevel="signature" />

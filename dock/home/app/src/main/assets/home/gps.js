@@ -53,6 +53,6 @@ var GpsUI = (function () {
   return {
     open: function () { asked = 0; poll(); },
     poll: poll,
-    onData: function (d) { if (!d) { $('gpsFixHead').textContent = 'Dock not reachable'; return; } D = d; if (S.page === 6) render(); }
+    onData: function (d) { if (!d) { $('gpsFixHead').textContent = 'The background part isn\'t answering'; return; } D = d; if (S.page === 6) render(); }
   };
 })();

@@ -20,6 +20,7 @@ object PowerOn {
 
     fun onIgnition(context: Context, why: String) {
         val app = context.applicationContext
+        if (Standby.on(app)) return // Car home does it
         if (runCatching { app.packageManager.getPackageInfo(HomeLink.HOME_PACKAGE, 0) }.isFailure) return
         val now = SystemClock.elapsedRealtime()
         // Once per power-on (boot, quick-boot and power can all arrive for the same one).

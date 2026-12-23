@@ -4,12 +4,12 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- Speed, the trip map, sun times and weather where the car is (granted by Dock with root). -->
+    <!-- Speed, the trip map, sun times and weather where the car is (granted with root). -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Bring the primary zone's app to the front. -->
     <uses-permission android:name="android.permission.REORDER_TASKS" />
-    <!-- Floating button while Waze is full screen (FloatButton): which app is in front (granted via Dock's root). -->
+    <!-- Floating button while Waze is full screen (FloatButton): which app is in front (granted with root). -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- The Apps panel lists every launchable app. -->
@@ -24,11 +24,26 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Keyboard: the iDrive straight from the car's controller log (granted through Dock's root). -->
+    <!-- Keyboard: the iDrive straight from the car's controller log (granted with root). -->
     <uses-permission android:name="android.permission.READ_LOGS"
         tools:ignore="ProtectedPermissions" />
-    <!-- Dock's HomeLink: reception levels, fixing, a few root commands (only for apps signed with Dock's key). -->
+    <!-- The background part (core/): Wi-Fi and GPS doctors, power-on, Bluetooth, parked position. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCATION_EXTRA_COMMANDS" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_MOCK_LOCATION"
+        tools:ignore="MockLocation,ProtectedPermissions" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- The old Dock app, now a backup: hands over its root key and data once, and steps back. -->
     <uses-permission android:name="com.docunest.dock.permission.HOME_LINK" />
+    <!-- Who may talk to the background part: Car home itself and the old Dock (same signing key). -->
+    <permission android:name="com.docunest.dock.home.permission.CORE" android:protectionLevel="signature" />
+    <uses-permission android:name="com.docunest.dock.home.permission.CORE" />
 
     <application
         android:allowBackup="false"
@@ -50,7 +65,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- Car home as the HOME screen: off until it's chosen on the Updates page (Dock's HomeScreen switches it on). -->
+        <!-- Car home as the HOME screen: off until it's chosen on the Updates page (core/HomeScreen switches it on). -->
         <activity-alias
             android:name=".Launcher"
             android:targetActivity=".HomeActivity"
@@ -84,5 +99,50 @@
             android:name=".radio.RadioService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <!-- The background part: a process of its own (core/CoreService). What the old Dock app did. -->
+        <activity android:name=".core.SettingsActivity" android:process=":core" android:exported="false" android:label="Car home: background part" android:theme="@style/Theme.Core"
+            android:taskAffinity="com.docunest.dock.home.core"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
+        <activity android:name=".core.GpsDoctorActivity" android:process=":core" android:exported="false" android:label="GPS doctor" android:theme="@style/Theme.Core"
+            android:taskAffinity="com.docunest.dock.home.core"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
+        <activity android:name=".core.WifiDoctorActivity" android:process=":core" android:exported="false" android:label="Wi-Fi doctor" android:theme="@style/Theme.Core"
+            android:taskAffinity="com.docunest.dock.home.core"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
+        <activity android:name=".core.NetDashActivity" android:process=":core" android:exported="false" android:label="Network dashboard" android:theme="@style/Theme.Core"
+            android:taskAffinity="com.docunest.dock.home.core"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
+        <activity android:name=".core.DebugActivity" android:process=":core" android:exported="false" android:label="Debug log" android:theme="@style/Theme.Core"
+            android:taskAffinity="com.docunest.dock.home.core"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
+        <activity android:name=".core.FixReportActivity" android:process=":core" android:exported="false" android:label="GPS fix report" android:theme="@style/Theme.Core"
+            android:taskAffinity="com.docunest.dock.home.core"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
+        <activity android:name=".core.OfflineDataActivity" android:process=":core" android:exported="false" android:label="Offline map data" android:theme="@style/Theme.Core"
+            android:taskAffinity="com.docunest.dock.home.core"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
+        <activity android:name=".core.IDriveLabActivity" android:process=":core" android:exported="false" android:label="iDrive test" android:theme="@style/Theme.Core"
+            android:taskAffinity="com.docunest.dock.home.core" android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation" />
+        <service android:name=".core.CoreService" android:process=":core" android:exported="false" android:foregroundServiceType="specialUse|location">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Keeps the car's Wi-Fi and GPS working, receives places sent from the phone" />
+        </service>
+        <provider android:name=".core.CoreLink" android:process=":core" android:authorities="com.docunest.dock.home.core" android:exported="true"
+            android:permission="com.docunest.dock.home.permission.CORE" />
+        <receiver android:name=".core.BootReceiver" android:process=":core" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
+        <service android:name=".core.EarlyStart" android:process=":core" android:exported="false" android:label="Car home early start"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/early_start" />
+        </service>
     </application>
 </manifest>

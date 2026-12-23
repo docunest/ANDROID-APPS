@@ -34,7 +34,7 @@ var CarUI = (function () {
       h += small('Events') + '<div class="vg8">' + ((D.events || []).slice(0, 12).map(function (e) { return '<span class="ell" style="font-size:18px">' + esc(e) + '</span>'; }).join('') || small('None yet: open a door, use the indicators, reverse')) + '</div>' + small('Readings') +
         '<div style="display:flex;flex-wrap:wrap">' + Object.keys(v).filter(function (k) { return k.indexOf('set.') !== 0; }).map(function (k) { return '<span class="ell" style="width:50%;font-size:18px;line-height:30px"><span style="color:#8D9AAB">' + esc(k) + '</span> ' + esc(v[k]) + '</span>'; }).join('') + '</div>';
     }
-    if (D.ok === false) h += small('The unit doesn\u2019t answer. Is Dock up to date?');
+    if (D.ok === false) h += small('The unit doesn\u2019t answer.');
     return h + '</div>';
   }
   function name(n) { var s = SRC.filter(function (x) { return x[1] === String(n); })[0]; return s ? s[2] : n; }

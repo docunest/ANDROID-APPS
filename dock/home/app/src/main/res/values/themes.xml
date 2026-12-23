@@ -8,4 +8,9 @@
         <item name="android:windowAnimationStyle">@null</item>
         <item name="android:colorAccent">#2E8BFF</item>
     </style>
+    <!-- The background part's own screens (settings, doctors, logs). -->
+    <style name="Theme.Core" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#FF0B1220</item>
+        <item name="android:colorAccent">#3B82F6</item>
+    </style>
 </resources>

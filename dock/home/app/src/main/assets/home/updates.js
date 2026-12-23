@@ -38,8 +38,8 @@ var UpdatesUI = (function () {
     enter: function () { D = null; last = ''; armed = doing = ''; if (Host) Host.ownDo('ownCheck', ''); setTimeout(ask, 0); },
     leave: function () { clearTimeout(timer); },
     render: function (body) {
-      if (D === null) { body.innerHTML = '<div class="empty">Asking Dock…</div>'; return; }
-      if (!D.apps) { body.innerHTML = '<div class="empty">Dock isn\'t answering, or needs its update first.</div>'; return; }
+      if (D === null) { body.innerHTML = '<div class="empty">Asking…</div>'; return; }
+      if (!D.apps) { body.innerHTML = '<div class="empty">The background part isn\'t answering.</div>'; return; }
       var y = body.scrollTop;
       body.innerHTML = '<div class="vg10">' + (doing ? '<div class="tknote">' + esc(doing) + '</div>' : '') +
         verdict() + '<div class="hg10 upbtns">' + sure('home', 'Restart Car home') + sure('reboot', 'Restart the head unit') + '</div>' +

@@ -1,7 +1,6 @@
 package com.docunest.restart
 
 import android.content.Context
-import android.net.Uri
 import java.io.File
 import java.security.KeyFactory
 import java.security.KeyPair
@@ -14,25 +13,23 @@ import java.util.concurrent.TimeUnit
 
 /**
  * The ways to restart the unit, one after the other, so one broken part doesn't take the button away: `su`, the unit's own
- * adb with this app's key ("Allow USB debugging?" once), Dock's HomeLink. Blocking: off the main thread.
+ * adb with this app's key ("Allow USB debugging?" once). Needs no other app. Blocking: off the main thread.
  */
 object HeadUnit {
     private const val REBOOT = "svc power reboot || reboot"
     private const val HOME = "com.docunest.dock.home"
     private const val RESTART_HOME = "am force-stop $HOME; sleep 1; am start -n $HOME/.HomeActivity"
 
-    fun reboot(c: Context, say: (String) -> Unit) = run(c, REBOOT, "reboot", say)
-    fun restartCarHome(c: Context, say: (String) -> Unit) = run(c, RESTART_HOME, "homeRestart", say)
+    fun reboot(c: Context, say: (String) -> Unit) = run(c, REBOOT, say)
+    fun restartCarHome(c: Context, say: (String) -> Unit) = run(c, RESTART_HOME, say)
 
-    private fun run(c: Context, cmd: String, dock: String, say: (String) -> Unit): Boolean =
+    private fun run(c: Context, cmd: String, say: (String) -> Unit): Boolean =
         within(10) { su(cmd) } || within(10) { adb(c, cmd, 2_000) {} } ||
-            within(10) { c.contentResolver.call(Uri.parse("content://com.docunest.dock.homelink"), dock, null, null)?.getBoolean("ok", true) == true } ||
             within(95) { adb(c, cmd, 90_000) { say("Tap “Always allow” in the question on screen.") } }
 
     /** Before it's needed: is there a way? Asks the unit's "Allow USB debugging?" once, while everything still works. */
     fun ready(c: Context, say: (String) -> Unit): Boolean =
-        within(10) { su("true") } || within(95) { adb(c, "true", 90_000) { say("Tap “Always allow” in the question on screen: then this works even when Dock doesn't.") } } ||
-            within(10) { c.contentResolver.call(Uri.parse("content://com.docunest.dock.homelink"), "frozen", null, null) != null }
+        within(10) { su("true") } || within(95) { adb(c, "true", 90_000) { say("Tap “Always allow” in the question on screen: then this works even when Car home doesn't.") } }
 
     private fun within(s: Long, what: () -> Boolean): Boolean {
         val x = Executors.newSingleThreadExecutor()

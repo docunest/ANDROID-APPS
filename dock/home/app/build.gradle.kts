@@ -4,7 +4,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") // Video → FI
 }
 
-// Each CI build gets a higher versionCode; Dock (v1) installs newer ones from the "dock-home-v<N>" releases.
+// Each CI build gets a higher versionCode; Car home installs newer ones itself (core/OwnApps) from the "dock-home-v<N>" releases.
 val buildNumber: Int = (project.findProperty("buildNumber") as String?)?.toIntOrNull() ?: 1
 
 android {
@@ -20,13 +20,15 @@ android {
         versionCode = buildNumber
         versionName = "2.$buildNumber"
         // The head unit and the test emulators are both 64-bit ARM.
-        ndk { abiFilters += "arm64-v8a" }
+        ndk { abiFilters += (project.findProperty("abi") as String?) ?: "arm64-v8a" } // -Pabi=x86_64: the emulator test
         externalNativeBuild { cmake { arguments += "-DANDROID_STL=none" } }
+        buildConfigField("String", "SERVER_URL", "\"https://map-pal-mike-base.vercel.app\"")
+        buildConfigField("String", "UPDATE_REPO", "\"docunest/ANDROID-APPS\"")
         buildConfigField("String", "KINO_URL", "\"${project.findProperty("kinoUrl") ?: "https://map-pal-mike-base.vercel.app"}\"") // -PkinoUrl= for tests
     }
 
     signingConfigs {
-        // Dock's key: Dock lets only apps signed with it use HomeLink (status, fixing, a few root commands).
+        // Dock's key: the old Dock hands over, and answers as the backup, only to apps signed with it.
         create("dock") {
             storeFile = file("../../dock.keystore")
             storePassword = "dockdock"
@@ -74,6 +76,8 @@ dependencies {
     // Draws map tiles from offline OpenStreetMap files (LGPL-3.0, used unmodified).
     for (m in listOf("mapsforge-core", "mapsforge-map", "mapsforge-map-reader", "mapsforge-map-android", "mapsforge-themes"))
         implementation("org.mapsforge:$m:0.25.0") { exclude(group = "net.sf.kxml") } // Android has its own XML parser
+    // The network dashboard's map (core/NetDashActivity).
+    implementation("org.osmdroid:osmdroid-android:6.1.20")
     // Encryption for the AirPlay receiver (cpp/).
     implementation("io.github.vvb2060.ndk:boringssl:20251124")
     testImplementation("junit:junit:4.13.2")

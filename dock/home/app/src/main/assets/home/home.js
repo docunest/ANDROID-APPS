@@ -739,10 +739,10 @@ window.onHost = function (json) {
   setA('wifiBtn', 'aria-label', 'Wi-Fi: ' + (w.label || '') + '. Tap for networks and fixing');
   setA('gpsBtn', 'aria-label', 'GPS: ' + (g.label || '') + '. Tap to open GPS and start fixing');
   setT('gpsWord', g.word || '–');
-  if (S.page !== 6) setT('gpsDetail', g.detail || 'Reception as measured by the Dock app');
+  if (S.page !== 6) setT('gpsDetail', g.detail || 'Reception as measured by Car home');
   var dock = H.dock || {};
-  var noDock = !dock.reachable ? "Dock isn't answering, so no reception data and no fixing. Is the Dock app installed and up to date?" : (!dock.running ? 'Dock is installed but its service is not running yet.' : '');
-  if (noDock) { setT('gpsFixHead', 'Dock not reachable'); setT('gpsFixText', noDock); } // else gps.js fills it
+  var noDock = !dock.reachable ? "Car home's background part isn't answering, so no reception data and no fixing. It is started again by itself." : (!dock.running ? 'The background part is starting, not ready yet.' : '');
+  if (noDock) { setT('gpsFixHead', 'Not reachable'); setT('gpsFixText', noDock); } // else gps.js fills it
   var v = H.vol || { cur: 0, max: 1 };
   setT('volShort', v.cur); setT('volVal', v.cur + ' / ' + v.max); setS('volBar', 'width', Math.round(v.cur / v.max * 100) + '%');
   if (H.weather) {

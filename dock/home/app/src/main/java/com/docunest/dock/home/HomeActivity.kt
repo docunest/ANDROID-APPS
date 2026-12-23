@@ -127,7 +127,18 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         HomeLog.add("HOME", "Car home ${BuildConfig.VERSION_NAME} started")
         // Film downloads left over from before a restart go on.
         main.postDelayed({ com.docunest.dock.home.fi.Fi.of(this).startDownloads() }, 30_000)
+        main.postDelayed({ driveFrom(intent) }, 4000)
         FloatButton.start(this) // places one tap away when Waze ends up full screen
+    }
+
+    /** "Drive" on the card of a place sent from a phone (core/CoreService). */
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); driveFrom(intent) }
+    private fun driveFrom(i: Intent?) {
+        if (i?.action != ACTION_DRIVE) return
+        i.action = null // not again when Android recreates the screen
+        val id = i.getStringExtra("id").orEmpty()
+        Bridge().navigate(i.getStringExtra("title").orEmpty(), i.getStringExtra("address").orEmpty(), i.getDoubleExtra("lat", Double.NaN), i.getDoubleExtra("lng", Double.NaN))
+        if (id.isNotEmpty()) Bridge().placeOpened(id)
     }
 
     override fun onStart() {
@@ -350,7 +361,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
     private fun push() {
         val s = JSONObject()
         val st = DockLink.status(this)
-        val dock = JSONObject().put("reachable", st != null).put("running", st?.getBoolean("dockRunning") ?: false)
+        val dock = JSONObject().put("reachable", st != null).put("running", st?.getBoolean("dockRunning") ?: false).put("own", DockLink.own)
         if (st == null) dock.put("error", DockLink.lastError ?: "")
         s.put("dock", dock)
         val wifiLevel = st?.getString("wifi")
@@ -358,7 +369,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         s.put("wifi", JSONObject()
             .put("bars", wifiBars).put("known", wifiLevel != null)
             .put("word", Levels.word(wifiBars, wifiLevel != null))
-            .put("label", st?.getString("wifiLabel") ?: "Dock not reachable")
+            .put("label", st?.getString("wifiLabel") ?: "Not reachable")
             .put("ssid", st?.getString("ssid") ?: "")
             .put("detail", st?.let { "${it.getString("ssid") ?: "no network"} · ${it.getInt("rssi")} dBm · ${it.getString("link") ?: ""}" } ?: "")
             .put("verdict", st?.getString("verdict") ?: ""))
@@ -367,7 +378,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         s.put("gps", JSONObject()
             .put("bars", gpsBars).put("known", gpsLevel != null)
             .put("word", Levels.word(gpsBars, gpsLevel != null))
-            .put("label", st?.getString("gpsLabel") ?: "Dock not reachable")
+            .put("label", st?.getString("gpsLabel") ?: "Not reachable")
             .put("detail", st?.let { b ->
                 val acc = if (b.containsKey("gpsAccuracyM")) "±${b.getFloat("gpsAccuracyM").toInt()} m" else "no fix"
                 val age = if (b.containsKey("gpsFixAgeMs")) "${b.getLong("gpsFixAgeMs") / 1000} s ago" else ""
@@ -757,7 +768,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
             toWaze(name, address, lat, lng)
         }
 
-        private fun toWaze(name: String, address: String, lat: Double, lng: Double) {
+        private fun toWaze(name: String, address: String, lat: Double, lng: Double, again: Boolean = false) {
             val q = listOf(name, address).filter { it.isNotBlank() }.joinToString(", ")
             val url = if (q.isNotBlank() && lat.isNaN()) "https://waze.com/ul?q=${android.net.Uri.encode(q)}&navigate=yes"
             else if (q.isNotBlank()) "https://waze.com/ul?q=${android.net.Uri.encode(q)}&ll=$lat,$lng&navigate=yes"
@@ -774,6 +785,13 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
                 // Whatever Android did with it: Waze back into the map area.
                 if (inZone) { main.postDelayed({ embed.check(true) {} }, 2500); embed.startDrive() }
             }
+            // A running Waze sometimes swallows a link; only a restart helps (core/WazeLinkCheck). Once per place.
+            if (!again) Thread {
+                if (DockLink.call(this@HomeActivity, "wazeSent", url)?.getString("verdict") == "STUCK") {
+                    HomeLog.add("NAV", "Waze didn't take $name: restarting it")
+                    restartMap(JSONObject().put("title", name).put("address", address).put("lat", lat).put("lng", lng))
+                }
+            }.start()
         }
 
         /** Video: another video app over the widget pages. */
@@ -1031,7 +1049,10 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
          * last place sent to the car. The page blinks Home while [restartAt] is set.
          */
         @JavascriptInterface
-        fun restartPrimary() {
+        fun restartPrimary() = restartMap(null)
+
+        /** [to]: the place it goes to afterwards; null = the last one sent to the car. */
+        private fun restartMap(to: JSONObject?) {
             if (restartAt > 0) return
             restartAt = System.currentTimeMillis()
             restartStep = "stopping"
@@ -1049,10 +1070,10 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
                     }
                     done.await(20, java.util.concurrent.TimeUnit.SECONDS)
                     Thread.sleep(1000) // let it start before giving it the destination
-                    lastSentPlace()?.let { p ->
+                    (to ?: lastSentPlace())?.let { p ->
                         restartStep = "route"
                         HomeLog.add("HOME", "restart: back to ${p.optString("title")}")
-                        Bridge().toWaze(p.optString("title"), p.optString("address"), p.optDouble("lat"), p.optDouble("lng"))
+                        Bridge().toWaze(p.optString("title"), p.optString("address"), p.optDouble("lat"), p.optDouble("lng"), again = true)
                     }
                 } finally {
                     Thread.sleep(500)
@@ -1118,6 +1139,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
     }
 
     companion object {
+        const val ACTION_DRIVE = "com.docunest.dock.home.DRIVE"
         const val CHROME = "com.android.chrome"
         private const val YT_TOGGLE = "(function(){var v=document.querySelector('video');if(!v)return;if(v.paused)v.play();else v.pause();})()"
         private const val YT_NEXT = "(function(){var b=document.querySelector('button[aria-label*=\"Next\" i],.ytp-next-button');" +

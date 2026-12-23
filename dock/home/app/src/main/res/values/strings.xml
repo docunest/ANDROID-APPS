@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="early_start_desc">Starts Car home about 10 seconds earlier when the car is switched on. Reads nothing on the screen.</string>
+</resources>

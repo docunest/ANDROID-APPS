@@ -49,8 +49,8 @@ var WifiUI = (function () {
     var noDock = !D && Date.now() - answered > 5000;
     if (!D) {
       set('wifiWord', '–'); set('wifiDetail', '');
-      set('wifiFixHead', noDock ? 'Dock not reachable' : 'Asking Dock…');
-      set('wifiFixText', noDock ? "The Dock app does the measuring and fixing, and it isn't answering. Is it installed and up to date?" : '');
+      set('wifiFixHead', noDock ? 'Not reachable' : 'Asking…');
+      set('wifiFixText', noDock ? "Car home's background part does the measuring and fixing, and it isn't answering. It is started again by itself." : '');
       return;
     }
     set('wifiWord', D.connected ? (D.ssid || 'Connected') : D.on ? 'Not connected' : 'Wi-Fi is off');
@@ -68,7 +68,7 @@ var WifiUI = (function () {
     $('wifiFixHead').style.color = busy ? '#9CC8FF' : waits || bad ? '#F2C46B' : '#3DDC97';
     var note = D.note && D.noteAgoS != null && D.noteAgoS < 90 && !busy ? D.note : '';
     var check = D.connected ? D.verdict + (D.checkedAgoS != null ? ' · checked ' + secs(D.checkedAgoS) + ' ago' : '') : '';
-    set('wifiFixText', [note, check === note ? '' : check, !D.root ? 'Dock has no root yet: joining and resetting don\'t work.' : ''].filter(Boolean).join('\n'));
+    set('wifiFixText', [note, check === note ? '' : check, !D.root ? 'No root yet: joining and resetting don\'t work.' : ''].filter(Boolean).join('\n'));
     set('wfKick', waits && /kick/.test(D.next) ? 'Kick Bluetooth now' : 'Kick Bluetooth');
     ['wfAuto', 'wfKick', 'wfReset'].forEach(function (id) { $(id).disabled = busy; });
     nets();

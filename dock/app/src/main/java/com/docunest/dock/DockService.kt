@@ -96,15 +96,8 @@ class DockService : Service() {
         super.onCreate()
         DebugLog.init(this)
         AdbShell.init(this)
-        AdbShell.warmUp()
-        Upkeep.start(this)
-        // Remote debugging: Claude's queued root commands / screenshots (MapPal /api/dock/debug).
-        DebugRemote.start(this)
-        // No root yet? Still scan what an app may read, a minute after start.
-        android.os.Handler(mainLooper).postDelayed({ if (Diagnostics.lastRun == "never") Diagnostics.runAsync(this) }, 60_000)
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         prefs = Prefs(this)
-        Sync.init(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -113,10 +106,20 @@ class DockService : Service() {
             return START_NOT_STICKY
         }
         startInForeground()
+        Standby.watch(this)
+        if (!syncing && Standby.on(this)) return START_STICKY // Car home does the work
         // Polling runs whether or not the button can be drawn — a phone without
         // "display over other apps" still gets new places (as a notification).
         if (!syncing) {
             syncing = true
+            Standby.working = true
+            AdbShell.warmUp()
+            Upkeep.start(this)
+            // Remote debugging: Claude's queued root commands / screenshots (MapPal /api/dock/debug).
+            DebugRemote.start(this)
+            // No root yet? Still scan what an app may read, a minute after start.
+            android.os.Handler(mainLooper).postDelayed({ if (Diagnostics.lastRun == "never") Diagnostics.runAsync(this) }, 60_000)
+            Sync.init(this)
             Store.addListener(storeListener)
             prefetchThumbs()
             Sync.onNewLinks = { if (bubble != null) showCard(it) else notifyNew(it) }

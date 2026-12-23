@@ -16,3 +16,6 @@
 -dontwarn btools.server.**
 -dontwarn org.openstreetmap.osmosis.**
 -dontwarn com.google.protobuf.**
+# Run as root with app_process by the background part.
+-keep class com.docunest.dock.home.core.RootWifi { public static void main(java.lang.String[]); }
+-keep class com.docunest.dock.home.core.RootSplit { public static void main(java.lang.String[]); }

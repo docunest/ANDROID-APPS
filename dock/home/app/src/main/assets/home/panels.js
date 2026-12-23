@@ -74,7 +74,7 @@ var Panels = (function () {
       if (PV.p) return; // a place's map is open: the rows under the finger stay
       if (bmG) { body.innerHTML = '<div class="empty">Google Maps…</div>'; gShow(mapsUrl(bmG), body); return; }
       if (d === undefined) { body.innerHTML = wait('Loading places sent to the car…'); return; }
-      if (d === null) { body.innerHTML = wait("Dock isn't answering, so the places can't be read."); return; }
+      if (d === null) { body.innerHTML = wait("Car home's background part isn't answering, so the places can't be read."); return; }
       if (bmAll) {
         body.innerHTML = bmWrap('<input id="bmQ" class="bmq" type="text" placeholder="Search name or town" autocomplete="off" aria-label="Search places"><div id="bmRows" class="vg10"></div>');
         $('bmQ').value = bmQ;
@@ -522,9 +522,10 @@ var Panels = (function () {
         row('Keyboard', H.kb && H.kb.ours ? 'Car home keyboard in use: side panel, iDrive controllable' : 'In use now: ' + ((H.kb && H.kb.current) || '?'),
           H.kb && H.kb.ours ? (H.kb.canGoBack ? '<button class="chip" data-s="kbPrev">Previous keyboard</button>' : '') : '<button class="chip" data-s="kbOurs">Use Car home keyboard</button>') +
         row('Steering wheel keys seen', (r.keys || []).slice(-4).join(', ') || 'Press next/previous on the wheel while the radio plays', '') +
-        row('Old Dock', 'The previous Dock screen (still runs the floating button, doctors, places)', '<button class="chip" data-s="dock">Open</button>') +
+        row('Background part', (H.dock && H.dock.own ? 'Wi-Fi, GPS, places, police alert and updates: done by Car home itself' : H.dock && H.dock.reachable ? 'Still done by the old Dock, which hands over once' : 'Not answering'), '<button class="chip" data-s="core">Settings</button><button class="chip" data-s="debug">Log</button>') +
+        row('Old Dock', 'The backup: works again by itself if the background part stops for 3 minutes', '<button class="chip" data-s="dock">Open</button>') +
         row('Offline maps', (function (o) { return !o ? '–' : o.now ? o.now + ' ' + o.pct + ' %' : o.have + ' regions on the unit' + (o.error ? ' · ' + o.error : o.act === 'wait' && o.needMb ? ' · ' + o.need.join(', ') + ' waits for Starlink' : ''); })(H.offline), '') +
-        row('Version', 'Car home ' + (H.version || '') + (H.dock && H.dock.reachable ? ' · Dock connected' : ' · Dock not reachable'), '') +
+        row('Version', 'Car home ' + (H.version || '') + (H.dock && H.dock.reachable ? '' : ' · background part not reachable'), '') +
         '<div class="vg8" style="padding:8px 4px"><span class="i" style="font-size:18px;color:#8D9AAB">Log</span>' + (H.log || []).slice(-8).map(function (l) { return '<span style="font-size:18px;color:#8D9AAB" class="ell">' + esc(l) + '</span>'; }).join('') + '</div></div>';
     },
     onClick: function (e) {
@@ -532,6 +533,8 @@ var Panels = (function () {
       if (s === 'rec') Host.radio('rec', r.rec ? 'off' : 'on');
       if (s === 'cap-' || s === 'cap+') Host.radio('cap', String(Math.max(256, ((r.lib && r.lib.capMb) || 4096) + (s === 'cap+' ? 1024 : -1024))));
       if (s === 'dock') Host.openDock();
+      if (s === 'core') Host.openDoctor('settings');
+      if (s === 'debug') Host.openDoctor('log');
       if (s === 'kbOurs') Host.keyboard('ours');
       if (s === 'kbPrev') Host.keyboard('previous');
       if (s === 'reembed') { lastZone = ''; sendZone(); }

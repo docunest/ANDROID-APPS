@@ -5,29 +5,50 @@ import android.net.Uri
 import android.os.Bundle
 
 /**
- * Car home's only line to Dock (v1, com.docunest.dock): its HomeLink provider. Dock measures
- * Wi-Fi and GPS and has root; Car home asks instead of duplicating that. Every call is guarded:
- * if Dock is missing, old or busy, Car home keeps working and shows "unknown".
+ * Car home's line to its own background part (core/, a process of its own): root, Wi-Fi and GPS, places, trip, updates, logs.
+ * Until that has taken over from the old Dock app (once, core/Core.kt), and should it ever stop, Dock answers the same calls.
+ * Every call is guarded: no answer, and Car home keeps working and shows "unknown".
  */
 object DockLink {
-    private val uri = Uri.parse("content://com.docunest.dock.homelink")
+    private val core = Uri.parse("content://com.docunest.dock.home.core")
+    private val dock = Uri.parse("content://com.docunest.dock.homelink")
     @Volatile var lastError: String? = null
         private set
+    /** The background part does the work (else: Dock). */
+    @Volatile var own = false
+        private set
+    @Volatile private var askedAt = -10_000L
 
-    fun call(context: Context, method: String, arg: String? = null): Bundle? = try {
-        // The "unstable" client on purpose: with the plain contentResolver.call Android closes Car home too whenever Dock is
-        // closed in the middle of a call, so an update of Dock restarted the whole screen, twice (car, 2026-12-23).
-        (context.contentResolver.acquireUnstableContentProviderClient(uri) ?: throw IllegalStateException("Dock isn't there"))
-            .use { it.call(method, arg, null) }.also { lastError = null }
-    } catch (e: Exception) {
-        lastError = "${e.javaClass.simpleName}: ${e.message}"
-        null
+    private fun ask(context: Context, uri: Uri, method: String, arg: String?): Bundle? =
+        // The "unstable" client on purpose: with the plain contentResolver.call Android closes Car home too whenever the other
+        // process is closed in the middle of a call, so an update of Dock restarted the whole screen, twice (car, 2026-12-23).
+        (context.contentResolver.acquireUnstableContentProviderClient(uri) ?: throw IllegalStateException("not there")).use { it.call(method, arg, null) }
+
+    private fun target(context: Context): Uri {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!own && now - askedAt > 1000) {
+            askedAt = now
+            own = runCatching { ask(context, core, "ping", null)?.getBoolean("started") }.getOrNull() == true
+            if (!own) runCatching { com.docunest.dock.home.core.CoreService.start(context.applicationContext) }
+        }
+        return if (own) core else dock
     }
 
-    /** "visible": Car home is on screen, so Dock keeps its floating mini-map away. */
+    fun call(context: Context, method: String, arg: String? = null): Bundle? {
+        val to = target(context)
+        return try {
+            ask(context, to, method, arg).also { lastError = null }
+        } catch (e: Exception) {
+            if (to == core) own = false
+            lastError = "${e.javaClass.simpleName}: ${e.message}"
+            null
+        }
+    }
+
+    /** "visible": Car home is on screen. */
     fun status(context: Context): Bundle? = call(context, "status", "visible")
 
-    /** One allowlisted root command (see Dock's HomeLink). Returns what it printed, or null. */
+    /** One allowlisted root command (see core/CoreLink). Returns what it printed, or null. */
     fun root(context: Context, cmd: String): String? {
         val b = call(context, "root", cmd) ?: return null
         HomeLog.add("ROOT", "$cmd → ${if (b.getBoolean("ok")) "ok" else "failed: ${b.getString("out")}"}")
@@ -39,13 +60,13 @@ object DockLink {
     }
 }
 
-/** Dock's HomeLink.DVR_COMMAND, the same text: the KSW launcher's DVR button (camera video). */
+/** CoreLink.DVR_COMMAND, the same text: the KSW launcher's DVR button (camera video). */
 const val DVR_COMMAND = "service call wits_pms 1 s16 '{\"command\":1,\"subCommand\":609}'"
 
-/** Dock's HomeLink.MUSIC_COMMAND, the same text: "source = music", so the unit hands Android's sound to the car. */
+/** CoreLink.MUSIC_COMMAND, the same text: "source = music", so the unit hands Android's sound to the car. */
 const val MUSIC_COMMAND = "service call wits_pms 1 s16 '{\"command\":1,\"subCommand\":604,\"jsonArg\":\"1\"}'"
 
-/** Car home's own short log (newest last), shown on the Wi-Fi/GPS pages and copied to Dock's debug log. */
+/** Car home's own short log (newest last), shown on the Wi-Fi/GPS pages and copied to the debug log. */
 object HomeLog {
     private val lines = ArrayDeque<String>()
     private val fmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
@@ -61,7 +82,7 @@ object HomeLog {
         context?.let { c -> Thread { send(c, "$tag $msg", line.substringBefore(' ')) }.start() }
     }
 
-    /** Lines Dock couldn't take yet (Car home starts before Dock after a restart): sent once it answers. */
+    /** Lines the background part couldn't take yet (it starts a moment later): sent once it answers. */
     private val pending = ArrayDeque<String>()
 
     private fun send(c: Context, msg: String, at: String) {
