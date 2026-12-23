@@ -8,4 +8,5 @@ belly muscles (release 3.0, same coordinates; 4.0 has no lung surface). Coordina
 To render again: unzip `isa_BP3D_4.0_obj_99.zip`, `partof_BP3D_4.0_obj_99.zip` and
 `BodyParts3D_3.0_obj_99.zip` into `isa/`, `po/`, `v3/`, then `conv.py`, `v3b.py`, `t3.js 0|1|2`,
 `pack.py <game dir>`. `parts.json` (which mesh files make each part) and `tags.json` are kept here.
+After changing voice.json also run `make-texts.py <game dir>` (on-screen text).
 Voice: `make-voice.py <game dir>` (Ona; lines with @ are the patient, Leonas).
