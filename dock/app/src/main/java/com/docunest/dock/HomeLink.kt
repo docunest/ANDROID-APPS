@@ -323,6 +323,9 @@ class HomeLink : ContentProvider() {
         /** The KSW launcher's DVR button (LauncherViewModel.openDvr, DVR_Type 1): the car's camera video on screen. */
         const val DVR_COMMAND = "service call wits_pms 1 s16 '{\"command\":1,\"subCommand\":609}'"
 
+        /** Tells the unit "source = music" (wits_pms 1/604, source 1), so it hands Android's sound to the car. Only this source. */
+        const val MUSIC_COMMAND = "service call wits_pms 1 s16 '{\"command\":1,\"subCommand\":604,\"jsonArg\":\"1\"}'"
+
         private val component = Regex("[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+")
         private val ROOT_ALLOWED = listOf(
             // Freeform windows for the primary zone (read at runtime on Android 10+).
@@ -351,6 +354,8 @@ class HomeLink : ContentProvider() {
             Regex("am stack move-task \\d+ \\d+ (true|false)"),
             // Car home's DVR button: exactly what the KSW launcher's DVR sends (wits_pms command 1/609, camera video).
             Regex(Regex.escape(DVR_COMMAND)),
+            // Car home's radio starts to play.
+            Regex(Regex.escape(MUSIC_COMMAND)),
         )
 
         /** Exactly one allowed command: no `;`, pipes or substitutions can sneak through a full match. */

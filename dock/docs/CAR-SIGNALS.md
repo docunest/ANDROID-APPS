@@ -141,7 +141,7 @@ adb shell "service call wits_pms 1 s16 '{\"command\":1,\"subCommand\":602}'"
 | 103–106, 121 | previous, next, play, pause, play/pause | 🟡 |
 | 108, 109, 111, 114, 115 | navigation, voice, settings, home, back | 🟡 |
 | 116 / 117 | answer / hang up | 🟡 |
-| 604 with `jsonArg` = source number | switch audio source: 0 car, 1 music, 3 phone, 5 DVR, 6 AUX, 10 radio | 🟡 |
+| 604 with `jsonArg` = source number | switch audio source: 0 car, 1 music, 3 phone, 5 DVR, 6 AUX, 10 radio | ✅ 1 (2026-12-23) · 🟡 others |
 | 612 with `jsonArg` = `"a,b"` | press a climate button (below) | 🟡 |
 
 **Climate (612), untested here.** Each call is one button press, released by KSW after 0.2 s. `a`: 1 dual ·
@@ -149,6 +149,13 @@ adb shell "service call wits_pms 1 s16 '{\"command\":1,\"subCommand\":602}'"
 4 air direction · 8 / 16 left temp + / − · 32 / 64 right temp + / − · 128 auto. These are toggles, so without
 climate feedback (§1) an automation can't tell whether it switched something on or off. The code path exists,
 but whether an NBT BMW obeys it is unknown.
+
+**Sound (2026-12-23):** status `lastMode` (8) is the source last sent. After power-on it is 0 = car, and then Android
+plays at full level but the car stays silent. 604 with `"1"` made it audible at once; Car home's radio sends it each time it
+starts. Don't send 0, 5, 6, 8, 9, 11 or 12 while driving: KSW then counts the screen as the BMW's. 101/102/100 only move Android's own volume;
+the BMW's volume can't be set, and `mcu_volume_level` would only report it. If a start stays silent even so: `CarAuxIndex1` / `CarAuxIndex2`
+(place of AUX in the BMW's source list, 0 = no automatic switch to AUX; both read 0 here, only the older `CarAuxIndex` is 2) go to the
+controller through settings call 12. Not tried.
 
 Settings: `service call wits_pms 12 s16 <key> i32 <n>` (used for `Default_PowerBoot`, see the README).
 

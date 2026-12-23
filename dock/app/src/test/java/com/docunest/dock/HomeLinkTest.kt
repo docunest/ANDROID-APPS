@@ -29,6 +29,8 @@ class HomeLinkTest {
             "am force-stop com.waze",
             "ime enable com.docunest.dock.home/.keyboard.DockKeyboard",
             "ime set com.docunest.dock.home/.keyboard.DockKeyboard",
+            // Exactly the text Car home sends (its MUSIC_COMMAND).
+            "service call wits_pms 1 s16 '{\"command\":1,\"subCommand\":604,\"jsonArg\":\"1\"}'",
         ).forEach { assertTrue(it, HomeLink.rootAllowed(it)) }
     }
 
@@ -50,6 +52,8 @@ class HomeLinkTest {
             "wm set-fix-to-user-rotation -d 7 enabled; reboot",
             "wm size 100x100",
             HomeLink.DVR_COMMAND + "; reboot",
+            HomeLink.MUSIC_COMMAND + "; reboot",
+            "service call wits_pms 1 s16 '{\"command\":1,\"subCommand\":604,\"jsonArg\":\"0\"}'",
             "service call wits_pms 1 s16 '{\"command\":1,\"subCommand\":610}'",
             "wm set-user-rotation lock -d 0 1 && reboot",
             "",
