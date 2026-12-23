@@ -32,8 +32,8 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Build both (as released)
         run: |
-          (cd dock && ./gradlew :app:assembleRelease --no-daemon -q -PbuildNumber=9998)
-          (cd dock/home && ./gradlew assembleRelease --no-daemon -q -PbuildNumber=9999 -Pabi=x86_64)
+          (cd dock && ./gradlew :app:assembleRelease --no-daemon -q -PbuildNumber=9998 -PserverUrl=http://127.0.0.1:9)
+          (cd dock/home && ./gradlew assembleRelease --no-daemon -q -PbuildNumber=9999 -Pabi=x86_64 -PserverUrl=http://127.0.0.1:9 -PkinoUrl=http://127.0.0.1:9)
           cp dock/app/build/outputs/apk/release/*.apk new.apk; cp dock/home/app/build/outputs/apk/release/*.apk home.apk
       - name: The Dock that is in the car now
         run: curl -sSLf -o old.apk https://github.com/docunest/ANDROID-APPS/releases/download/dock-v153/dock.apk

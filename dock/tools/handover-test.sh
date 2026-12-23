@@ -15,7 +15,13 @@ dock_still() { dock standby | grep -q "standby=true"; }
 root() { adb root >/dev/null 2>&1; sleep 3; adb wait-for-device; }
 grants() { for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION; do sh_ pm grant $1 android.permission.$p; done; sh_ appops set $1 SYSTEM_ALERT_WINDOW allow; }
 
-root; adb logcat -G 8M; sh_ setprop persist.adb.tcp.port 5555
+# The apps' root is the unit's own adb on 127.0.0.1:5555. adbd reads the port when it starts.
+port() { sh_ "setprop persist.adb.tcp.port 5555; setprop service.adb.tcp.port 5555"; adb shell "stop adbd; start adbd" >/dev/null 2>&1; sleep 4; adb wait-for-device; root; }
+# Never the owner's real server (the car's places, taste, logs, remote commands), nor GitHub's releases.
+offline() { sh_ "iptables -I OUTPUT ! -o lo -p tcp --dport 443 -j REJECT; ip6tables -I OUTPUT ! -o lo -p tcp --dport 443 -j REJECT"; }
+root; adb logcat -G 8M; port; offline
+sh_ iptables -S OUTPUT | grep -q "dport 443" || { echo "can't cut the emulator off: stopping"; exit 1; }
+sh_ "netstat -ltn" | grep -q ":5555"; check "the emulator's adb listens like the car's" $?
 adb install -r "$OLD" >/dev/null; grants $D; sh_ am start -n $D/.DockActivity >/dev/null; sleep 25
 sh_ am force-stop $D
 sh_ "sed -i 's#</map>#<string name=\"marker\">from-dock</string></map>#' /data/data/$D/shared_prefs/dock.xml; echo hello > /data/data/$D/files/marker.txt"
@@ -44,7 +50,7 @@ until_ 200 dock_works; check "gone for 3 min: Dock works again" $?
 sh_ pm enable $H >/dev/null; sh_ am start -n $H/.HomeActivity >/dev/null
 until_ 120 core_up; check "Car home is back and works" $?; until_ 30 dock_still; check "Dock stepped back" $?
 
-adb reboot; sleep 10; adb wait-for-device; until_ 240 sh -c "adb shell getprop sys.boot_completed | grep -q 1"; root
+adb reboot; sleep 10; adb wait-for-device; until_ 240 sh -c "adb shell getprop sys.boot_completed | grep -q 1"; root; offline
 until_ 120 core_up; check "after a restart of the unit: Car home works by itself" $?; dock_still; check "and Dock is on standby" $?
 until_ 90 sh -c "adb shell dumpsys activity activities | grep mResumedActivity | grep -q $H"; check "Car home is on the screen after the restart" $?
 sleep 5; adb logcat -b crash -d > crash.txt; grep -E "docunest|FATAL" crash.txt | head -20; ! grep -q "Process: com.docunest" crash.txt; check "no crashes since the restart" $?

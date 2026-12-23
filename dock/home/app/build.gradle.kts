@@ -22,7 +22,7 @@ android {
         // The head unit and the test emulators are both 64-bit ARM.
         ndk { abiFilters += (project.findProperty("abi") as String?) ?: "arm64-v8a" } // -Pabi=x86_64: the emulator test
         externalNativeBuild { cmake { arguments += "-DANDROID_STL=none" } }
-        buildConfigField("String", "SERVER_URL", "\"https://map-pal-mike-base.vercel.app\"")
+        buildConfigField("String", "SERVER_URL", "\"${project.findProperty("serverUrl") ?: "https://map-pal-mike-base.vercel.app"}\"") // -PserverUrl= for tests
         buildConfigField("String", "UPDATE_REPO", "\"docunest/ANDROID-APPS\"")
         buildConfigField("String", "KINO_URL", "\"${project.findProperty("kinoUrl") ?: "https://map-pal-mike-base.vercel.app"}\"") // -PkinoUrl= for tests
     }
