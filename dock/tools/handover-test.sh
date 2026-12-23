@@ -61,9 +61,11 @@ until_ 200 dock_works; check "gone for 3 min: Dock works again" $?
 sh_ pm enable $H >/dev/null; sh_ am start -n $H/.HomeActivity >/dev/null
 until_ 120 core_up; check "Car home is back and works" $?; until_ 30 dock_still; check "Dock stepped back" $?
 
+sleep 20; sh_ sync # Android writes "enabled again" to disk up to 10 s later; `adb reboot` doesn't wait for it
 adb reboot; sleep 10; LIMIT=180 adb wait-for-device; until_ 240 sh -c "timeout 20 adb shell getprop sys.boot_completed | grep -q 1"; root; offline; port
+sh_ pm list packages -d | grep -q "$H$"; [ $? != 0 ]; check "Car home is still switched on" $?
 until_ 120 core_up; check "after a restart of the unit: Car home works by itself" $?; dock_still; check "and Dock is on standby" $?
 until_ 90 sh -c "timeout 20 adb shell dumpsys activity activities | grep mResumedActivity | grep -q $H"; check "Car home is on the screen after the restart" $?
 sleep 5; adb logcat -b crash -d > crash.txt; grep -E "docunest|FATAL" crash.txt | head -20; ! grep -q "Process: com.docunest" crash.txt; check "no crashes since the restart" $?
-adb logcat -d | grep -E "CarHome |AndroidRuntime|home button" | tail -80 > carhome.txt
+adb logcat -d | grep -E "CarHome |E AndroidRuntime|home button|Start proc.*docunest" | tail -80 > carhome.txt
 echo; [ $fails = 0 ] && echo "ALL GOOD" || echo "$fails FAILED"; exit $((fails>0))
