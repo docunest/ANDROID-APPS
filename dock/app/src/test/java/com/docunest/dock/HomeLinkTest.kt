@@ -54,8 +54,8 @@ class HomeLinkTest {
             "wm size 100x100",
             HomeLink.DVR_COMMAND + "; reboot",
             HomeLink.MUSIC_COMMAND + "; reboot",
-            "service call wits_pms 1 s16 '{\"command\":1,\"subCommand\":604,\"jsonArg\":\"0\"}'",
-            "service call wits_pms 1 s16 '{\"command\":1,\"subCommand\":610}'",
+            "service call wits_pms 1 s16 '{\"command\":1,\"subCommand\":604,\"jsonArg\":\"15\"}'",
+            "service call wits_pms 1 s16 '{\"command\":1,\"subCommand\":201}'",
             "wm set-user-rotation lock -d 0 1 && reboot",
             "",
         ).forEach { assertFalse(it, HomeLink.rootAllowed(it)) }
