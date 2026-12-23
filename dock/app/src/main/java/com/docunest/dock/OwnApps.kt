@@ -79,12 +79,24 @@ object OwnApps {
         if (have != null && !sp.getBoolean(once, false)) sp.edit().putBoolean(once, true).apply()
         val rel = known(c, app) ?: return
         if (!force && (rel.build <= (have ?: 0) || (sp.getInt("failed ${app.pkg}", 0) == rel.build && System.currentTimeMillis() - sp.getLong("failedAt ${app.pkg}", 0) < RETRY_FAILED_MS))) return
+        // Car home fills the screen: the owner is asked first (once the file is here). The others install without anyone noticing.
+        val asks = !force && have != null && app.pkg == HomeLink.HOME_PACKAGE
+        if (asks && !UpdateAsk.due(c, app.pkg, rel.build)) return
 
-        DebugLog.log("HOME", "${app.name} ${have?.let { "v$it" } ?: "not installed"} → v${rel.build}: downloading")
-        doing[app.pkg] = "Downloading…"
-        val file = File(c.cacheDir, "${app.asset}-${rel.build}")
+        val file = File(c.cacheDir, "${app.asset}-${rel.build}"); var keep = false
+        c.cacheDir.listFiles { f -> f.name.startsWith("${app.asset}-") && f.name != file.name }?.forEach { it.delete() }
         try {
-            download(rel.url, file)
+            if (!file.exists()) { // there already after "In 30 min"
+                DebugLog.log("HOME", "${app.name} ${have?.let { "v$it" } ?: "not installed"} → v${rel.build}: downloading")
+                doing[app.pkg] = "Downloading…"
+                download(rel.url, file)
+            }
+            if (asks) {
+                doing[app.pkg] = "Ready to install"
+                val a = UpdateAsk.ask(c, app.pkg, app.name, "2.${rel.build}", rel.build)
+                keep = a == UpdateAsk.Answer.LATER
+                if (a != UpdateAsk.Answer.NOW) return
+            }
             doing[app.pkg] = "Installing…"
             val staged = "/data/local/tmp/${app.asset}"
             val ok = Root.runLong(
@@ -99,7 +111,8 @@ object OwnApps {
                 afterInstall(app)
             } else sp.edit().putInt("failed ${app.pkg}", rel.build).putLong("failedAt ${app.pkg}", System.currentTimeMillis()).apply()
         } finally {
-            file.delete(); doing.remove(app.pkg)
+            if (!keep) file.delete()
+            doing.remove(app.pkg)
         }
     }
 

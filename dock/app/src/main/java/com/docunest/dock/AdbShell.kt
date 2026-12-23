@@ -86,7 +86,7 @@ object AdbShell {
     private fun ensure(allowWait: Boolean): AdbClient? {
         client?.takeIf { it.connected }?.let { return it }
         if (connecting && !allowWait) return null
-        if (lastFailAt > 0 && SystemClock.elapsedRealtime() - lastFailAt < 60_000) return null // don't hammer a closed port
+        if (lastFailAt > 0 && SystemClock.elapsedRealtime() - lastFailAt < retryAfterMs(SystemClock.elapsedRealtime())) return null // don't hammer a closed port
         return try {
             val t0 = SystemClock.elapsedRealtime()
             val c = AdbClient(keys(), "dock@headunit")
@@ -99,11 +99,15 @@ object AdbShell {
                 // userdebug: adbd may run as root. It restarts — reconnect with the now-trusted key.
                 val r = c.root().trim()
                 DebugLog.log("ROOT", "adb root: $r")
-                if (r.contains("restarting")) {
-                    c.close()
-                    // It listens again after about 0.2 s (seen on the car); used to be a fixed 2.5 s.
-                    for (i in 0 until 12) { SystemClock.sleep(400); if (runCatching { connect(c, allowWait) }.onFailure { c.close() }.isSuccess) break else if (i == 11) connect(c, allowWait) }
-                    id = c.shell("id")
+                if (restarts(r)) {
+                    // It listens again after about 0.2 s (seen on the car). The old one may still answer once: until it says root.
+                    var last: Throwable? = null; var answered: String? = null
+                    for (i in 0 until 12) {
+                        c.close(); SystemClock.sleep(400)
+                        runCatching { connect(c, allowWait); c.shell("id") }.onSuccess { answered = it }.onFailure { last = it; answered = null }
+                        if (answered?.contains("uid=0") == true) break
+                    }
+                    id = answered ?: throw java.io.IOException("adbd didn't come back: ${last?.message}")
                 }
             }
             asRoot = id.contains("uid=0")
@@ -121,6 +125,15 @@ object AdbShell {
             waitingForAllow = false
         }
     }
+
+    /**
+     * adbd restarts itself to become root. Its answer "restarting adbd as root" is often cut off by that very restart; that
+     * used to count as "no root", and the 60 s wait after it kept Waze from starting (car, 2026-12-23).
+     */
+    internal fun restarts(reply: String) = "restarting" in reply || "connection dropped" in reply
+
+    /** How long a failed connection isn't tried again: just after power-on Waze waits for it, later a closed port isn't hammered. */
+    internal fun retryAfterMs(sinceBootMs: Long) = if (sinceBootMs < 4 * 60_000L) 1_000L else 60_000L
 
     private fun connect(c: AdbClient, allowWait: Boolean) {
         c.connect(approvalTimeoutMs = if (allowWait) 90_000 else 2_000, onNeedsApproval = {
