@@ -56,8 +56,9 @@ sh_ am start -a android.settings.SETTINGS >/dev/null; sleep 4; sh_ input keyeven
 LIMIT=120 adb install -r "$HOME_APK" >/dev/null; until_ 60 core_up; check "back after an update of Car home" $?
 dock_still; check "Dock kept still during the update" $?
 
-sh_ pm disable-user --user 0 $H >/dev/null; sleep 60; dock_still; check "Car home gone for 1 min: Dock waits" $?
-until_ 200 dock_works; check "gone for 3 min: Dock works again" $?
+sh_ pm disable-user --user 0 $H >/dev/null; sleep 60; dock standby; dock_still; check "Car home gone for 1 min: Dock waits" $?
+until_ 200 dock_works; R=$?; check "gone for 3 min: Dock works again" $R
+[ $R = 0 ] || { dock standby; sh_ dumpsys activity services $D | head -30; adb logcat -d | grep -E "docunest.dock/|DockStandby|Start proc.*docunest|Killing.*docunest" | tail -40; }
 sh_ pm enable $H >/dev/null; sh_ am start -n $H/.HomeActivity >/dev/null
 until_ 120 core_up; check "Car home is back and works" $?; until_ 30 dock_still; check "Dock stepped back" $?
 

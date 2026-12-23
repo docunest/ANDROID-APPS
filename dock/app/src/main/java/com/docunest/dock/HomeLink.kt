@@ -58,7 +58,7 @@ class HomeLink : ContentProvider() {
         when (method) {
             // Car home's background part takes over ([Standby]).
             "handover" -> Standby.key(app)?.let { (priv, pub) -> out.putByteArray("priv", priv); out.putByteArray("pub", pub) }
-            "standby" -> out.putBoolean("standby", !Standby.working)
+            "standby" -> { Standby.ensure(app); out.putBoolean("standby", !Standby.working); out.putString("state", Standby.state()) }
             "status" -> {
                 if (arg == "visible") Now.homeSeenAt = android.os.SystemClock.elapsedRealtime()
                 val age = android.os.SystemClock.elapsedRealtime() - Now.at
