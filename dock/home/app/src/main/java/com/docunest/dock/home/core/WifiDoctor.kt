@@ -58,7 +58,7 @@ import java.util.Locale
 object WifiDoctor {
     private const val KEEP = 60
     private const val WEAK_RSSI = -80
-    private const val NOTIFY_ID = 7
+    private const val NOTIFY_ID = 107 // the radio has 7
     /** "Ours" seen this recently counts as visible. */
     /** 15 s: the iPhone is sometimes missing from one scan. */
     private const val VISIBLE_MS = 15_000L
@@ -68,7 +68,7 @@ object WifiDoctor {
     private const val MAX_JUMPS = 3
     /** Stay on a network this long after switching to it (unless it doesn't work). */
     private const val DWELL_MS = 2 * 60_000L
-    private const val ASK_ID = 8
+    private const val ASK_ID = 108
     private const val CHANNEL = "wifi"
 
     enum class Fault(val label: String) {

@@ -30,7 +30,7 @@ object AutoDoctor {
     private const val PREF = "autoGpsDoctor"
     private const val CHANNEL = "gps-doctor"
     /** Not 7: that's the Wi-Fi doctor's "hotspot not visible" notification. */
-    private const val NOTE_ID = 17
+    private const val NOTE_ID = 117
 
     @Volatile var call: SkyJudge.Call? = null
         private set

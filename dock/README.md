@@ -3,9 +3,8 @@
 Replaces the head unit's floating dock. Backend: MapPal (`/api/dock/*`,
 docunest/MapPal `lib/dock/`).
 
-**Car home (v2)** is being built as its own app next to Dock: `home/` (see `home/README.md`).
-Dock keeps it installed (`OwnApps.kt`), shares Wi-Fi/GPS, places, POIs and a few root
-commands with it through `HomeLink.kt` (signature-locked), and has a **Car home** button to switch.
+**Replaced by Car home** (`home/`, owner 2026-12-23), which does all of this itself. Dock is only its backup now
+(`Standby.kt`): still, unless Car home stops answering for 3 minutes. New work goes to `home/`, not here.
 
 ## What it does (built for fewest taps while driving)
 

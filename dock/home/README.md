@@ -1,31 +1,27 @@
 # Car home (Dock v2)
 
 The new two-zone home screen for the KSW head unit (1920×720), built from
-`../tools/preview/SPEC.md` and `../tools/preview/src/Main.dc.html`. **Its own app next to Dock**
-(owner, 2026-12-20: "keep the old one working and fixable while v2 is built; little risk each can
-break the other").
+`../tools/preview/SPEC.md` and `../tools/preview/src/Main.dc.html`. **Needs no other app** (owner, 2026-12-23: "this should
+replace Dock"). Package `com.docunest.dock.home`, version `2.<build>`, releases `dock-home-v<N>`
+(`.github/workflows/dock-home.yml`), installed by itself (`core/OwnApps.kt`, the pop-up is `core/UpdateAsk.kt`).
 
-| | Dock (v1) | Car home (v2) |
-|---|---|---|
-| Package | `com.docunest.dock` | `com.docunest.dock.home` |
-| Code | `dock/app/` | `dock/home/` (own Gradle build, no shared code) |
-| Version | `1.<build>`, releases `dock-v<N>` | `2.<build>`, releases `dock-home-v<N>` (`.github/workflows/dock-home.yml`) |
-| Installed by | its own updater | **Dock** (`OwnApps.kt`), after Dock finds itself current |
-| Switch | **Car home** button in Dock's window | **Apps → Old Dock** (or Car home settings → Old Dock) |
+## Two processes
 
-Not the HOME screen: a normal launcher entry until the owner says so.
+- **The screen** (default process): everything in this folder except `core/`.
+- **The background part** (`core/`, process `:core`, `CoreService`): root (the unit's own adb), Wi-Fi / GPS / Bluetooth doctors,
+  power-on, updates, the screen host for Waze, trip and route, places from the phones, offline places, police alert and
+  average speed, tasks and frozen apps, car commands, logs and remote debugging, iDrive test. Moved from Dock's code as it was.
+  Its files are in `files/core/`, its settings are `core_*.xml`. Settings page: Car home settings → Background part.
+- They talk only through `core/CoreLink.kt` (a provider, signature permission); the screen's side is `DockLink.kt`. Root only for
+  what `CoreLink.ROOT_ALLOWED` and `CarApi` list.
 
-## How the two talk
-
-Only through Dock's `HomeLink` provider, locked with a signature permission (apps signed with
-`dock.keystore` only). Car home asks; Dock answers with what it already does:
-`status` (Wi-Fi/GPS levels of the button's ring; also tells Dock Car home is on screen, so Dock
-hides its floating mini-map), `fixGps` / `fixWifi`, `openDoctor`, `places`, `pois`, `trip` (Waze's
-destination, which Dock reads from Waze, the route and km left), `gps` (the GPS doctor's data),
-`unpark` / `park`, `packs` / `packsInstall`, `log` (Car home's events go into Dock's debug log and its uploads), `freeform` /
-`fullscreen` (move a running task, through Dock's `RootSplit`), and `root` with a short allowlist
-(`HomeLink.ROOT_ALLOWED`, tested in `HomeLinkTest`). If Dock is missing or broken, Car home still
-draws and shows "Dock not reachable".
+**The old Dock is the backup.** `core/Core.kt` takes over once: Dock's adb key (no new "Allow USB debugging?"), its settings and
+files; then Dock's `Standby.kt` keeps it still, asking every 5 s whether the background part answers. Silent for 3 minutes (a
+broken update): Dock works again, its updater can repair Car home, and it steps back once Car home answers. Until the takeover,
+`DockLink` uses Dock. All of this runs on an Android 10 emulator: `../tools/handover-test.sh`, `dock-handover.yml`.
+Not moved, on purpose: Dock's floating button, mini-map, split screen. Can't be avoided: the unit's own service `com.wits.pms`
+(source, DVR, car data, iDrive log) and the log of its Bluetooth app. **Restart** (`../restart/`) stays its own app, without Dock.
+To remove Dock for good: uninstall it; nothing else to do.
 
 ## What's in it (phases)
 
@@ -63,7 +59,7 @@ draws and shows "Dock not reachable".
 ## Check it's alive
 
 - Version: Apps → Car home settings → Version (`2.<build>`); `adb shell dumpsys package com.docunest.dock.home | grep versionName`.
-- Log: Car home settings shows the last lines; all of them are also in Dock's debug log (tag HOME).
+- Log: Car home settings shows the last lines; all of them are also in the debug log (tag HOME).
 - Tests: `JAVA_HOME=~/.local/jdk-17.0.21+9/Contents/Home ./gradlew testDebugUnitTest` in `dock/home/`.
 
 ## Try it on the Mac
@@ -134,18 +130,18 @@ draws and shows "Dock not reachable".
 - **Drawing costs** (2026-12-22): map tiles are recoloured once in `TilePaint.kt` (their colour table), not by CSS filters;
   the once-a-second state writes only what differs (`setT`/`setA`/`setS` in `home.js`: use them in `onHost` code);
   `drawTiles` keeps loaded pictures. Emulator, standing still: page layouts 2 → 0.3 a second, graphics time −57 %.
-- **Updates and restart** (Apps; `updates.js`, Dock's `OwnApps.kt`/`HomeScreen.kt`): our apps with versions, install now, restart
+- **Updates and restart** (Apps; `updates.js`, `core/OwnApps.kt`/`HomeScreen.kt`): our apps with versions, install now, restart
   Car home or the unit, choose the HOME screen. Car home's HOME entry (alias `.Launcher`) is off until chosen; Android closes
   Car home when it's switched, Dock opens it again. Not up within 3 min of a start → the launcher before goes back.
-- **Frozen apps** (❄ in the task manager; Dock's `Freezer.kt`): switched off in Android, still in Apps; opening one switches it
+- **Frozen apps** (❄ in the task manager; `core/Freezer.kt`): switched off in Android, still in Apps; opening one switches it
   on, it freezes again when unused and at the next start. `Frozen.wake` before every start of another app.
 - **Waze closed or crashed**: noticed within ~20 s (`Embed.check`; thrown to the main screen: put back at once) and started again, at most 4 times in 10 min.
 - **Google Maps' website**: one browser for all pages, hidden instead of closed (`gmap` bridge). No page changes the split any more.
-- **Load and task manager** (`Load.kt`, `load.js`; Dock's `Tasks.kt`): CPU and memory beside the clock, every 4 s;
+- **Load and task manager** (`Load.kt`, `load.js`; `core/Tasks.kt`): CPU and memory beside the clock, every 4 s;
   orange when the CPU stays at 85 % or more for four readings, or less than a tenth of the memory is free. A tap
   lists the running apps (CPU share, own memory) with Stop (two taps), "Free up" (`am kill-all`: only cached
   background apps) and Restart for the app in the map area. Dock decides what may be stopped: never system apps,
-  Dock or Car home. Needs Dock 138 or newer.
+  Dock or Car home.
 - **Last 5 km** (for the kid): the button on the trip map, or by itself from 5 km before the destination. The map is
   framed once and stands still; the car glides over it and leaves a green trail. ✕ ends it for this destination.
   Dock sends the route's last 6 km with every point (`trip` → `end`), MapPal keeps them to 3 m.
@@ -166,7 +162,7 @@ draws and shows "Dock not reachable".
 - Wi-Fi page (2026-12-22): the saved networks in range (tap = go there and stay for this session), + = Android's
   Wi-Fi settings, signal / ping / loss, data used today and this month (Android's counters, all Wi-Fi), and Dock's
   Wi-Fi doctor: what it's doing or waiting for with a countdown, and Auto fix / Kick Bluetooth (off 5 s) / Reset
-  Wi-Fi, which skip the wait. A kick by hand restarts the automatic wait. Dock side: `WifiPage.kt`, `wifi` / `wifiDo`.
+  Wi-Fi, which skip the wait. A kick by hand restarts the automatic wait. `core/WifiPage.kt`, `wifi` / `wifiDo`.
 - Clock page (2026-12-22): Timer and Alarm. The app rings over anything (card with +5 min / Stop, own chime on the
   music channel, radio ducked, silent after 2 min). Kept per boot only: a restart of the unit forgets them.
 
