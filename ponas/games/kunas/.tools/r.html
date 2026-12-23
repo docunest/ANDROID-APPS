@@ -1,0 +1,24 @@
+<script type="module">
+import * as T from './package/build/three.module.min.js';
+const R=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});R.setPixelRatio(1);R.setClearColor(0,0);
+const cache={};
+async function geo(f){if(cache[f])return cache[f];const b=await(await fetch('bin/'+f+'.bin')).arrayBuffer();const [n,m]=new Uint32Array(b,0,2);
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(b,8,n*3),3));g.setAttribute('normal',new T.BufferAttribute(new Float32Array(b,8+n*12,n*3),3));g.setIndex(new T.BufferAttribute(new Uint32Array(b,8+n*24,m*3),1));return cache[f]=g;}
+const mats={};
+function mat(c,o){const k=c+JSON.stringify(o);if(mats[k])return mats[k];
+ return mats[k]=new T.ShaderMaterial({side:T.DoubleSide,uniforms:{c:{value:new T.Color(c).convertLinearToSRGB()},rim:{value:o.rim??.5},spec:{value:o.spec??.25},skin:{value:o.skin?1:0}},
+ vertexShader:`varying vec3 n,p;void main(){n=normalMatrix*normal;p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+ fragmentShader:`uniform vec3 c;uniform float rim,spec,skin;varying vec3 n,p;void main(){vec3 N=normalize(n);if(N.z<0.)N=-N;
+ vec3 b=c; ${o.code||''}
+ float l=.5+.5*dot(N,normalize(vec3(-.45,.65,.65)));float s=pow(max(dot(N,normalize(vec3(-.35,.5,.9))),0.),40.);
+ float e=smoothstep(.0,.62,N.z);
+ vec3 o=b*mix(.62,1.12,l);o=mix(o*mix(vec3(1.),b*.55+.05,rim),o,e);o+=s*spec;gl_FragColor=vec4(o,1.);}`});}
+window.render=async(items,box,ppm,ang,opt={})=>{const S=new T.Scene(),G=new T.Group();S.add(G);
+ const [x0,x1,z0,z1]=box;const c=opt.c||[0,0,0];const I=new T.Group();
+ for(const [f,col,o] of items){const m=new T.Mesh(await geo(f),mat(col,o||{}));I.add(m);}
+ I.position.set(-c[0],-c[1],-c[2]);const J=new T.Group();J.add(I);J.rotation.z=ang||0;G.add(J);
+ const cam=new T.OrthographicCamera(x0,x1,z1,z0,1,5000);cam.up.set(0,0,1);cam.position.set(0,-2000,0);
+ cam.lookAt(0,0,0);const ss=opt.ss||2;const w=Math.round((x1-x0)*ppm),h=Math.round((z1-z0)*ppm);
+ R.setSize(w*ss,h*ss);R.render(S,cam);return R.domElement.toDataURL('image/png');};
+window.ready=1;
+</script>

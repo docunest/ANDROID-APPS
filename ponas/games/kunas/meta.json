@@ -1,0 +1,10 @@
+{
+  "title": "Kūnas",
+  "icon": "icon.png",
+  "color": "#4FC3F7",
+  "order": 155,
+  "group": "learning",
+  "version": "1",
+  "enabled": true,
+  "network": ["map-pal-mike-base.vercel.app"]
+}

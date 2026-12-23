@@ -1,0 +1,20 @@
+const P=JSON.parse(require('fs').readFileSync(__dirname+'/parts.json')),T=JSON.parse(require('fs').readFileSync(__dirname+'/tags.json'));
+const base={skin:'#F6C9A4',bones:'#F3E7C8',muscles:'#C4524A',vessels:'#D23B3B',smegenys:'#F0A3AE',sirdis:'#C93A3F',plauciai:'#F29CA0',kepenys:'#9C4632',skrandis:'#F2A65E',plonoji:'#F4B08F',storoji:'#D9806A',inkstai:'#A8443F',slapimtakiai:'#E8C25A',pusle:'#F2CF5B',bluznis:'#8E3B5C',kasa:'#F3CE7A',tulzis:'#5FA04E',trachea:'#BFD9E2',stemple:'#E39B8B',diafragma:'#C9574F',kaukole:'#F3E7C8',sonkauliai:'#F3E7C8',stuburas:'#F3E7C8',dubuo:'#F3E7C8',slaunikaulis:'#F3E7C8',zastikaulis:'#F3E7C8'};
+exports.items=(k)=>P[k].map(f=>{const n=+f.slice(2),t=(T[f]||[0])[0];let c=base[k];
+ if(k==='vessels')c=t===2?'#3F6FC4':'#D8393A';
+ if(k==='sirdis')c=n<2600?base[k]:t===2?'#4C78C8':'#F0615A';
+ if(k==='kaukole'||k==='bones')if(t===3)c='#FFFFFF';
+ return [f,c,{rim:k==='bones'?.75:.6}];});
+exports.P=P;
+Object.assign(base,{dantys:'#FFFFFF',plastaka:base.bones,peda:base.bones,bicepsas:'#D9443E',krutine:'#D9443E',ketur:'#D9443E',blauzda:'#D9443E',pilvas:'#D9443E',v3musc:base.muscles,kvepavimas:base.trachea,aorta:'#E0403F',ptrunk:'#4C78C8',svc:'#4C78C8',hair:'#6B4226',lip:'#D9776C',ear:'#F0BE98',sclera:'#FFFFFF',iris:'#4A7A9C'});
+const it=exports.items, Q=k=>it(k);
+const shorts=`if(p.z<940.&&p.z>560.&&abs(p.x)<(p.z>850.?158.:198.)){N=normalize(vec3(p.x/170.,.15,1.));b=p.z>915.?vec3(.13,.36,.66):vec3(.20,.52,.86);}`;
+exports.group=k=>{switch(k){
+ case 'sirdis':return [...Q('sirdis'),...Q('aorta'),...Q('ptrunk'),...Q('svc')];
+ case 'trachea':return [...Q('trachea'),...Q('kvepavimas')];
+ case 'skin':return [...P.skin.map(f=>[f,base.skin,{code:shorts,spec:.06,rim:.45}]),...['hair','ear','sclera','iris'].flatMap(Q).map(([f,c])=>[f,c,{spec:.05,rim:.5}])];
+ case 'muscles':return [...Q('bones'),...Q('muscles'),...Q('v3musc'),...Q('pilvas').map(([f])=>[f,base.muscles,{rim:.6}])];
+ case 'vessels':return [...Q('vessels').filter(([f])=>!P.sirdis.includes(f)),...exports.group('sirdis')];
+ case 'inkstai':return [...Q('inkstai'),...Q('slapimtakiai')];
+ case 'kepenys':return Q('kepenys');
+ default:return Q(k);}};

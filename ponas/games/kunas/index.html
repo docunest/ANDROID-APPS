@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="lt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Kūnas</title>
+<link rel="stylesheet" href="kit.css">
+<style>
+  body { background: #E1F3FB; font-family: sans-serif; color: #263238; }
+  .hidden { display: none !important; }
+  #stage { position: fixed; overflow: hidden; }
+  #world { position: absolute; left: 0; top: 0; width: 690px; height: 1735px; transform-origin: 0 0; }
+  #world.move { transition: transform .55s cubic-bezier(.4,.1,.3,1); }
+  #world > *, #body > * { position: absolute; pointer-events: none; }
+  #world img { display: block; transition: opacity .3s; }
+  #body { inset: 0; transition: opacity .35s; }
+  #world .slot { filter: brightness(0); opacity: .2; }
+  .beat { animation: beat .85s ease-in-out infinite; }
+  @keyframes beat { 0%,45%,100% { transform: scale(1); } 12% { transform: scale(1.09); } 24% { transform: scale(1.01); } 34% { transform: scale(1.05); } }
+  .fast { animation-duration: .42s; }
+  .breathe { animation: breathe 3.2s ease-in-out infinite; }
+  @keyframes breathe { 0%,100% { transform: scale(.96); } 45% { transform: scale(1.04); } }
+  .wob { animation: wob 1.6s ease-in-out infinite; }
+  @keyframes wob { 0%,100% { transform: rotate(0) scale(1); } 30% { transform: rotate(-2.5deg) scale(1.03,.98); } 65% { transform: rotate(2.5deg) scale(.98,1.03); } }
+  .show { animation: show 1s ease-in-out 3; }
+  @keyframes show { 0%,100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+  .btn { background: #fff; border-radius: 20px; box-shadow: 0 4px 0 #00000022; display: flex; align-items: center; justify-content: center; }
+  #home { position: fixed; left: 72px; top: 8px; width: 56px; height: 56px; border-radius: 50%; z-index: 9; }
+  #home svg { width: 32px; height: 32px; }
+
+  /* menu */
+  #menu { position: fixed; inset: 72px 0 0; display: flex; align-items: center; justify-content: center; gap: 3vmin; padding: 0 12px 12px; }
+  .tile { flex: 0 1 190px; height: min(250px, 90%); border-radius: 28px; color: #fff; flex-direction: column; gap: 8px; font-weight: 800; font-size: 24px; }
+  .tile .pic { width: 130px; height: 130px; border-radius: 50%; background-color: #ffffffd9; display: flex; align-items: center; justify-content: center; font-size: 78px; overflow: hidden; }
+
+  /* explore */
+  #layers { position: fixed; display: flex; gap: 5px; z-index: 4; }
+  #layers .btn { flex: 1; border-radius: 16px; border: 4px solid transparent; overflow: hidden; }
+  #layers .btn.on { border-color: #FB8C00; background: #FFF3E0; }
+  #layers i { display: block; width: 48px; height: 48px; border-radius: 50%; background-repeat: no-repeat; background-color: #D8EDF7; }
+  #card { position: fixed; background: #fff; border-radius: 26px; box-shadow: 0 5px 0 #00000022; display: flex; align-items: center; justify-content: space-evenly; z-index: 5; padding: 8px; }
+  #card h1 { margin: 0; font-size: 23px; line-height: 1.1; text-align: center; }
+  .spin { background-repeat: no-repeat; flex: none; }
+  #card .spin { width: 150px; height: 150px; }
+  #card .row { display: flex; gap: 8px; }
+  #card .btn { width: 62px; height: 60px; background: #E1F3FB; }
+  #card .btn svg { width: 34px; height: 34px; }
+  #why { font-size: 28px; font-weight: 900; color: #fff; background: #EC407A !important; }
+
+  /* learn, doctor */
+  #side { position: fixed; display: flex; align-items: center; justify-content: center; gap: 12px; z-index: 4; }
+  #side .btn { width: 88px; height: 84px; font-size: 52px; line-height: 1; }
+  #side .tool { width: 104px; height: 104px; border-radius: 50%; font-size: 60px; background: #FFF59D; animation: kpulse 1.2s ease-in-out infinite; }
+  #piece { touch-action: none; width: 130px; height: 130px; border-radius: 26px; background: #ffffffcc; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 0 #00000022; }
+  #piece img { max-width: 104px; max-height: 104px; }
+  #drag { position: fixed; z-index: 8; pointer-events: none; transform-origin: 0 0; left: 0; top: 0; }
+  #who { position: fixed; inset: 72px 0 0; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 8px; }
+  #who .btn { width: min(29vw, 190px); height: min(29vw, 190px); border-radius: 28px; }
+  #who .spin { width: 88%; height: 88%; }
+  #label { position: fixed; z-index: 6; left: 50%; transform: translateX(-50%); bottom: 10px; background: #fff; border-radius: 20px; padding: 8px 20px; font-size: 26px; font-weight: 800; box-shadow: 0 4px 0 #00000022; white-space: nowrap; pointer-events: none; }
+  #scan { position: absolute; left: 0; right: 0; top: 0; height: 10px; background: #00BCD4; box-shadow: 0 0 0 6px #00BCD444; animation: scan 1.1s linear; pointer-events: none; }
+  @keyframes scan { from { transform: translateY(0); } to { transform: translateY(620px); } }
+
+  @media (orientation: portrait) {
+    #home { left: 8px; top: 72px; }
+    #menu { flex-direction: column; }
+    .tile { flex: 0 1 180px; width: 88%; flex-direction: row; justify-content: flex-start; padding-left: 20px; gap: 22px; font-size: 30px; }
+    #who { flex-direction: column; }
+    #who .btn { width: min(27vh, 60vw); height: min(27vh, 60vw); }
+    #card .col { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+  }
+  @media (orientation: landscape) {
+    #layers { flex-direction: column; }
+    #card { flex-direction: column; }
+    #card .col { display: contents; }
+    #side { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+<div id="stars"></div>
+<div id="stage"><div id="world"></div></div>
+<div id="menu"></div>
+<div id="layers" class="hidden"></div>
+<div id="card" class="hidden"></div>
+<div id="side" class="hidden"></div>
+<div id="who" class="hidden"></div>
+<div id="label" class="hidden"></div>
+<div id="home" class="btn hidden"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M6 10v10h12V10" fill="none" stroke="#0277BD" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+<script src="ponas.js"></script>
+<script src="kit.js"></script>
+<script src="geo.js"></script>
+<script src="data.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

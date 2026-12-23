@@ -1,0 +1,5 @@
+const http=require('http'),fs=require('fs'),path=require('path'),{chromium}=require('playwright');
+exports.open=async()=>{const s=http.createServer((q,r)=>{const f=path.join(__dirname,q.url.split('?')[0]);if(!fs.existsSync(f)){r.writeHead(404);return r.end();}r.writeHead(200,{'content-type':f.endsWith('.js')?'text/javascript':f.endsWith('html')?'text/html':'application/octet-stream'});fs.createReadStream(f).pipe(r);}).listen(0);
+ const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});const p=await b.newPage();p.on('console',m=>console.log(m.text().slice(0,300)));p.on('pageerror',e=>console.log(e.message));
+ await p.goto('http://localhost:'+s.address().port+'/r.html');await p.waitForFunction('window.ready',null,{timeout:20000});
+ return {render:async(out,...a)=>{const d=await p.evaluate(a=>render(...a),a);fs.writeFileSync(out,Buffer.from(d.split(',')[1],'base64'));},close:async()=>{await b.close();s.close();}};};
