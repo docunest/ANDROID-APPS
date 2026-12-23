@@ -29,6 +29,7 @@ class HomeLinkTest {
             "am force-stop com.waze",
             "ime enable com.docunest.dock.home/.keyboard.DockKeyboard",
             "ime set com.docunest.dock.home/.keyboard.DockKeyboard",
+            "dumpsys media.audio_flinger",
             // Exactly the text Car home sends (its MUSIC_COMMAND).
             "service call wits_pms 1 s16 '{\"command\":1,\"subCommand\":604,\"jsonArg\":\"1\"}'",
         ).forEach { assertTrue(it, HomeLink.rootAllowed(it)) }
