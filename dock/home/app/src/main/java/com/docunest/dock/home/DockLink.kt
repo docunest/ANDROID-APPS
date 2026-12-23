@@ -15,7 +15,10 @@ object DockLink {
         private set
 
     fun call(context: Context, method: String, arg: String? = null): Bundle? = try {
-        context.contentResolver.call(uri, method, arg, null).also { lastError = null }
+        // The "unstable" client on purpose: with the plain contentResolver.call Android closes Car home too whenever Dock is
+        // closed in the middle of a call, so an update of Dock restarted the whole screen, twice (car, 2026-12-23).
+        (context.contentResolver.acquireUnstableContentProviderClient(uri) ?: throw IllegalStateException("Dock isn't there"))
+            .use { it.call(method, arg, null) }.also { lastError = null }
     } catch (e: Exception) {
         lastError = "${e.javaClass.simpleName}: ${e.message}"
         null
