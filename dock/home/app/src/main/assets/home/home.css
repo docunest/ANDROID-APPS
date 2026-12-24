@@ -461,3 +461,5 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 
 /* Sound page: bass, treble, radio level. */
 .eqrow{display:flex;align-items:center;flex:none}.eqlab{flex:1;font-size:22px;font-weight:600}.eqval{width:96px;text-align:center;font-size:22px}.eqrow .round64{font-size:30px}
+/* The small km button belongs to the map under a panel, not on top of it. */
+.haspanel .drvbtn,.haspanel .avgpop{display:none!important}

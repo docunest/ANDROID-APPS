@@ -919,6 +919,12 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
             main.post { val rect = rectOf(l, t, r, b, dpr); video?.place(rect.left, rect.top, rect.width(), rect.height()) }
         }
 
+        /** YouTube's lists: "music", "talk" or "" for everything. */
+        @JavascriptInterface fun videoPick(mode: String) { main.post { getSharedPreferences("video", MODE_PRIVATE).edit().putString("pick", mode).apply(); video?.pick(mode) } }
+
+        /** The channels by topic, for the Video page. */
+        @JavascriptInterface fun channels(): String = runCatching { JSONObject(assets.open("home/channels.json").bufferedReader().use { it.readText() }).also { it.remove("known") }.toString() }.getOrDefault("{}")
+
         /** YouTube's site without the clutter, or whole. */
         @JavascriptInterface fun videoClean(on: Boolean) { main.post { video?.clean(on) } }
 

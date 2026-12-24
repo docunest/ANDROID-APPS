@@ -662,7 +662,7 @@ function openPanel(name) {
   S.rail = name; S.panel = name; buildRail();
   if (!p) { closePanel(); return; }
   if (p.enter) p.enter();
-  $('panel').style.display = 'flex';
+  $('panel').style.display = 'flex'; document.body.classList.add('haspanel');
   renderPanel();
 }
 function renderPanel() {
@@ -676,7 +676,7 @@ function renderPanel() {
 function closePanel() {
   var p = PANELS[S.panel];
   if (p && p.leave) p.leave();
-  S.panel = null; S.rail = 'Home'; buildRail(); $('panel').style.display = 'none';
+  S.panel = null; S.rail = 'Home'; buildRail(); $('panel').style.display = 'none'; document.body.classList.remove('haspanel');
 }
 $('panelClose').onclick = closePanel;
 $('panelTools').addEventListener('click', function (e) { var p = PANELS[S.panel]; if (p && p.onTool) p.onTool(e); });

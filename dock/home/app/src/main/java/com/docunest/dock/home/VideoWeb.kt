@@ -51,6 +51,36 @@ class VideoWeb(private val context: Context, private val root: ViewGroup, /** {i
     private fun tidy(v: WebView, u: String?) { if (YouTubeWindow.has(u)) v.evaluateJavascript("$cleaner\n;__clean($clean)", null) }
     fun clean(on: Boolean) { clean = on; prefs.edit().putBoolean("clean", on).apply(); browser?.let { tidy(it, it.url) }; report() }
 
+    /** "music", "talk" (podcasts) or "": what YouTube's lists show (assets/home/ytfilter.js, channels.json). */
+    private var pick = prefs.getString("pick", "").orEmpty()
+    private val filter by lazy { context.assets.open("home/ytfilter.js").bufferedReader().use { it.readText() } }
+    private val known by lazy { runCatching { JSONObject(context.assets.open("home/channels.json").bufferedReader().use { it.readText() }).getString("known") }.getOrDefault("") }
+    private fun sift(v: WebView, u: String?) {
+        if (!YouTubeWindow.has(u)) return
+        if (pick.isEmpty()) { v.evaluateJavascript("window.__pick&&__pick('')", null); return }
+        // The list of known channels is long: handed over once a page.
+        v.evaluateJavascript("$filter\n;__pick('$pick');!!window.__knows") { r ->
+            if (r == "true" || pick != "talk") return@evaluateJavascript
+            v.evaluateJavascript("if(!window.__knows){window.__knows=1;__pick('talk'," + JSONObject.quote(known) + ")}", null)
+        }
+    }
+    fun pick(mode: String) {
+        pick = mode.takeIf { it in setOf("music", "talk") }.orEmpty()
+        prefs.edit().putString("pick", pick).apply(); browser?.let { sift(it, it.url) }; report()
+    }
+
+    /** YouTube's page asks about channels we don't know. It can only name handles; the answer is which of them are fine. */
+    private inner class Asker {
+        @JavascriptInterface fun ask(handles: String) {
+            val l = handles.split(' ').filter { ChannelCheck.HANDLE.matches(it) }.distinct().take(50)
+            if (l.isEmpty()) return
+            Thread {
+                val good = runCatching { ChannelCheck.good(context, l) }.getOrElse { HomeLog.add("VIDEO", "channels: ${it.message?.take(120)}"); return@Thread }
+                root.post { browser?.evaluateJavascript("window.__good&&__good(" + org.json.JSONArray(good) + ")", null) }
+            }.start()
+        }
+    }
+
     fun toFront() { browser?.bringToFront(); player?.bringToFront() }
 
     fun close() {
@@ -69,10 +99,11 @@ class VideoWeb(private val context: Context, private val root: ViewGroup, /** {i
     private fun browse(url: String) {
         closePlayer()
         val b = browser ?: newView().also { w ->
+            w.addJavascriptInterface(Asker(), "CarPick")
             w.webViewClient = object : WebViewClient() {
                 private fun seen(v: WebView, u: String?) {
                     if (YouTubeWindow.has(u)) v.evaluateJavascript(YouTubeWindow.JS, null)
-                    tidy(v, u)
+                    tidy(v, u); sift(v, u)
                     val l = YtLink.parse(u)
                     if (l?.id != null && l.id == allowed) { now = l; report(); return }
                     if (YouTubeWindow.has(u)) v.evaluateJavascript(QUIET, null)
@@ -129,7 +160,7 @@ class VideoWeb(private val context: Context, private val root: ViewGroup, /** {i
     private fun closePlayer() { player?.let { root.removeView(it); it.destroy() }; player = null; if (allowed == null) now = null; title = "" }
 
     private fun report() = tell(JSONObject().put("id", now?.id ?: "").put("list", now?.list ?: "").put("title", title).put("browse", browser != null && player != null).put("player", player != null)
-        .put("back", browser?.canGoBack() == true).put("clean", clean))
+        .put("back", browser?.canGoBack() == true).put("clean", clean).put("pick", pick))
 
     private fun newView() = WebView(context).also { w ->
         w.settings.javaScriptEnabled = true

@@ -330,6 +330,30 @@ var Panels = (function () {
       else { Host.video(false, 0, 0, 0, 0, 1); Host.urlBeside.apply(Host, [l.url].concat(videoRect())); }
     }, 350);
   }
+  // Ready-made searches. YouTube's own "over 20 minutes" for podcasts; the exact lengths are ytfilter.js's.
+  var FINDS = { music: [['Rock', 'rock hits official video'], ['90s rock', '90s rock hits official video'], ['80s', '80s hits official video'], ['New', 'new songs this month official video'], ['Lietuviška', 'lietuviška muzika oficialus klipas'],
+    ['Electronic', 'electronic music official video'], ['Chill', 'chill songs official video'], ['Road trip', 'road trip songs official video'], ['Acoustic', 'acoustic live session song']],
+    talk: [['AI', 'artificial intelligence podcast'], ['Technology', 'technology podcast interview'], ['Science', 'science podcast scientist interview'], ['Space', 'space physics podcast'], ['Building things', 'maker engineering project stuff made here'],
+      ['Engineering', 'how it works engineering explained documentary'], ['History', 'history podcast'], ['Ideas', 'long podcast conversation philosopher scientist'], ['Startups', 'startup founder podcast']] };
+  var TOPICS = { ai: 'AI', tech: 'Technology', science: 'Science', space: 'Space', math: 'Maths', engineering: 'Engineering', build: 'Building', history: 'History', mind: 'Ideas', business: 'Business' };
+  var vtab = 'links', topic = 1, chans = null;
+  function vtabs() {
+    return '<div class="cklist">' + [['links', 'My videos'], ['music', '♪ Music'], ['talk', '🎙 Podcasts'], ['chan', 'Channels']].map(function (t) { return '<button class="chip' + (vtab === t[0] ? ' sel' : '') + '" data-vtab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
+  }
+  function finds() {
+    var say = function (t) { return '<span style="font-size:20px;color:#8D9AAB">' + t + '</span>'; };
+    if (vtab !== 'chan') return '<div class="cklist">' + FINDS[vtab].map(function (f, i) { return '<button class="chip" data-find="' + i + '">' + esc(f[0]) + '</button>'; }).join('') + '</div>' +
+      say(vtab === 'music' ? 'Only songs of 2:30 to 6 minutes. Search for anything else on the page that opens; the filter stays on.' : 'Only 20 minutes and longer, from channels that are well known or big and old enough. The filter stays on when you search.');
+    if (!chans) { try { chans = JSON.parse(Host.channels()); } catch (e) { chans = {}; } }
+    var T = chans.topics || [];
+    return '<div class="cklist">' + T.map(function (t, i) { return '<button class="chip' + (i === topic ? ' sel' : '') + '" data-topic="' + i + '">' + (TOPICS[t] || t) + '</button>'; }).join('') + '</div><div class="vg8">' +
+      (chans.pick || []).map(function (c, i) { return c[2] !== topic ? '' : '<div class="row"><button class="main" data-chan="' + i + '"><span class="t ell">' + (c[3] === 3 ? '★ ' : '') + esc(c[0]) + '</span><span class="i ell">' +
+        esc((c[1].toLowerCase().replace(/\W/g, '') === c[0].toLowerCase() ? '' : c[1] + ' · ') + (c[4] >= 1000 ? (c[4] / 1000).toFixed(1) + ' M' : c[4] + ' k') + ' subscribers' + (c[5] ? ' · since ' + c[5] : '')) + '</span></button></div>'; }).join('') + '</div>';
+  }
+  function ytOpen(url, pick) {
+    videoOn = SITES[0]; Host.videoPick(pick); renderPanel();
+    setTimeout(function () { if (S.panel === 'Video' && videoOn) Host.videoOpen.apply(Host, [url].concat(videoRect())); }, 350);
+  }
   /** One line always: a taller header would push the video's place down. The player shows the full name itself. */
   function videoTitle() { var t = $('panelTitle'); t.classList.add('ell'); t.textContent = videoOn ? YT.title || videoOn.name : 'Video'; }
   /** Only the header: drawing the panel again would take the video's place away for a moment. */
@@ -353,12 +377,14 @@ var Panels = (function () {
       return (YT.id ? '<button class="chip' + (on ? ' sel' : '') + '" data-mark="1" aria-label="' + (on ? 'Remove the bookmark' : 'Bookmark this video') + '">' + (mark === 'busy' ? '…' : mark === 'fail' ? 'Not saved' : on ? '★ Saved' : '☆ Save') + '</button>' : '') +
         (YT.browse ? '<button class="chip" data-ytback="1">◀ YouTube</button>' : '') +
         (YT.player === false && YT.back ? '<button class="chip" data-ytback="1">◀ Back</button>' : '') +
-        (YT.player === false && !YT.id ? '<button class="chip" data-ytclean="1">' + (YT.clean ? 'Full site' : 'Tidy') + '</button>' : '') +
+        (YT.player === false && !YT.id ? '<button class="chip' + (YT.pick ? ' sel' : '') + '" data-ytpick="1" aria-label="What the lists show">' + ({ music: '♪ Music', talk: '🎙 Talk' }[YT.pick] || 'All') + '</button>' : '') +
+        (YT.player === false && !YT.id && !YT.pick ? '<button class="chip" data-ytclean="1">' + (YT.clean ? 'Full site' : 'Tidy') + '</button>' : '') +
         '<button class="chip" data-pick="1" style="border-color:#2E8BFF">' + (YT.player === undefined ? '◀ My videos' : '◀ List') + '</button>';
     },
     onTool: function (e) {
       if (e.target.closest('[data-pick]')) { videoStop(); loading.sent = 0; load('sent'); renderPanel(); }
       else if (e.target.closest('[data-ytback]')) Host.videoBack();
+      else if (e.target.closest('[data-ytpick]')) Host.videoPick({ '': 'music', music: 'talk', talk: '' }[YT.pick || '']);
       else if (e.target.closest('[data-ytclean]')) Host.videoClean(!YT.clean);
       else if (e.target.closest('[data-mark]') && YT.id && mark !== 'busy') { mark = 'busy'; Host.videoMark(YT.id, !ytSaved(YT.id)); ytHead(); }
     },
@@ -371,7 +397,8 @@ var Panels = (function () {
       var tile = function (attr, name, mono, color) {
         return '<div class="appt"><button class="open" ' + attr + ' aria-label="Open ' + esc(name) + '"><span class="mono96" style="width:56px;height:56px;border-radius:15px;font-size:28px;background:' + color + '">' + esc(mono) + '</span><span class="nm ell">' + esc(name) + '</span></button></div>';
       };
-      body.innerHTML = '<div class="vg12">' +
+      if (vtab !== 'links') { body.innerHTML = '<div class="vg12">' + vtabs() + finds() + '</div>'; return; }
+      body.innerHTML = '<div class="vg12">' + vtabs() +
         '<div class="appgrid">' + SITES.map(function (s) { return tile('data-site="' + s.id + '"', s.name, s.mono, s.color); }).join('') +
         tile('data-chrome="1"', 'Chrome', 'C', '#F2C46B') +
         apps.map(function (a) { return tile('data-app="' + esc(a.pkg) + '"', a.name, a.name.charAt(0), '#9CC8FF'); }).join('') + '</div>' +
@@ -381,7 +408,13 @@ var Panels = (function () {
         }).join('') + '</div>' : '<span style="font-size:20px;color:#8D9AAB">Share a YouTube video, playlist or any web page to the car and it shows here.</span>') + '</div>';
     },
     onClick: function (e) {
-      var b = e.target.closest('[data-site],[data-app],[data-chrome],[data-link]'); if (!b || !Host) return;
+      var b = e.target.closest('[data-site],[data-app],[data-chrome],[data-link],[data-vtab],[data-find],[data-topic],[data-chan]'); if (!b || !Host) return;
+      var at = function (k) { return b.getAttribute('data-' + k); };
+      if (at('vtab')) { vtab = at('vtab'); renderPanel(); return; }
+      if (at('topic')) { topic = +at('topic'); renderPanel(); return; }
+      if (at('find')) { ytOpen('https://m.youtube.com/results?search_query=' + encodeURIComponent(FINDS[vtab][+at('find')][1]) + (vtab === 'talk' ? '&sp=EgIYAg%253D%253D' : ''), vtab); return; }
+      if (at('chan')) { ytOpen('https://m.youtube.com/@' + encodeURIComponent(chans.pick[+at('chan')][0]) + '/videos', ''); return; }
+      if (at('site') === 'youtube') { ytOpen('https://m.youtube.com/', ''); return; }
       if (b.hasAttribute('data-link')) { playLink(PANELS.Video.links[+b.getAttribute('data-link')]); return; }
       if (b.hasAttribute('data-chrome')) { videoOn = { name: 'Chrome', pkg: 'com.android.chrome' }; renderPanel(); Host.video(false, 0, 0, 0, 0, 1); Host.appBeside.apply(Host, ['com.android.chrome'].concat(videoRect())); return; }
       var site = b.getAttribute('data-site');
