@@ -336,7 +336,7 @@ var Panels = (function () {
     talk: [['AI', 'artificial intelligence podcast'], ['Technology', 'technology podcast interview'], ['Science', 'science podcast scientist interview'], ['Space', 'space physics podcast'], ['Building things', 'maker engineering project stuff made here'],
       ['Engineering', 'how it works engineering explained documentary'], ['History', 'history podcast'], ['Ideas', 'long podcast conversation philosopher scientist'], ['Startups', 'startup founder podcast']] };
   var TOPICS = { ai: 'AI', tech: 'Technology', science: 'Science', space: 'Space', math: 'Maths', engineering: 'Engineering', build: 'Building', history: 'History', mind: 'Ideas', business: 'Business' };
-  var vtab = 'links', topic = 1, chans = null;
+  var vtab = 'links', topic = 1, chans = null, chanMax = 40; // chans.pick: [handle, name, topic, quality 1-3, recommendations, since, Hacker News videos]
   function vtabs() {
     return '<div class="cklist">' + [['links', 'My videos'], ['music', '♪ Music'], ['talk', '🎙 Podcasts'], ['chan', 'Channels']].map(function (t) { return '<button class="chip' + (vtab === t[0] ? ' sel' : '') + '" data-vtab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
   }
@@ -345,10 +345,12 @@ var Panels = (function () {
     if (vtab !== 'chan') return '<div class="cklist">' + FINDS[vtab].map(function (f, i) { return '<button class="chip" data-find="' + i + '">' + esc(f[0]) + '</button>'; }).join('') + '</div>' +
       say(vtab === 'music' ? 'Only songs of 2:30 to 6 minutes. Search for anything else on the page that opens; the filter stays on.' : 'Only 20 minutes and longer, from channels that are well known or big and old enough. The filter stays on when you search.');
     if (!chans) { try { chans = JSON.parse(Host.channels()); } catch (e) { chans = {}; } }
-    var T = chans.topics || [];
+    var T = chans.topics || [], list = [];
+    (chans.pick || []).forEach(function (c, i) { if (c[2] === topic) list.push(i); }); // best recommended first
     return '<div class="cklist">' + T.map(function (t, i) { return '<button class="chip' + (i === topic ? ' sel' : '') + '" data-topic="' + i + '">' + (TOPICS[t] || t) + '</button>'; }).join('') + '</div><div class="vg8">' +
-      (chans.pick || []).map(function (c, i) { return c[2] !== topic ? '' : '<div class="row"><button class="main" data-chan="' + i + '"><span class="t ell">' + (c[3] === 3 ? '★ ' : '') + esc(c[0]) + '</span><span class="i ell">' +
-        esc((c[1].toLowerCase().replace(/\W/g, '') === c[0].toLowerCase() ? '' : c[1] + ' · ') + (c[4] >= 1000 ? (c[4] / 1000).toFixed(1) + ' M' : c[4] + ' k') + ' subscribers' + (c[5] ? ' · since ' + c[5] : '')) + '</span></button></div>'; }).join('') + '</div>';
+      list.slice(0, chanMax).map(function (i) { var c = chans.pick[i]; return '<div class="row"><button class="main" data-chan="' + i + '"><span class="t ell">' + (c[3] === 3 ? '★ ' : '') + esc(c[1]) + '</span><span class="i ell">' +
+        esc([c[6] ? c[6] + (c[6] > 1 ? ' videos' : ' video') + ' on Hacker News' : '', c[4] > 1 ? 'in ' + c[4] + ' sources' : '', c[5] ? 'since ' + c[5] : ''].filter(Boolean).join(' · ') || '@' + c[0]) + '</span></button></div>'; }).join('') +
+      (list.length > chanMax ? '<button class="chip" data-chanmore="1">Show more (' + (list.length - chanMax) + ')</button>' : '') + '</div>';
   }
   function ytOpen(url, pick) {
     videoOn = SITES[0]; Host.videoPick(pick); renderPanel();
@@ -408,10 +410,11 @@ var Panels = (function () {
         }).join('') + '</div>' : '<span style="font-size:20px;color:#8D9AAB">Share a YouTube video, playlist or any web page to the car and it shows here.</span>') + '</div>';
     },
     onClick: function (e) {
-      var b = e.target.closest('[data-site],[data-app],[data-chrome],[data-link],[data-vtab],[data-find],[data-topic],[data-chan]'); if (!b || !Host) return;
+      var b = e.target.closest('[data-site],[data-app],[data-chrome],[data-link],[data-vtab],[data-find],[data-topic],[data-chan],[data-chanmore]'); if (!b || !Host) return;
       var at = function (k) { return b.getAttribute('data-' + k); };
       if (at('vtab')) { vtab = at('vtab'); renderPanel(); return; }
-      if (at('topic')) { topic = +at('topic'); renderPanel(); return; }
+      if (at('chanmore')) { chanMax += 100; renderPanel(); return; }
+      if (at('topic')) { chanMax = 40; topic = +at('topic'); renderPanel(); return; }
       if (at('find')) { ytOpen('https://m.youtube.com/results?search_query=' + encodeURIComponent(FINDS[vtab][+at('find')][1]) + (vtab === 'talk' ? '&sp=EgIYAg%253D%253D' : ''), vtab); return; }
       if (at('chan')) { ytOpen('https://m.youtube.com/@' + encodeURIComponent(chans.pick[+at('chan')][0]) + '/videos', ''); return; }
       if (at('site') === 'youtube') { ytOpen('https://m.youtube.com/', ''); return; }
