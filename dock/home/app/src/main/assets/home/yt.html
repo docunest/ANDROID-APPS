@@ -1,0 +1,54 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin-when-cross-origin">
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:sans-serif;color:#E6ECF3}
+#p,iframe{position:absolute;left:0;top:0;width:100%;height:100%;border:0}
+#m{position:absolute;left:0;top:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:18px;background:#000;text-align:center}
+#m button{margin-top:16px;min-height:48px;padding:0 22px;border-radius:24px;border:1px solid #3a4656;background:#1F2937;color:#fff;font-size:17px}</style></head>
+<body><div id="h"></div><div id="m"></div><script>
+/* The car's YouTube page: the embedded player over everything. Told what to play by VideoWeb.kt (Y.load), steered by the wheel (Y.key). */
+var Y = (function () {
+  var P = null, o = null, api = false, wait = 0, skipped = 0, noList = false;
+  function $(i) { return document.getElementById(i); }
+  function say(t, again) {
+    $('m').style.display = t ? 'flex' : 'none'; $('m').textContent = t || '';
+    if (again) { var b = document.createElement('button'); b.textContent = 'Try again'; b.onclick = function () { load(o); }; $('m').appendChild(b); }
+  }
+  function car(f, a, b) { try { if (b === undefined) Car[f](a); else Car[f](a, b); } catch (e) {} }
+  function load(x) {
+    o = x; skipped = 0; noList = false; say('Loading\u2026'); clearTimeout(wait);
+    wait = setTimeout(function () { car('log', 'not started after 20 s'); say('YouTube isn\u2019t answering. Is there internet?', true); }, 20000);
+    if (window.YT && YT.Player) { make(); return; }
+    var s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api';
+    s.onerror = function () { clearTimeout(wait); say('No internet.', true); };
+    window.onYouTubeIframeAPIReady = make; document.body.appendChild(s);
+  }
+  function make() {
+    if (P) { try { P.destroy(); } catch (e) {} P = null; }
+    $('h').innerHTML = '<div id="p"></div>';
+    var v = { autoplay: 1, playsinline: 1, rel: 0, fs: 0, iv_load_policy: 3, origin: location.origin };
+    if (o.start) v.start = o.start;
+    if (o.list && !noList) { v.list = o.list; v.listType = 'playlist'; }
+    var c = { width: '100%', height: '100%', playerVars: v, events: { onReady: function () { P.playVideo(); }, onStateChange: state, onError: error } };
+    if (o.id) c.videoId = o.id;
+    P = new YT.Player('p', c);
+  }
+  function state(e) {
+    if (e.data === 1 || e.data === 2 || e.data === 5) { clearTimeout(wait); say(''); }
+    if (e.data === 1) { skipped = 0; var d = P.getVideoData() || {}; if (d.video_id) car('playing', d.video_id, d.title || ''); }
+  }
+  function error(e) {
+    clearTimeout(wait); var d = (P.getVideoData && P.getVideoData()) || {}, id = d.video_id || o.id, c = e.data;
+    car('log', 'error ' + c + ' ' + (id || ''));
+    if (o.list && !noList && id && id !== o.id && skipped < 5) { skipped++; P.nextVideo(); return; } // one of a playlist: on to the next
+    if (o.list && !noList && o.id && (c === 2 || c === 100)) { noList = true; make(); return; } // a list that can't be opened: the video alone
+    if (c === 100) { say('This video is private or was removed.'); return; }
+    if (id && (c === 101 || c === 150 || c === 153)) { say('This one plays only on YouTube\u2019s own page\u2026'); car('ownPage', id); return; }
+    say('YouTube can\u2019t play this here (' + c + ').', true);
+  }
+  return { load: load, key: function (k) {
+    if (!P || !P.getPlayerState) return;
+    if (k === 'toggle') { if (P.getPlayerState() === 1) P.pauseVideo(); else P.playVideo(); }
+    else if (k === 'next') { if (P.getPlaylist && (P.getPlaylist() || []).length > 1) P.nextVideo(); }
+    else if (P.getCurrentTime() > 5 || !(P.getPlaylist && (P.getPlaylist() || []).length > 1)) P.seekTo(0, true); else P.previousVideo();
+  } };
+})();
+</script></body></html>

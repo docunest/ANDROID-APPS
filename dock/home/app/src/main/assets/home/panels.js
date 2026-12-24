@@ -314,8 +314,11 @@ var Panels = (function () {
   // filmai.in pages, the add-on's address and this car's Kino link when they are sent to the car.
   function fiLink(l) { return /(^|\.)filmai\.in$/.test(l.host || '') || /\/kino\?(.*&)?t=/.test(l.url || ''); }
   var videoOn = null, videoPending = null;
+  // What the YouTube player shows (from VideoWeb.kt): {id, title, player, browse}; mark: "" | "busy" | "fail".
+  var YT = {}, mark = '';
+  function ytSaved(id) { return (data.sent || []).some(function (p) { return ((p.url || '') + ' ' + (p.resolved || '')).indexOf(id) >= 0; }); }
   function videoRect() { var r = bodyRect(); return [r.left, r.top, r.right, r.bottom, window.devicePixelRatio || 1]; }
-  function videoStop() { if (Host) { Host.video(false, 0, 0, 0, 0, 1); Host.closeBeside(); } videoOn = null; }
+  function videoStop() { YT = {}; mark = ''; if (Host) { Host.video(false, 0, 0, 0, 0, 1); Host.closeBeside(); } videoOn = null; }
   /** Play a sent link: YouTube in our browser (wheel keys go to it), anything else in Chrome beside the map. */
   function playLink(l) {
     videoOn = { name: fiLink(l) ? 'FI' : l.title, id: fiLink(l) ? 'filmai' : '' };
@@ -327,6 +330,13 @@ var Panels = (function () {
       else { Host.video(false, 0, 0, 0, 0, 1); Host.urlBeside.apply(Host, [l.url].concat(videoRect())); }
     }, 350);
   }
+  /** One line always: a taller header would push the video's place down. The player shows the full name itself. */
+  function videoTitle() { var t = $('panelTitle'); t.classList.add('ell'); t.textContent = videoOn ? YT.title || videoOn.name : 'Video'; }
+  /** Only the header: drawing the panel again would take the video's place away for a moment. */
+  function ytHead() {
+    if (S.panel !== 'Video' || !videoOn) return;
+    videoTitle(); $('panelTools').innerHTML = PANELS.Video.tools(); fixGaps($('panelTools'));
+  }
   PANELS.Video = {
     title: 'Video',
     enter: function () {
@@ -337,10 +347,20 @@ var Panels = (function () {
       videoStop();
       if (Host) Host.videoDone(); // the radio comes back if the video paused it
     },
-    tools: function () { return videoOn ? '<button class="chip" data-pick="1" style="border-color:#2E8BFF">◀ My videos</button>' : ''; },
-    onTool: function (e) { if (e.target.closest('[data-pick]')) { videoStop(); renderPanel(); } },
+    tools: function () {
+      if (!videoOn) return '';
+      var on = YT.id && ytSaved(YT.id);
+      return (YT.id ? '<button class="chip' + (on ? ' sel' : '') + '" data-mark="1" aria-label="' + (on ? 'Remove the bookmark' : 'Bookmark this video') + '">' + (mark === 'busy' ? '…' : mark === 'fail' ? 'Not saved' : on ? '★ Saved' : '☆ Save') + '</button>' : '') +
+        (YT.browse ? '<button class="chip" data-ytback="1">◀ YouTube</button>' : '') +
+        '<button class="chip" data-pick="1" style="border-color:#2E8BFF">' + (YT.id ? '◀ List' : '◀ My videos') + '</button>';
+    },
+    onTool: function (e) {
+      if (e.target.closest('[data-pick]')) { videoStop(); loading.sent = 0; load('sent'); renderPanel(); }
+      else if (e.target.closest('[data-ytback]')) Host.videoBack();
+      else if (e.target.closest('[data-mark]') && YT.id && mark !== 'busy') { mark = 'busy'; Host.videoMark(YT.id, !ytSaved(YT.id)); ytHead(); }
+    },
     render: function (body) {
-      $('panelTitle').textContent = videoOn ? videoOn.name : 'Video';
+      videoTitle();
       if (videoOn) { body.innerHTML = '<div class="vframe"></div>'; return; }
       var links = sentLinks(data.sent).slice(0, 30);
       PANELS.Video.links = links;
@@ -352,7 +372,7 @@ var Panels = (function () {
         '<div class="appgrid">' + SITES.map(function (s) { return tile('data-site="' + s.id + '"', s.name, s.mono, s.color); }).join('') +
         tile('data-chrome="1"', 'Chrome', 'C', '#F2C46B') +
         apps.map(function (a) { return tile('data-app="' + esc(a.pkg) + '"', a.name, a.name.charAt(0), '#9CC8FF'); }).join('') + '</div>' +
-        (links.length ? '<span style="font-size:20px;color:#8D9AAB">Sent to the car</span><div class="vg8">' + links.map(function (l, i) {
+        (links.length ? '<span style="font-size:20px;color:#8D9AAB">Bookmarked and sent to the car</span><div class="vg8">' + links.map(function (l, i) {
           return '<div class="row"><button class="main" data-link="' + i + '"><span class="t ell">' + (l.kind === 'yt' ? (l.yt === 'playlist' ? '▶▶ ' : '▶ ') : '🌐 ') + esc(l.title) + '</span><span class="i ell">' +
             esc((l.kind === 'yt' ? (l.yt === 'playlist' ? 'YouTube playlist' : 'YouTube video') : l.host + (fiLink(l) ? ' · opens in FI' : ' · opens in Chrome')) + ' · ' + ago(l.created)) + '</span></button></div>';
         }).join('') + '</div>' : '<span style="font-size:20px;color:#8D9AAB">Share a YouTube video, playlist or any web page to the car and it shows here.</span>') + '</div>';
@@ -551,6 +571,8 @@ var Panels = (function () {
     resize: function () { if (window.Explore) Explore.resize(); if (S.panel === 'Video' && videoOn && Host) { if (videoOn.id === 'filmai') Host.films.apply(Host, [''].concat(videoRect())); else if (videoOn.id === 'cast') Host.cast.apply(Host, videoRect()); else if (videoOn.pkg) Host.appBeside.apply(Host, [videoOn.pkg].concat(videoRect())); else if (Host.videoMove) Host.videoMove.apply(Host, videoRect()); } if (S.panel === "What's here") renderPanel(); if (S.panel === 'Bookmarks' && !PV.p) { BV.v = null; renderPanel(); } },
     /** Back key: a held place's map goes first. */
     closePlace: function () { if (!PV.p) return false; pvClose(); return true; },
+    onVideo: function (d) { if (d.id !== YT.id) mark = ''; YT = d; ytHead(); },
+    onMark: function (id, ok) { if (id !== YT.id) return; mark = ok ? '' : 'fail'; loading.sent = 0; load('sent'); ytHead(); },
     /** From the radio's Videos list: open Video and play it there. */
     playSent: function (l) { if (S.panel === 'Video') playLink(l); else { videoPending = l; openPanel('Video'); } },
     onPacks: function (p) {

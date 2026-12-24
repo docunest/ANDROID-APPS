@@ -212,6 +212,9 @@ class CoreLink : ContentProvider() {
                     out.putBoolean("ok", true)
                 }
             }
+            // A YouTube video bookmarked while it plays: MapPal names it, and it's in the list of links sent to the car.
+            "ytMark" -> { Store.init(app); out.putBoolean("ok", Sync.markVideo(app, arg.orEmpty())) }
+            "ytUnmark" -> { Store.init(app); Sync.unmarkVideo(arg.orEmpty()); out.putBoolean("ok", true) }
             "log" -> DebugLog.log("HOME", arg.orEmpty().take(500))
             "openDoctor" -> {
                 val cls = when (arg) {

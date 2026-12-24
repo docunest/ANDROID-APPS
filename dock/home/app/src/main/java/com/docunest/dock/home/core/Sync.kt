@@ -114,7 +114,7 @@ object Sync {
     }
 
     private fun announceNew() {
-        val fresh = Store.sorted().filter { it.isNew && it.id !in announced }
+        val fresh = Store.sorted().filter { it.isNew && it.id !in announced && marking?.let { m -> it.plays(m) } != true }
         if (fresh.isEmpty()) return
         announced += fresh.map { it.id }
         onNewLinks?.let { cb -> android.os.Handler(android.os.Looper.getMainLooper()).post { cb(fresh) } }
@@ -191,6 +191,24 @@ object Sync {
         if (item.pending) return
         worker.post { runCatching { Api(app).call("POST", "/api/dock/items/$id", body) } }
     }
+
+    /** Being bookmarked in the car right now: no "new from the phone" pop-up for it. */
+    @Volatile private var marking: String? = null
+    private fun Item.plays(video: String) = listOf(sourceUrl, resolvedUrl).any { it?.contains(video) == true }
+
+    /** Bookmark a YouTube video. Needs internet (false without). Not on the main thread. */
+    fun markVideo(context: Context, video: String): Boolean {
+        init(context)
+        if (Store.all().any { it.plays(video) }) return true
+        marking = video
+        return runCatching {
+            val o = Api(app).call("POST", "/api/dock/inbox", JSONObject().put("url", "https://www.youtube.com/watch?v=$video").put("from", "Car")).getJSONObject("item")
+            val id = o.getString("id"); announced += id
+            Store.put(Item.fromJson(o)); patch(id, JSONObject().put("seen", true))
+        }.onFailure { DebugLog.log("HOME", "bookmark a video: ${it.javaClass.simpleName} ${it.message?.take(100)}") }.isSuccess.also { marking = null }
+    }
+
+    fun unmarkVideo(video: String) = Store.all().filter { it.plays(video) }.forEach { delete(it.id) }
 
     fun delete(id: String) {
         val item = Store.get(id) ?: return

@@ -35,7 +35,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
     private lateinit var embed: Embed
     /** Second window over the widget pages: Google Maps beside the map (Explore), video apps (Video). */
     private lateinit var beside: Zone
-    private var video: WebView? = null
+    private var video: VideoWeb? = null
     /** Video → FI: the films of filmai.in (fi/). */
     private var films: com.docunest.dock.home.fi.ui.FiView? = null
     /** Video → Screen: the iPhone's or Mac's screen (cast/). */
@@ -188,6 +188,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         tripWatch.stop()
         tripStarted = false
         videoKeys(false) // the wheel goes back to the radio
+        video?.close()
         films?.close()
         cast?.close()
         super.onDestroy()
@@ -556,16 +557,15 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
     /** One wheel key → the YouTube page: its own buttons when it has them, else the video element / keyboard shortcuts. */
     private fun ytKey(code: Int): Boolean {
         films?.let { return it.key(code) }
-        val v = video ?: return false
-        if (v.url?.contains("youtube.com") != true) return false
-        val js = when (code) {
-            android.view.KeyEvent.KEYCODE_MEDIA_NEXT, android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> YT_NEXT
-            android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS, android.view.KeyEvent.KEYCODE_MEDIA_REWIND -> YT_PREV
+        if (video == null) return false
+        val what = when (code) {
+            android.view.KeyEvent.KEYCODE_MEDIA_NEXT, android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "next"
+            android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS, android.view.KeyEvent.KEYCODE_MEDIA_REWIND -> "prev"
             android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, android.view.KeyEvent.KEYCODE_HEADSETHOOK,
-            android.view.KeyEvent.KEYCODE_MEDIA_PLAY, android.view.KeyEvent.KEYCODE_MEDIA_PAUSE -> YT_TOGGLE
+            android.view.KeyEvent.KEYCODE_MEDIA_PLAY, android.view.KeyEvent.KEYCODE_MEDIA_PAUSE -> "toggle"
             else -> return false
         }
-        main.post { video?.evaluateJavascript(js, null) }
+        main.post { video?.key(what) }
         return true
     }
 
@@ -621,7 +621,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         @JavascriptInterface
         fun overMap(on: Boolean) {
             main.post {
-                if (on && embed.active) { web.bringToFront(); video?.bringToFront(); gmap?.bringToFront() } else if (!on) embed.view.bringToFront()
+                if (on && embed.active) { web.bringToFront(); video?.toFront(); gmap?.bringToFront() } else if (!on) embed.view.bringToFront()
             }
         }
 
@@ -882,8 +882,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
             if (on) videoOpen("https://m.youtube.com/", l, t, r, b, dpr)
             else main.post {
                 // Logins (YouTube, film sites) stay: cookies go to disk before the view goes away.
-                android.webkit.CookieManager.getInstance().flush()
-                video?.let { rootView.removeView(it); it.destroy() }
+                video?.close()
                 video = null
                 films?.let { it.close(); rootView.removeView(it) }
                 films = null
@@ -901,34 +900,29 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
             main.post {
                 videoKeys(true)
                 val rect = rectOf(l, t, r, b, dpr)
-                val v = video ?: WebView(this@HomeActivity).also { w ->
-                    w.settings.javaScriptEnabled = true
-                    w.settings.domStorageEnabled = true
-                    w.settings.mediaPlaybackRequiresUserGesture = false
-                    w.settings.setSupportMultipleWindows(false) // pop-up links open in the same view
-                    w.webViewClient = object : WebViewClient() {
-                        private fun whole(v: WebView, url: String?) { if (YouTubeWindow.has(url)) v.evaluateJavascript(YouTubeWindow.JS, null) }
-                        override fun onPageStarted(v: WebView, url: String?, icon: android.graphics.Bitmap?) = whole(v, url)
-                        override fun onPageCommitVisible(v: WebView, url: String?) = whole(v, url)
-                        override fun onPageFinished(v: WebView, url: String?) = whole(v, url)
-                    }
-                    w.webChromeClient = WebChromeClient()
-                    android.webkit.CookieManager.getInstance().setAcceptCookie(true)
-                    android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(w, true)
-                    video = w
-                    rootView.addView(w)
-                }
-                if (v.url != url && v.url?.startsWith(url.trimEnd('/')) != true) v.loadUrl(url)
-                val lp = android.widget.FrameLayout.LayoutParams(rect.width(), rect.height())
-                lp.leftMargin = rect.left; lp.topMargin = rect.top
-                v.layoutParams = lp
+                val v = video ?: VideoWeb(this@HomeActivity, rootView) { d -> web.evaluateJavascript("window.Panels && Panels.onVideo(" + d + ")", null) }.also { video = it }
+                v.place(rect.left, rect.top, rect.width(), rect.height())
+                v.open(url)
             }
         }
 
         /** The zones changed size while a website plays: only its place, not its page. */
         @JavascriptInterface
         fun videoMove(l: Double, t: Double, r: Double, b: Double, dpr: Double) {
-            main.post { val rect = rectOf(l, t, r, b, dpr); video?.layoutParams = android.widget.FrameLayout.LayoutParams(rect.width(), rect.height()).apply { leftMargin = rect.left; topMargin = rect.top } }
+            main.post { val rect = rectOf(l, t, r, b, dpr); video?.place(rect.left, rect.top, rect.width(), rect.height()) }
+        }
+
+        /** From the player back to YouTube's site. */
+        @JavascriptInterface fun videoBack() { main.post { video?.back() } }
+
+        /** Bookmark a YouTube video, or take it out: the same list as the links sent to the car. Answered with Panels.onMark(id, ok). */
+        @JavascriptInterface
+        fun videoMark(id: String, on: Boolean) {
+            if (!Regex("[\\w-]{11}").matches(id)) return
+            radioIo.post {
+                val ok = DockLink.call(this@HomeActivity, if (on) "ytMark" else "ytUnmark", id)?.getBoolean("ok") == true
+                main.post { web.evaluateJavascript("window.Panels && Panels.onMark('$id', $ok)", null) }
+            }
         }
 
         /** A web link sent to the car: Chrome (else the default browser) in the secondary area. */
@@ -1149,10 +1143,5 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
     companion object {
         const val ACTION_DRIVE = "com.docunest.dock.home.DRIVE"
         const val CHROME = "com.android.chrome"
-        private const val YT_TOGGLE = "(function(){var v=document.querySelector('video');if(!v)return;if(v.paused)v.play();else v.pause();})()"
-        private const val YT_NEXT = "(function(){var b=document.querySelector('button[aria-label*=\"Next\" i],.ytp-next-button');" +
-            "if(b){b.click();return;}document.dispatchEvent(new KeyboardEvent('keydown',{key:'N',code:'KeyN',shiftKey:true,keyCode:78,bubbles:true}));})()"
-        private const val YT_PREV = "(function(){var b=document.querySelector('button[aria-label*=\"Previous\" i],.ytp-prev-button');" +
-            "if(b){b.click();return;}var v=document.querySelector('video');if(v&&v.currentTime>5){v.currentTime=0;return;}history.back();})()"
     }
 }
