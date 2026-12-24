@@ -266,9 +266,17 @@ class CoreService : Service() {
         .putExtra("id", item.id).putExtra("title", item.title).putExtra("address", item.address.orEmpty())
         .putExtra("lat", item.lat ?: Double.NaN).putExtra("lng", item.lng ?: Double.NaN)
 
+    /** A YouTube link sent from a phone: played, not driven to. */
+    private fun youTube(i: Item) = com.docunest.dock.home.YtLink.parse(i.resolvedUrl) ?: com.docunest.dock.home.YtLink.parse(i.sourceUrl)
+    private fun open(item: Item) = youTube(item)?.let { l ->
+        Intent(this, HomeActivity::class.java).setAction(HomeActivity.ACTION_PLAY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra("id", item.id).putExtra("title", item.title).putExtra("url", l.watch + if (l.id != null && l.startS > 0) "&t=${l.startS}" else "")
+    } ?: drive(item)
+
     /** Stays until it is answered. Drive: Car home comes to the front and gives it to Waze in the map area. */
     private fun showCard(fresh: List<Item>) {
         val item = fresh.firstOrNull() ?: return
+        val yt = youTube(item)
         hideCard()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -277,14 +285,14 @@ class CoreService : Service() {
             setPadding(dp(14), dp(10), dp(10), dp(10))
         }
         val text = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        text.addView(label("New place from phone" + if (fresh.size > 1) "  (+${fresh.size - 1} more in Bookmarks)" else "", 13f, Palette.AMBER))
+        text.addView(label((if (yt == null) "New place from phone" else if (yt.id == null) "YouTube playlist from phone" else "YouTube video from phone") + if (fresh.size > 1) "  (+${fresh.size - 1} more)" else "", 13f, Palette.AMBER))
         text.addView(label(item.title, 20f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         val sub = listOfNotNull(item.address, if (item.approximate) "approximate (found by name)" else null).joinToString(" · ")
         if (sub.isNotEmpty()) text.addView(label(sub, 13f, Palette.MUTED).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         root.addView(text, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         fun seen() = Sync.patch(item.id, JSONObject().put("seen", true))
         val gap = { LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) } }
-        root.addView(bigButton("Drive", Palette.WAZE) { hideCard(); runCatching { startActivity(drive(item)) } }, gap())
+        root.addView(bigButton(if (yt != null) "▶ Play" else "Drive", Palette.WAZE) { hideCard(); runCatching { startActivity(open(item)) } }, gap())
         root.addView(bigButton("✕", Palette.CARD, 18f) { hideCard(); seen() }, gap())
         val m = resources.displayMetrics
         val params = WindowManager.LayoutParams(minOf(m.widthPixels - dp(24), dp(640)), WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -302,9 +310,9 @@ class CoreService : Service() {
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(NotificationChannel(PLACES_CHANNEL, "New places from phone", NotificationManager.IMPORTANCE_HIGH))
         for (item in fresh.take(3)) {
-            val pi = PendingIntent.getActivity(this, item.id.hashCode(), drive(item), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val pi = PendingIntent.getActivity(this, item.id.hashCode(), open(item), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val n = Notification.Builder(this, PLACES_CHANNEL).setSmallIcon(R.drawable.ic_dock).setContentTitle(item.title)
-                .setContentText(item.address ?: "New place from phone. Tap to drive there.").setContentIntent(pi).setAutoCancel(true)
+                .setContentText(item.address ?: if (youTube(item) != null) "YouTube from phone. Tap to play." else "New place from phone. Tap to drive there.").setContentIntent(pi).setAutoCancel(true)
             runCatching { nm.notify(item.id.hashCode(), n.build()) }
         }
     }

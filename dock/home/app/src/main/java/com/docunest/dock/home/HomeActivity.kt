@@ -137,6 +137,13 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         if (intent.action == com.docunest.dock.home.core.HomeButton.ACTION) web.evaluateJavascript("window.pickRail && pickRail('Home')", null)
     }
     private fun driveFrom(i: Intent?) {
+        if (i?.action == ACTION_PLAY) {
+            i.action = null
+            val l = JSONObject().put("url", i.getStringExtra("url").orEmpty()).put("title", i.getStringExtra("title").orEmpty()).put("created", 0).put("opened", 0)
+            web.evaluateJavascript("(function(){var l=Panels.sentLinks([$l])[0];if(l&&l.kind==='yt')Panels.playSent(l)})()", null)
+            i.getStringExtra("id")?.takeIf { it.isNotEmpty() }?.let { Bridge().placeOpened(it) }
+            return
+        }
         if (i?.action != ACTION_DRIVE) return
         i.action = null // not again when Android recreates the screen
         val id = i.getStringExtra("id").orEmpty()
@@ -1142,6 +1149,8 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
 
     companion object {
         const val ACTION_DRIVE = "com.docunest.dock.home.DRIVE"
+        /** "Play" on the card of a YouTube link sent from a phone. */
+        const val ACTION_PLAY = "com.docunest.dock.home.PLAY"
         const val CHROME = "com.android.chrome"
     }
 }
