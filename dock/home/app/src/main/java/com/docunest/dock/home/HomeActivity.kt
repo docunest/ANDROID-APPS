@@ -906,7 +906,12 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
                     w.settings.domStorageEnabled = true
                     w.settings.mediaPlaybackRequiresUserGesture = false
                     w.settings.setSupportMultipleWindows(false) // pop-up links open in the same view
-                    w.webViewClient = WebViewClient()
+                    w.webViewClient = object : WebViewClient() {
+                        private fun whole(v: WebView, url: String?) { if (YouTubeWindow.has(url)) v.evaluateJavascript(YouTubeWindow.JS, null) }
+                        override fun onPageStarted(v: WebView, url: String?, icon: android.graphics.Bitmap?) = whole(v, url)
+                        override fun onPageCommitVisible(v: WebView, url: String?) = whole(v, url)
+                        override fun onPageFinished(v: WebView, url: String?) = whole(v, url)
+                    }
                     w.webChromeClient = WebChromeClient()
                     android.webkit.CookieManager.getInstance().setAcceptCookie(true)
                     android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(w, true)
