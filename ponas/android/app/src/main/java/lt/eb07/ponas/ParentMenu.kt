@@ -1,5 +1,6 @@
 package lt.eb07.ponas
 
+import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.provider.Settings
@@ -20,7 +21,7 @@ object ParentMenu {
 
     private const val DIALOG_THEME = android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
 
-    fun askPin(home: HomeActivity, onOk: () -> Unit) {
+    fun askPin(home: Activity, onCancel: () -> Unit = {}, onOk: () -> Unit) {
         if (home.isFinishing) return
         val input = pinField(home, "PIN")
         val dialog = AlertDialog.Builder(home, DIALOG_THEME)
@@ -31,9 +32,11 @@ object ParentMenu {
                     onOk()
                 } else {
                     Toast.makeText(home, "Wrong PIN", Toast.LENGTH_SHORT).show()
+                    onCancel()
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton("Cancel") { _, _ -> onCancel() }
+            .setOnCancelListener { onCancel() }
             .create()
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
         dialog.show()
@@ -52,6 +55,7 @@ object ParentMenu {
             "App update",
             "Apps on home screen",
             "Suns ☀ (wallet, play time)",
+            "Video time 📺",
         )
         AlertDialog.Builder(home, DIALOG_THEME)
             .setTitle("Ponas – parent menu")
@@ -67,6 +71,7 @@ object ParentMenu {
                     7 -> showUpdate(home)
                     8 -> pickApps(home)
                     9 -> sunsMenu(home)
+                    10 -> videoMenu(home) { home.rerender() }
                 }
             }
             .setNegativeButton("Close", null)
@@ -90,6 +95,27 @@ object ParentMenu {
                 sunsMenu(home)
             }
             .setNegativeButton("Close", null)
+            .show()
+    }
+
+    /** Video time (VideoTime.kt): also opened from the player's 🔒, after the same PIN. */
+    fun videoMenu(a: Activity, onDone: () -> Unit) {
+        val t = VideoStore.load(a)
+        val items = arrayOf("+10 min", "+25 min", if (t.unlimited) "Unlimited: ON (tap to turn off)" else "Unlimited until the end of today", "Stop now (next session after the break)")
+        AlertDialog.Builder(a, DIALOG_THEME)
+            .setTitle((if (t.unlimited) "Video: unlimited today" else "Video: ${(t.left + 59) / 60} min left") + " · watched ${t.total / 60} min")
+            .setItems(items) { _, which ->
+                val now = System.currentTimeMillis()
+                VideoStore.save(a, when (which) {
+                    0 -> t.addExtra(10 * 60, now)
+                    1 -> t.addExtra(25 * 60, now)
+                    2 -> t.setUnlimited(!t.unlimited, now)
+                    else -> t.endSession(now)
+                })
+                onDone()
+            }
+            .setNegativeButton("Close") { _, _ -> onDone() }
+            .setOnCancelListener { onDone() }
             .show()
     }
 
@@ -243,14 +269,14 @@ object ParentMenu {
             .show()
     }
 
-    private fun pinField(home: HomeActivity, hint: String) = EditText(home).apply {
+    private fun pinField(home: Activity, hint: String) = EditText(home).apply {
         this.hint = hint
         inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
         filters = arrayOf(InputFilter.LengthFilter(4))
         isSingleLine = true
     }
 
-    private fun padded(home: HomeActivity, v: android.view.View): LinearLayout {
+    private fun padded(home: Activity, v: android.view.View): LinearLayout {
         val pad = (20 * home.resources.displayMetrics.density).toInt()
         return LinearLayout(home).apply {
             orientation = LinearLayout.VERTICAL

@@ -241,6 +241,19 @@ installs updates without a tap. CI publishes releases **only from `main`** (`ver
 number, `versionName` = `1.<run>`); other branches build an artifact only. Status and a "Check now"
 button: parent menu → App update. Logs: `adb logcat -s PonasUpdate`.
 
+## Video (curated YouTube)
+
+The 📺 Video tile (tab 🎈) opens `VideoActivity`: MapPal's page `/ponas/video.html` (tabs, series, player)
+under a native bar with the time left. The library and how to add videos: MapPal `domains/ponas/README.md`.
+
+- **Time** (`VideoTime.kt`, tested in `VideoTimeTest`): 25 min a session, 60 min a day, 30 min break between
+  sessions (values come from the server). It counts only while a video plays. Costs no suns.
+- **Parent:** 🔒 in the player or parent menu → Video time, same PIN: +10 / +25 min, unlimited until the end
+  of today, stop now.
+- **Embedding off:** the video opens on YouTube's own mobile page, held to that one video: any other
+  address goes back to the list.
+- Logs: `adb logcat -s PonasVideo`.
+
 ## Fake GPS (tablet has no GPS chip)
 
 Ponas is Android's mock location app. `FakeGpsService` fetches the family position from MapPal

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <!-- antenna -->
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="5" android:strokeLineCap="round"
+        android:pathData="M34,10 L48,26 L62,10" />
+    <!-- set -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M16,26 L80,26 Q88,26 88,34 L88,76 Q88,84 80,84 L16,84 Q8,84 8,76 L8,34 Q8,26 16,26 Z" />
+    <path android:fillColor="#37474F"
+        android:pathData="M20,34 L76,34 Q80,34 80,38 L80,72 Q80,76 76,76 L20,76 Q16,76 16,72 L16,38 Q16,34 20,34 Z" />
+    <path android:fillColor="#FFCA28" android:pathData="M40,43 L62,55 L40,67 Z" />
+</vector>
