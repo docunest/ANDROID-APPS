@@ -919,7 +919,10 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
             main.post { val rect = rectOf(l, t, r, b, dpr); video?.place(rect.left, rect.top, rect.width(), rect.height()) }
         }
 
-        /** From the player back to YouTube's site. */
+        /** YouTube's site without the clutter, or whole. */
+        @JavascriptInterface fun videoClean(on: Boolean) { main.post { video?.clean(on) } }
+
+        /** From the player back to YouTube's site; there, one page back. */
         @JavascriptInterface fun videoBack() { main.post { video?.back() } }
 
         /** Bookmark a YouTube video, or take it out: the same list as the links sent to the car. Answered with Panels.onMark(id, ok). */

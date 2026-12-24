@@ -159,7 +159,7 @@ To remove Dock for good: uninstall it; nothing else to do.
   the YouTube player (Car home's own media session). Any other web link opens in Chrome beside the
   map. Every YouTube video plays in our own page (`assets/home/yt.html`, YouTube's embedded player over the whole area,
   `VideoWeb.kt`), also one tapped on YouTube's site, which itself never plays; only a video whose owner forbids embedding
-  plays on YouTube's page. "☆ Save" puts it in the list of links sent to the car (`ytMark` in CoreLink). Video: YouTube, FI (films, `fi/README.md` in the Kotlin code), Chrome, video apps; "◀ My videos" goes back to the list.
+  plays on YouTube's page. YouTube's site is shown tidied (`assets/home/ytclean.js`: no logo, menus, ads, Shorts); "Full site" shows it whole, for logging in. "☆ Save" puts it in the list of links sent to the car (`ytMark` in CoreLink). Video: YouTube, FI (films, `fi/README.md` in the Kotlin code), Chrome, video apps; "◀ My videos" goes back to the list.
 
 - Wi-Fi page (2026-12-22): the saved networks in range (tap = go there and stay for this session), + = Android's
   Wi-Fi settings, signal / ping / loss, data used today and this month (Android's counters, all Wi-Fi), and Dock's

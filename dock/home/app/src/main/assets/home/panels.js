@@ -352,11 +352,14 @@ var Panels = (function () {
       var on = YT.id && ytSaved(YT.id);
       return (YT.id ? '<button class="chip' + (on ? ' sel' : '') + '" data-mark="1" aria-label="' + (on ? 'Remove the bookmark' : 'Bookmark this video') + '">' + (mark === 'busy' ? '…' : mark === 'fail' ? 'Not saved' : on ? '★ Saved' : '☆ Save') + '</button>' : '') +
         (YT.browse ? '<button class="chip" data-ytback="1">◀ YouTube</button>' : '') +
-        '<button class="chip" data-pick="1" style="border-color:#2E8BFF">' + (YT.id ? '◀ List' : '◀ My videos') + '</button>';
+        (YT.player === false && YT.back ? '<button class="chip" data-ytback="1">◀ Back</button>' : '') +
+        (YT.player === false && !YT.id ? '<button class="chip" data-ytclean="1">' + (YT.clean ? 'Full site' : 'Tidy') + '</button>' : '') +
+        '<button class="chip" data-pick="1" style="border-color:#2E8BFF">' + (YT.player === undefined ? '◀ My videos' : '◀ List') + '</button>';
     },
     onTool: function (e) {
       if (e.target.closest('[data-pick]')) { videoStop(); loading.sent = 0; load('sent'); renderPanel(); }
       else if (e.target.closest('[data-ytback]')) Host.videoBack();
+      else if (e.target.closest('[data-ytclean]')) Host.videoClean(!YT.clean);
       else if (e.target.closest('[data-mark]') && YT.id && mark !== 'busy') { mark = 'busy'; Host.videoMark(YT.id, !ytSaved(YT.id)); ytHead(); }
     },
     render: function (body) {

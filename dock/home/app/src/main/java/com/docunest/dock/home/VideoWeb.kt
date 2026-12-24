@@ -20,7 +20,7 @@ import org.json.JSONObject
  * may not be embedded plays on YouTube's page. Main thread only.
  */
 @SuppressLint("SetJavaScriptEnabled")
-class VideoWeb(private val context: Context, private val root: ViewGroup, /** {id, list, title, browse, page} for the panel's header. */ private val tell: (JSONObject) -> Unit) {
+class VideoWeb(private val context: Context, private val root: ViewGroup, /** {id, list, title, browse, player, back, clean} for the panel's header. */ private val tell: (JSONObject) -> Unit) {
     private var browser: WebView? = null
     private var player: WebView? = null
     private var lp = FrameLayout.LayoutParams(0, 0)
@@ -36,8 +36,20 @@ class VideoWeb(private val context: Context, private val root: ViewGroup, /** {i
 
     fun open(url: String) { val l = YtLink.parse(url); if (l != null) play(l) else browse(url) }
 
-    /** Back from the player to YouTube's site, where it was. */
-    fun back() { val b = browser; if (b == null) browse("https://m.youtube.com/") else { closePlayer(); allowed = null; b.visibility = View.VISIBLE; report() } }
+    /** From the player back to YouTube's site, where it was; on the site, one page back. */
+    fun back() {
+        val b = browser
+        if (b == null) browse(START)
+        else if (player == null) { allowed = null; now = null; if (b.canGoBack()) b.goBack() else b.loadUrl(START) }
+        else { closePlayer(); allowed = null; b.visibility = View.VISIBLE; report() }
+    }
+
+    /** YouTube's site without logo, menus, ads and Shorts (assets/home/ytclean.js), or whole: that's where logging in is. Kept. */
+    private val prefs = context.getSharedPreferences("video", Context.MODE_PRIVATE)
+    private var clean = prefs.getBoolean("clean", true)
+    private val cleaner by lazy { context.assets.open("home/ytclean.js").bufferedReader().use { it.readText() } }
+    private fun tidy(v: WebView, u: String?) { if (YouTubeWindow.has(u)) v.evaluateJavascript("$cleaner\n;__clean($clean)", null) }
+    fun clean(on: Boolean) { clean = on; prefs.edit().putBoolean("clean", on).apply(); browser?.let { tidy(it, it.url) }; report() }
 
     fun toFront() { browser?.bringToFront(); player?.bringToFront() }
 
@@ -60,11 +72,12 @@ class VideoWeb(private val context: Context, private val root: ViewGroup, /** {i
             w.webViewClient = object : WebViewClient() {
                 private fun seen(v: WebView, u: String?) {
                     if (YouTubeWindow.has(u)) v.evaluateJavascript(YouTubeWindow.JS, null)
+                    tidy(v, u)
                     val l = YtLink.parse(u)
                     if (l?.id != null && l.id == allowed) { now = l; report(); return }
                     if (YouTubeWindow.has(u)) v.evaluateJavascript(QUIET, null)
                     // A playlist's own page is for choosing; only a video starts the player.
-                    if (l?.id != null) { v.evaluateJavascript(LEAVE, null); play(l) }
+                    if (l?.id != null) { v.evaluateJavascript(LEAVE, null); play(l) } else if (player == null) { now = null; report() }
                 }
                 override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                     val u = r.url.toString()
@@ -115,7 +128,8 @@ class VideoWeb(private val context: Context, private val root: ViewGroup, /** {i
 
     private fun closePlayer() { player?.let { root.removeView(it); it.destroy() }; player = null; if (allowed == null) now = null; title = "" }
 
-    private fun report() = tell(JSONObject().put("id", now?.id ?: "").put("list", now?.list ?: "").put("title", title).put("browse", browser != null && player != null).put("player", player != null))
+    private fun report() = tell(JSONObject().put("id", now?.id ?: "").put("list", now?.list ?: "").put("title", title).put("browse", browser != null && player != null).put("player", player != null)
+        .put("back", browser?.canGoBack() == true).put("clean", clean))
 
     private fun newView() = WebView(context).also { w ->
         w.settings.javaScriptEnabled = true
@@ -146,6 +160,7 @@ class VideoWeb(private val context: Context, private val root: ViewGroup, /** {i
     }
 
     private companion object {
+        const val START = "https://m.youtube.com/"
         /** YouTube's site is for choosing: nothing plays there (previews, or the video for a moment before our player has it). */
         const val QUIET = "(function(){if(window.__quiet)return;window.__quiet=1;var p=HTMLMediaElement.prototype;p.play=function(){return Promise.reject(new DOMException('','NotAllowedError'))};" +
             "[].forEach.call(document.querySelectorAll('video'),function(v){v.pause()})})()"
