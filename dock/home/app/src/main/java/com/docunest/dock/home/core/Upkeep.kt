@@ -114,8 +114,8 @@ object Upkeep {
         }
     }
 
-    /** Started 1 min after power-on instead of at boot (their boot hooks are off): FindPenguins, Dock. */
-    private val LATE = listOf("$FP/com.findpenguins.events.StartupIntentReceiver", "com.docunest.dock/.BootReceiver")
+    /** Started 1 min after power-on instead of at boot (its boot hook is off): FindPenguins. (Dock was removed, 2026-12-26.) */
+    private val LATE = listOf("$FP/com.findpenguins.events.StartupIntentReceiver")
     @Volatile private var lateStarted = false
 
     /** Its boot hook on, the boot message to it alone, and off again 10 s later. */
