@@ -71,7 +71,7 @@ object ScreenHost {
                             val s = if (data.readInt() == 1) Surface.CREATOR.createFromParcel(data) else null
                             val d = display
                             if (d == null) {
-                                if (s != null) display = (context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).createVirtualDisplay("CarHomePrimary", w, h, dpi, s,
+                                if (s != null || w > 0) display = (context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).createVirtualDisplay("CarHomePrimary", w, h, dpi, s,
                                     DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY)
                             } else { if (w > 0) d.resize(w, h, dpi); d.surface = s }
                             reply?.writeInt(id())

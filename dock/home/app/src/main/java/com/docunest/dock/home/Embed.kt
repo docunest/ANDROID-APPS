@@ -131,7 +131,11 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         val s = surface ?: return; val w = bufW; val h = bufH; val l = link ?: return
         val had = l.displayId
         if (l.screen(w, h, dpi, s) < 0) HomeLog.add("EMBED", "no display from the screen host")
-        else if (had != l.displayId) HomeLog.add("EMBED", "display ${l.displayId} ${w}×$h (system's)")
+        else {
+            if (had != l.displayId) HomeLog.add("EMBED", "display ${l.displayId} ${w}×$h (system's)")
+            // For the next power-on: the background part makes the display and starts the app in it right away (EarlyZone).
+            pkg?.let { p -> runCatching { val f = java.io.File(app.filesDir, EarlyZone.FILE); val t = "$w $h $dpi $p"; if (!f.exists() || f.readText() != t) f.writeText(t) } }
+        }
     }
 
     /** The screen host: the running one if it's this version's, else a fresh one through Dock. Waits for Dock's root after a start. Blocking. */
@@ -345,7 +349,7 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         uncover()
         method = how
         steps.step("$label is loading its map")
-        if (how.contains("started")) onStarted?.invoke()
+        if (how.contains("started") || EarlyZone.startedEarly(app)) onStarted?.invoke()
         HomeLog.add("ZONE", "$pkg: $how on display $displayId")
     }
 

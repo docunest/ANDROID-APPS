@@ -66,6 +66,7 @@ object Upkeep {
         if (SystemClock.elapsedRealtime() < 3 * 60_000L && !CoreLink.screenHostUp()) Thread {
             val t = SystemClock.uptimeMillis(); val ok = CoreLink.startScreenHost(app)
             DebugLog.log("BOOT", "screen host started early: $ok in ${SystemClock.uptimeMillis() - t} ms (at ${com.docunest.dock.home.BootTrace.at()})")
+            if (ok) runCatching { com.docunest.dock.home.EarlyZone.start(app) }.onFailure { DebugLog.log("BOOT", "early map app: ${it.javaClass.simpleName} ${it.message}") }
         }.start()
         // FindPenguins off for the first minute: its boot hook is off, but Android's job scheduler still woke it at 32 s
         // (2026-12-26). Switched off as soon as root works (~19 s), on again at 60 s ([late]).

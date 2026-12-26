@@ -76,7 +76,7 @@ object CoreTrace {
         val init = Root.output("getprop ro.boottime.init")?.trim()?.toLongOrNull()
         val props = sh("getprop | grep 'ro.boottime[.]'")
         val early = Root.output("cat $EARLY; rm -f $EARLY $EARLY.done; true").orEmpty()
-        val top = Root.output("cat $TOP; true").orEmpty()
+        val top = Root.output("cat $TOP; rm -f $TOP $TOP.done; true").orEmpty()
         BootTrace.topFrames(top, topFrom).forEach { DebugLog.log("BOOT", it) }
         val dmesg = early.lineSequence().filter { Regex("took [0-9]+ms|init second stage|init first stage|Run /init|Freeing unused kernel").containsMatchIn(it) }.joinToString("\n")
             .ifEmpty { "" } + "\n" + sh("dmesg 2>/dev/null | grep -E 'took [0-9]+ms|init second stage|init first stage|Run /init|Freeing unused kernel' | head -300")
