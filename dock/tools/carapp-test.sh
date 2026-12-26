@@ -16,8 +16,10 @@ sh_ iptables -S OUTPUT | grep -q "dport 443" || { echo "the emulator isn't cut o
 car() { sh_ "echo '$(printf '%02X-%02X-%02X-%02X-%02X' "$1" $(($2/256)) $(($2%256)) 0 "$3")' > /data/local/tmp/car"; }
 car 72 1800 20
 adb shell 'nohup sh -c "while true; do log -p i -t KswMcuListener \"cmdType:A1 - data:19-02-00-00-40-00-32-00-$(cat /data/local/tmp/car)-00-82-00\"; log -p i -t KswMcuListener \"cmdType:A1 - data:10-08-04\"; sleep 1; done" >/dev/null 2>&1 &'
-json() { core car --arg "${1:-''}"; }
-json_has() { json "${2:-''}" | grep -q "$1"; }
+json() { core car --arg "${1:-live}"; } # `content` refuses an empty argument
+pids() { echo "pids: system $(sh_ pidof system_server) · background part $(sh_ pidof $H:core) · screen $(sh_ pidof $H)"; }
+core_pid() { sh_ pidof $H:core; }
+json_has() { json "${2:-live}" | grep -q "$1"; }
 until_ 40 json_has '"live":true'; check "car messages are read" $?
 json | grep -o '"speed":[0-9]*,"rpm":[0-9]*,"fuelL":[0-9]*'; json_has '"speed":72'; check "speed" $?
 
@@ -28,15 +30,19 @@ gps() { sh_ dumpsys location | grep -m1 -E '^ *gps: Location\[gps'; }
 echo "GPS: $(gps)"; json | grep -o '"gps":{[^}]*}'; json_has '"state":"REAL"'; check "good GPS: nothing is changed" $?
 S=$(sh_ getprop | grep -oE 'init\.svc\.[a-z.]*gnss[^]]*' | sed 's/init.svc.//' | head -1); echo "GPS service: $S"
 A=$(gps | grep -oE '[0-9]+\.[0-9]+,-?[0-9.]+' | head -1)
-sh_ stop "$S"
+pids; P0=$(core_pid)
+# First only no new fixes, as in a real tunnel; if the emulator repeats the last one by itself, its GPS service goes off.
+OFF=no; until_ 15 json_has '"state":"TUNNEL"' || { OFF=yes; echo "the emulator repeats its last fix: GPS service off"; sh_ stop "$S"; }
 until_ 30 json_has '"state":"TUNNEL"'; check "GPS gone at 72 km/h: position from speed" $?
 sleep 10; G=$(gps); B=$(echo "$G" | grep -oE '[0-9]+\.[0-9]+,-?[0-9.]+' | head -1); echo "$A → $B  $G"
 echo "$G" | grep -q mock; check "Android gives apps our position" $?
 python3 -c "
 a,b=[list(map(float,x.split(','))) for x in ('$A','$B')]; m=(b[0]-a[0])*111195; print('moved north %.0f m, east %.0f m'%(m,(b[1]-a[1])*85180)); raise SystemExit(not(100<m<800 and abs(b[1]-a[1])*85180<60))"; check "it moved on in the driving direction" $?
 until_ 30 json_has '"state":"LOOKING"'; check "it lets the real GPS look" $?
-sh_ start "$S"; ok=1; for i in $(seq 100 170); do adb emu geo fix -4.0 "$(lat "$i")" 600 >/dev/null; sleep 1; json_has '"state":"REAL"' && { ok=0; break; }; done; check "handed back to the real GPS" $ok
-sleep 3; json_has '"state":"REAL"'; check "and it stays there" $?
+[ "$(core_pid)" = "$P0" ]; check "the background part ran on through it" $?
+[ $OFF = yes ] && sh_ start "$S"; ok=1; for i in $(seq 100 170); do adb emu geo fix -4.0 "$(lat "$i")" 600 >/dev/null; sleep 1; json_has '"state":"REAL"' && { ok=0; break; }; done; check "handed back to the real GPS" $ok
+sleep 3; json_has '"state":"REAL"'; check "and it stays there" $?; pids
+adb logcat -d | grep -E "am_proc_died|has died|Killing .*docunest|Fatal signal|system_server|IGnss|GnssLocationProvider: .*(died|fail)" | tail -20
 
 car 0 0 45; until_ 60 json_has '"ask":{'; check "25 l more after a stop: asks" $?
 json | grep -o '"ask":{[^}]*}'; ID=$(json | grep -o '"ask":{[^}]*}' | grep -oE '"id":[0-9]+' | cut -d: -f2)
