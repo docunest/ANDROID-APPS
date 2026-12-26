@@ -271,14 +271,7 @@ class CoreLink : ContentProvider() {
             "homeRestart" -> { AdbShell.init(app); DebugLog.log("HOME", "owner: restart Car home"); Thread { OwnApps.restartHome() }.start() }
             "reboot" -> { AdbShell.init(app); DebugLog.log("HOME", "owner: restart the head unit"); out.putBoolean("ok", Root.run("svc power reboot || reboot")) }
             // Car home's ScreenHost: a process of the system user that owns the display Waze runs on. Everything in the command is ours.
-            "screenHost" -> {
-                AdbShell.init(app)
-                val a = runCatching { app.packageManager.getApplicationInfo(HOME_PACKAGE, 0) }.getOrNull()
-                // HUP ignored and a moment's wait: the shell closing right away could kill it before it had detached (2026-12-22).
-                val ok = a != null && Root.run("trap '' HUP; (setsid su 1000 sh -c 'CLASSPATH=${a.sourceDir} exec app_process /system/bin --nice-name=docunest_screen $HOME_PACKAGE.ScreenHost ${a.uid}' </dev/null >/dev/null 2>&1 &); sleep 0.5")
-                DebugLog.change("HOME", "screen host started", ok.toString()) // asked several times a second until root is there
-                out.putBoolean("ok", ok)
-            }
+            "screenHost" -> out.putBoolean("ok", startScreenHost(app))
             // The window list, without a log line: Car home looks every few seconds whether its map app still has a window.
             "stacks" -> { AdbShell.init(app); out.putString("out", Root.output("am stack list").orEmpty().take(64_000)) }
             "tasksFree" -> { AdbShell.init(app); out.putBoolean("ok", Tasks.free()) }
@@ -311,6 +304,24 @@ class CoreLink : ContentProvider() {
     override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<out String>?) = 0
 
     companion object {
+        /**
+         * Starts Car home's ScreenHost (owner of the map area's display) as the system user. Also called by itself as soon as root
+         * works after power-on ([Upkeep]), so Car home doesn't wait for a Java program to start (owner, 2026-12-26: "why does root
+         * take 3 s": that step was mostly this start).
+         */
+        fun startScreenHost(app: android.content.Context): Boolean {
+            AdbShell.init(app)
+            val a = runCatching { app.packageManager.getApplicationInfo(HOME_PACKAGE, 0) }.getOrNull()
+            // HUP ignored and a moment's wait: the shell closing right away could kill it before it had detached (2026-12-22).
+            val ok = a != null && Root.run("trap '' HUP; (setsid su 1000 sh -c 'CLASSPATH=${a.sourceDir} exec app_process /system/bin --nice-name=docunest_screen $HOME_PACKAGE.ScreenHost ${a.uid}' </dev/null >/dev/null 2>&1 &); sleep 0.5")
+            DebugLog.change("HOME", "screen host started", ok.toString()) // asked several times a second until root is there
+            return ok
+        }
+        /** It's running (only looked up, not attached: attaching is Car home's). */
+        fun screenHostUp(): Boolean = runCatching {
+            Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, com.docunest.dock.home.ScreenHost.NAME) != null
+        }.getOrDefault(false)
+
         private val main by lazy { Handler(Looper.getMainLooper()) }
         const val HOME_PACKAGE = "com.docunest.dock.home"
         /** The KSW launcher's DVR button (LauncherViewModel.openDvr, DVR_Type 1): the car's camera video on screen. */

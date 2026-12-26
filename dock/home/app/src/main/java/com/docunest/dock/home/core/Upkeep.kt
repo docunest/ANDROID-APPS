@@ -34,6 +34,11 @@ object Upkeep {
             save(sp)
             Thread.sleep(500)
         }
+        // Root works: start the map area's ScreenHost now, while Car home's screen is still coming up (it took 2–3 s of the start).
+        if (SystemClock.elapsedRealtime() < 3 * 60_000L && !CoreLink.screenHostUp()) Thread {
+            val t = SystemClock.uptimeMillis(); val ok = CoreLink.startScreenHost(app)
+            DebugLog.log("BOOT", "screen host started early: $ok in ${SystemClock.uptimeMillis() - t} ms (at ${com.docunest.dock.home.BootTrace.at()})")
+        }.start()
         var bad = System.currentTimeMillis() < FLOOR
         var fpAt = 0L
         var exempted = false
