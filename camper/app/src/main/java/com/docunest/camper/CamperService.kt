@@ -34,6 +34,7 @@ class CamperService : Service() {
     private var controller: Controller? = null
     private var server: HttpServer? = null
     private var remote: RemoteSync? = null
+    private var logs: LogShip? = null
     private var loop: Thread? = null
     private var wake: PowerManager.WakeLock? = null
     private var wifi: WifiManager.WifiLock? = null
@@ -76,14 +77,18 @@ class CamperService : Service() {
         multicast = wm.createMulticastLock("camper:discovery").apply { setReferenceCounted(false); acquire() }
 
         Updater.start(applicationContext)
+        val cfg = Config.load(applicationContext)
+        val url = cfg["CAMPER_REMOTE_URL"]; val token = cfg["CAMPER_REMOTE_TOKEN"]
+        // first, so a failure further down is logged too
+        if (url != null && token != null) runCatching {
+            logs = LogShip(applicationContext, url, token, cfg.filterKeys { Regex("KEY|TOKEN|SECRET|_ID").containsMatchIn(it) }.values).also { it.start() }
+        }
         val c = Controller(applicationContext)
         controller = c
-        val cfg = Config.load(applicationContext)
         val dict = runCatching { com.docunest.camper.dictaphone.Dictaphone(applicationContext, cfg).also { it.start() } }
             .onFailure { e -> Log.e(Controller.TAG, "dictaphone", e) }.getOrNull()
         dictaphone = dict
         server = HttpServer(assets, c, dict).also { runCatching { it.start() }.onFailure { e -> Log.e(Controller.TAG, "server", e) } }
-        val url = cfg["CAMPER_REMOTE_URL"]; val token = cfg["CAMPER_REMOTE_TOKEN"]
         if (url != null && token != null) remote = RemoteSync(c, url, token).also { it.start() }
         loop = Thread({
             while (running) {
@@ -99,6 +104,7 @@ class CamperService : Service() {
         server?.stop()
         dictaphone?.stop(); dictaphone = null
         remote?.stop()
+        logs?.stop()
         runCatching { wake?.release() }
         runCatching { wifi?.release() }
         runCatching { multicast?.release() }

@@ -120,4 +120,11 @@ needs a factory reset):
 adb shell dpm set-device-owner com.docunest.camper/.AdminReceiver
 ```
 
+## Remote log
+
+`LogShip.kt` sends the app's own log to MapPal every minute: everything the app logs, Android warnings, web UI console,
+crashes, and why Android ended earlier runs. Repeats within 10 minutes are counted instead of stored; keys from
+`camper.env` are blanked; nothing said in the room is ever logged. Up to 5000 lines wait on the phone while offline.
+Read them with the MapPal connector tool `camper_logs`, or `GET /api/camper/logs?format=text`.
+
 Planned: Victron over Bluetooth, the diesel heater.
