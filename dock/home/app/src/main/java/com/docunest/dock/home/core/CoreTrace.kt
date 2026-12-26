@@ -11,6 +11,7 @@ object CoreTrace {
     @Volatile private var told = 0
     private const val EARLY = "/data/local/tmp/carhome-dmesg-early"
     private const val TOP = "/data/local/tmp/carhome-top"
+    @Volatile private var topFrom = 0.0
 
     inline fun <T> wait(what: String, block: () -> T): T {
         val t = SystemClock.uptimeMillis()
@@ -34,7 +35,7 @@ object CoreTrace {
         val app = context.applicationContext
         // The kernel keeps only 128 KB of its log (CONFIG_LOG_BUF_SHIFT=17): copy it right now, before the boot's lines are gone.
         // Who uses the CPU every 3 s for the first 2 min: Android's own `top` as root (an app sees only itself).
-        Thread { bg("dmesg", EARLY); bg("top -b -d 3 -n 34 -m 6 -s 2 -o PID,%CPU,NAME", TOP) }.start()
+        Thread { bg("dmesg", EARLY); topFrom = SystemClock.elapsedRealtime() / 1000.0; bg("top -b -d 3 -n 34 -m 6 -s 2 -o PID,%CPU,NAME", TOP) }.start()
         ready("Car home's background part")
         Thread({ runCatching { timeline() } }, "boot-timeline").apply { priority = Thread.MIN_PRIORITY }.start()
         Thread { runCatching { report(app) }.onFailure { DebugLog.log("BOOT", "report failed: ${it.javaClass.simpleName} ${it.message}") } }.start()
@@ -72,7 +73,7 @@ object CoreTrace {
         val props = sh("getprop | grep 'ro.boottime[.]'")
         val early = Root.output("cat $EARLY; rm -f $EARLY $EARLY.done; true").orEmpty()
         val top = Root.output("cat $TOP; rm -f $TOP $TOP.done; true").orEmpty()
-        BootTrace.topFrames(top, SystemClock.elapsedRealtime() / 1000.0).forEach { DebugLog.log("BOOT", it) }
+        BootTrace.topFrames(top, topFrom).forEach { DebugLog.log("BOOT", it) }
         val dmesg = early.lineSequence().filter { Regex("took [0-9]+ms|init second stage|init first stage|Run /init|Freeing unused kernel").containsMatchIn(it) }.joinToString("\n")
             .ifEmpty { "" } + "\n" + sh("dmesg 2>/dev/null | grep -E 'took [0-9]+ms|init second stage|init first stage|Run /init|Freeing unused kernel' | head -300")
         val sys = sh("logcat -b main,system -v monotonic -d | grep -E 'SystemServerTiming|Zygote *: (Preloading|end preload)|BootAnimation|PackageManager: (Finished scanning|Time to scan)|System now ready|Boot completed' | head -400")

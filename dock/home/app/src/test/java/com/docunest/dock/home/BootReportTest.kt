@@ -49,6 +49,6 @@ class BootReportTest {
     @Test fun androidsTopEvery3s() {
         val frame = { a: String -> "Tasks: 400 total,   2 running\n  Mem:  3.6G total\n800%cpu 600%user\n  PID %CPU NAME\n$a\n" }
         val top = frame("1347 50.0 system_server") + frame("1347 180 system_server\n 4769 95.5 com.waze\n 22 3.0 kworker/0:1") + frame(" 4769 120 com.waze")
-        assertEquals(listOf("top at ~24 s: system_server 180 %, com.waze 96 %", "top at ~27 s: com.waze 120 %"), BootTrace.topFrames(top, 27.0))
+        assertEquals(listOf("top at ~24 s: system_server 180 %, com.waze 96 %", "top at ~27 s: com.waze 120 %"), BootTrace.topFrames(top, 21.0))
     }
 }
