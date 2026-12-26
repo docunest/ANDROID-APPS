@@ -15,7 +15,15 @@ sh_ iptables -S OUTPUT | grep -q "dport 443" || { echo "the emulator isn't cut o
 # One message a second, by a loop on the device; speed, rpm and fuel come from a file.
 car() { sh_ "echo '$(printf '%02X-%02X-%02X-%02X-%02X' "$1" $(($2/256)) $(($2%256)) 0 "$3")' > /data/local/tmp/car"; }
 car 72 1800 20
-adb shell 'nohup sh -c "while true; do log -p i -t KswMcuListener \"cmdType:A1 - data:19-02-00-00-40-00-32-00-$(cat /data/local/tmp/car)-00-82-00\"; log -p i -t KswMcuListener \"cmdType:A1 - data:10-08-04\"; sleep 1; done" >/dev/null 2>&1 &'
+LOOP=$(mktemp); cat > "$LOOP" <<'LOOPEND'
+while true; do
+  log -p i -t KswMcuListener "cmdType:A1 - data:19-02-00-00-40-00-32-00-$(cat /data/local/tmp/car)-00-82-00"
+  log -p i -t KswMcuListener "cmdType:A1 - data:10-08-04"
+  sleep 1
+done
+LOOPEND
+adb push "$LOOP" /data/local/tmp/carloop.sh >/dev/null
+adb shell 'nohup sh /data/local/tmp/carloop.sh >/dev/null 2>&1 &'
 json() { core car --arg "${1:-live}"; } # `content` refuses an empty argument
 pids() { echo "pids: system $(sh_ pidof system_server) · background part $(sh_ pidof $H:core) · screen $(sh_ pidof $H)"; }
 core_pid() { sh_ pidof $H:core; }
@@ -31,25 +39,28 @@ echo "GPS: $(gps)"; json | grep -o '"gps":{[^}]*}'; json_has '"state":"REAL"'; c
 S=$(sh_ getprop | grep -oE 'init\.svc\.[a-z.]*gnss[^]]*' | sed 's/init.svc.//' | head -1); echo "GPS service: $S"
 A=$(gps | grep -oE '[0-9]+\.[0-9]+,-?[0-9.]+' | head -1)
 pids; P0=$(core_pid)
-# First only no new fixes, as in a real tunnel; if the emulator repeats the last one by itself, its GPS service goes off.
-OFF=no; until_ 15 json_has '"state":"TUNNEL"' || { OFF=yes; echo "the emulator repeats its last fix: GPS service off"; sh_ stop "$S"; }
-until_ 30 json_has '"state":"TUNNEL"'; check "GPS gone at 72 km/h: position from speed" $?
-sleep 10; G=$(gps); B=$(echo "$G" | grep -oE '[0-9]+\.[0-9]+,-?[0-9.]+' | head -1); echo "$A → $B  $G"
+# The emulator repeats its last fix by itself, so its GPS service goes off. Android 10 waits for that service and restarted itself
+# after about a minute without it (also when our backup was off): it must be back before that, so nothing below may take long.
+T0=$SECONDS; sh_ stop "$S"
+until_ 12 json_has '"state":"TUNNEL"'; check "GPS gone at 72 km/h: position from speed" $?
+sleep 8; G=$(gps); B=$(echo "$G" | grep -oE '[0-9]+\.[0-9]+,-?[0-9.]+' | head -1); echo "$A → $B  $G"
 echo "$G" | grep -q mock; check "Android gives apps our position" $?
 python3 -c "
 a,b=[list(map(float,x.split(','))) for x in ('$A','$B')]; m=(b[0]-a[0])*111195; print('moved north %.0f m, east %.0f m'%(m,(b[1]-a[1])*85180)); raise SystemExit(not(100<m<800 and abs(b[1]-a[1])*85180<60))"; check "it moved on in the driving direction" $?
-until_ 30 json_has '"state":"LOOKING"'; check "it lets the real GPS look" $?
-[ "$(core_pid)" = "$P0" ]; check "the background part ran on through it" $?
-[ $OFF = yes ] && sh_ start "$S"; ok=1; for i in $(seq 100 170); do adb emu geo fix -4.0 "$(lat "$i")" 600 >/dev/null; sleep 1; json_has '"state":"REAL"' && { ok=0; break; }; done; check "handed back to the real GPS" $ok
+until_ 20 json_has '"state":"LOOKING"'; check "it lets the real GPS look" $?
+sh_ start "$S"; echo "GPS service was off for $((SECONDS-T0)) s"
+ok=1; for i in $(seq 100 170); do adb emu geo fix -4.0 "$(lat "$i")" 600 >/dev/null; sleep 1; json_has '"state":"REAL"' && { ok=0; break; }; done; check "handed back to the real GPS" $ok
 sleep 3; json_has '"state":"REAL"'; check "and it stays there" $?; pids
-adb logcat -d | grep -E "am_proc_died|has died|Killing .*docunest|Fatal signal|system_server|IGnss|GnssLocationProvider: .*(died|fail)" | tail -20
+[ "$(core_pid)" = "$P0" ]; check "the background part ran on through it" $?
+adb logcat -d | grep -E "am_proc_died|WATCHDOG|Watchdog:|Fatal signal" | tail -8
 
-car 0 0 45; until_ 60 json_has '"ask":{'; check "25 l more after a stop: asks" $?
+car 0 0 45; sleep 3; json_has '"fuelL":45'; check "the values change" $?
+until_ 60 json_has '"ask":{'; check "25 l more after a stop: asks" $?
 json | grep -o '"ask":{[^}]*}'; ID=$(json | grep -o '"ask":{[^}]*}' | grep -oE '"id":[0-9]+' | cut -d: -f2)
 core carDo --arg "'{\"do\":\"fill\",\"id\":$ID,\"price\":1.5,\"total\":36}'" | grep -q "ok=true"; check "price and total go in" $?
 json_has '"litres":24' fuel; check "litres worked out" $?
 sh_ "wc -l /data/data/$H/files/core/car/*.csv"; json_has '"speed":\[' "'chart 30'"; check "history and chart" $?
-core carDo --arg "'{\"do\":\"awake\"}'" | grep -q "ok=false"; check "awake check refused in D" $?
+car 40 1500 45; sleep 3; core carDo --arg "'{\"do\":\"awake\"}'" | grep -q "ok=false"; check "awake check refused in D" $?
 
 T=$(( $(date +%s) + 7200 )); TZ_=$(sh_ getprop persist.sys.timezone); X=$(TZ=${TZ_:-GMT} date -d "@$T" '+%y %m %d %H %M %S' | awk '{printf "%02X-%02X-%02X-%02X-%02X-%02X",$1,$2,$3,$4,$5,$6}')
 sh_ "log -p i -t KswMcuListener 'cmdType:A1 - data:18-$X-01'"; sleep 6; N=$(sh_ date +%s); echo "unit's clock is $((N-T)) s from the car's (web or GPS time confirmed before: then it stays)"
