@@ -109,6 +109,7 @@ class CoreService : Service() {
         AutoDoctor.start(this)
         WifiDoctor.start(this)
         WifiRegion.start(this)
+        LoadWatch.start()
         HomeButton.start(this)
         Calls.start(this)
         main.post(levelLoop)
