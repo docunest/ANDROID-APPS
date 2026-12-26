@@ -88,8 +88,13 @@ object Upkeep {
                 }
             }
             val up = SystemClock.elapsedRealtime()
-            // FindPenguins not before 2 min after power-on: at 24 s it took half a core while Waze was starting (2026-12-26).
-            if (up >= 120_000 && up - fpAt >= 60_000) {
+            // FindPenguins and Dock not at boot but 1 min after power-on (owner, 2026-12-26): their own boot hooks are switched
+            // off; here they're switched on just long enough to start them. FindPenguins took half a core at 24 s while Waze started.
+            if (up >= 60_000 && !lateStarted) {
+                lateStarted = true
+                LATE.forEach { late(it) }
+            }
+            if (up >= 60_000 && up - fpAt >= 60_000) {
                 fpAt = up
                 save(sp)
                 val on = runCatching { app.packageManager.getApplicationInfo(FP, 0).enabled }.getOrDefault(false)
@@ -100,13 +105,24 @@ object Upkeep {
                     }
                     if (Root.output("pidof $FP || echo none")?.trim() == "none") {
                         DebugLog.log("APP", "FindPenguins wasn't running → started in the background")
-                        Root.run("am broadcast -a android.intent.action.BOOT_COMPLETED -n $FP/com.findpenguins.events.StartupIntentReceiver")
+                        late("$FP/com.findpenguins.events.StartupIntentReceiver")
                     }
                 }
             }
             // The unit's own software resets the clock during its start: look often at first.
             Thread.sleep(if (up < 180_000) 3_000 else 30_000)
         }
+    }
+
+    /** Started 1 min after power-on instead of at boot (their boot hooks are off): FindPenguins, Dock. */
+    private val LATE = listOf("$FP/com.findpenguins.events.StartupIntentReceiver", "com.docunest.dock/.BootReceiver")
+    @Volatile private var lateStarted = false
+
+    /** Its boot hook on, the boot message to it alone, and off again 10 s later. */
+    private fun late(comp: String) {
+        val ok = Root.run("pm enable $comp >/dev/null", "am broadcast -a android.intent.action.BOOT_COMPLETED -n $comp >/dev/null")
+        DebugLog.log("APP", "started late (${SystemClock.elapsedRealtime() / 1000} s after power-on): ${comp.substringBefore('/')} ${if (ok) "✓" else "✗"}")
+        Thread { Thread.sleep(10_000); Root.run("pm disable $comp >/dev/null") }.start()
     }
 
     private fun save(sp: android.content.SharedPreferences) {
