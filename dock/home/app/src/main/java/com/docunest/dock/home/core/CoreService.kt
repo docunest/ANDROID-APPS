@@ -82,6 +82,7 @@ class CoreService : Service() {
         if (working) return
         working = true
         DebugLog.init(this)
+        Switches.init(this)
         CoreTrace.started(this)
         AdbShell.init(this)
         AdbShell.warmUp()
@@ -109,7 +110,7 @@ class CoreService : Service() {
         CoreTrace.step("AutoDoctor.start") { AutoDoctor.start(this) }
         CoreTrace.step("WifiDoctor.start") { WifiDoctor.start(this) }
         CoreTrace.step("WifiRegion.start") { WifiRegion.start(this) }
-        CoreTrace.step("LoadWatch.start") { LoadWatch.start() }
+        CoreTrace.step("LoadWatch.start") { if (Switches.on("load.watch")) LoadWatch.start() }
         CoreTrace.step("HomeButton.start") { HomeButton.start(this) }
         CoreTrace.step("Calls.start") { Calls.start(this) }
         main.post(levelLoop)

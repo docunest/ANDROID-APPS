@@ -18,7 +18,7 @@ object CoreTrace {
         try { return block() } finally { slow(what, SystemClock.uptimeMillis() - t) }
     }
     fun slow(what: String, ms: Long) {
-        if (ms <= BootTrace.SLOW_MS || SystemClock.elapsedRealtime() > BootTrace.WINDOW_MS || told >= 120) return
+        if (ms <= BootTrace.SLOW_MS || !Switches.on("boot.waits") || SystemClock.elapsedRealtime() > BootTrace.WINDOW_MS || told >= 120) return
         told++
         DebugLog.log("WAIT", "${what.take(160)} took $ms ms (ended at ${BootTrace.at()})")
     }
@@ -35,10 +35,10 @@ object CoreTrace {
         val app = context.applicationContext
         // The kernel keeps only 128 KB of its log (CONFIG_LOG_BUF_SHIFT=17): copy it right now, before the boot's lines are gone.
         // Who uses the CPU every 3 s for the first 2 min: Android's own `top` as root (an app sees only itself).
-        Thread { bg("dmesg", EARLY); topFrom = SystemClock.elapsedRealtime() / 1000.0; bg("top -b -d 3 -n 16 -m 6 -s 2 -o PID,%CPU,NAME", TOP) }.start()
+        if (Switches.on("boot.report") || Switches.on("boot.timeline")) Thread { bg("dmesg", EARLY); topFrom = SystemClock.elapsedRealtime() / 1000.0; bg("top -b -d 3 -n 16 -m 6 -s 2 -o PID,%CPU,NAME", TOP) }.start()
         ready("Car home's background part")
-        Thread({ runCatching { timeline() } }, "boot-timeline").apply { priority = Thread.MIN_PRIORITY }.start()
-        Thread { runCatching { report(app) }.onFailure { DebugLog.log("BOOT", "report failed: ${it.javaClass.simpleName} ${it.message}") } }.start()
+        if (Switches.on("boot.timeline")) Thread({ runCatching { timeline() } }, "boot-timeline").apply { priority = Thread.MIN_PRIORITY }.start()
+        if (Switches.on("boot.report")) Thread { runCatching { report(app) }.onFailure { DebugLog.log("BOOT", "report failed: ${it.javaClass.simpleName} ${it.message}") } }.start()
     }
 
     /**
@@ -52,7 +52,8 @@ object CoreTrace {
         val q = "'" + "$cmd > $file 2>&1; touch $file.done".replace("'", "'\\''") + "'"
         Root.run("rm -f $file $file.done", "trap '' HUP; (setsid sh -c $q </dev/null >/dev/null 2>&1 &); sleep 0.3")
     }
-    private fun sh(cmd: String): String {
+    /** [cmd] run detached at the lowest priority; its output (waits up to 90 s). Worker thread. */
+    fun sh(cmd: String): String {
         val f = "/data/local/tmp/carhome-boot-${++n}"
         val quoted = "'" + cmd.replace("'", "'\\''") + "'"
         bg("nice -n 19 sh -c $quoted", f)
@@ -119,12 +120,10 @@ object CoreTrace {
         DebugLog.log("BOOT", "kernel: " + power.lines().filter { it.isNotBlank() }.joinToString(" · ").take(800))
         BootTrace.gaps(kernel).takeIf { it.isNotEmpty() }?.let { DebugLog.log("BOOT", "kernel's longest waits: " + it.joinToString(" | ").take(3500)) }
         BootTrace.cpuHogs(chart).takeIf { it.isNotEmpty() }?.let { DebugLog.log("BOOT", "bootchart, most CPU during the boot: " + it.joinToString(", ").take(3500)) }
-        val sp = app.getSharedPreferences("core_dock", android.content.Context.MODE_PRIVATE)
-        val charts = sp.getInt("bootcharts", 0)
-        if (charts < 3) { Root.run("mkdir -p /data/bootchart", "touch /data/bootchart/enabled", "setprop persist.logd.size 4M"); sp.edit().putInt("bootcharts", charts + 1).apply()
-            DebugLog.log("BOOT", "bootchart on for the next power-on (${charts + 1} of 3), log buffer 4 MB") }
-        else Root.run("rm -f /data/bootchart/enabled")
+        // Android's bootchart: only while its switch on the Tests page is on (it was on for 3 power-ons on 2026-12-26).
+        if (!Switches.on("boot.chart")) Root.run("rm -f /data/bootchart/enabled")
         toast(app, "Car home: boot logs done")
+        runCatching { Tests.afterBoot(app) }
     }
 
     private fun toast(app: android.content.Context, text: String) = android.os.Handler(android.os.Looper.getMainLooper()).post {
