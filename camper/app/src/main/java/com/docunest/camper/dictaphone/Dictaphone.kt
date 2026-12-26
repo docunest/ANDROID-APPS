@@ -215,7 +215,15 @@ class Dictaphone(private val ctx: Context, cfg: Config) {
     private fun freeMb() = runCatching { StatFs(root.path).availableBytes / 1_000_000 }.getOrDefault(-1L)
 
     /** Every 10 s: let the planner decide, export finished conversations, drop the rest of the tape. */
+    @Volatile private var lastMicRetry = 0L
+
     private fun tick() {
+        // The mic can be missing for a while (audio service restarting, kiosk not in front yet): try again every minute.
+        val now = System.currentTimeMillis()
+        if (settings.enabled && capture?.isAlive != true && freeMb() !in 0 until MIN_FREE_MB && now - lastMicRetry > 60_000) {
+            lastMicRetry = now
+            startCapture()
+        }
         if (freeMb() in 0 until MIN_FREE_MB && running) {
             error = "Storage almost full (${freeMb()} MB free): recording paused. Copy recordings off the Z1."
             stopCapture()
