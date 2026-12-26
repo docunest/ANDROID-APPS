@@ -701,7 +701,7 @@ function appList() {
   if (!apps) {
     try { apps = Host ? JSON.parse(Host.apps()) : []; } catch (e) { apps = []; }
     // Settings is one of the apps (SPEC §2): all of Car home's settings live there.
-    apps.unshift({ pkg: 'carhome', cls: 'settings', name: 'Car home settings', builtin: 'Settings' }, { pkg: 'carhome', cls: 'updates', name: 'Updates and restart', builtin: 'Updates' });
+    apps.unshift({ pkg: 'carhome', cls: 'settings', name: 'Car home settings', builtin: 'Settings' }, { pkg: 'carhome', cls: 'updates', name: 'Updates and restart', builtin: 'Updates' }, { pkg: 'carhome', cls: 'car', name: 'Car', builtin: 'Car' });
   }
   var byPkg = {}; apps.forEach(function (a) { byPkg[a.pkg + '/' + a.cls] = a; });
   var keys = appOrder.filter(function (k) { return byPkg[k]; });

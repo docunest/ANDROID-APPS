@@ -1,0 +1,282 @@
+package com.docunest.dock.home.core
+
+import android.content.Context
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.SystemClock
+import com.docunest.dock.home.core.car.*
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * The car page's engine room (owner, 2026-12-26: "Car" app). Follows the controller's log ([McuKeys], live, no root), and once a
+ * second works out load, fuel use, temperatures, score and refuels, keeps the history and feeds [PositionBackup]. What's measured
+ * and what's estimated: docs/CAR-APP.md. Rules are in car/ (tested); this file only connects them.
+ */
+object CarFeed {
+    private val worker by lazy { Handler(HandlerThread("car").apply { start() }.looper) }
+    @Volatile private var started = false
+    private lateinit var app: Context
+    private fun sp() = app.getSharedPreferences("core_car", Context.MODE_PRIVATE)
+
+    // From the log reader's thread.
+    @Volatile private var anyAt = 0L
+    @Volatile private var drive: CarCodes.Drive? = null
+    @Volatile private var asleep = false
+    @Volatile private var body: CarCodes.Body? = null
+    @Volatile private var bodyAt = 0L
+    @Volatile private var doors: Int? = null
+    @Volatile var rawAt = 0L; private set
+    private val raw = java.util.concurrent.ConcurrentHashMap<String, Pair<Double, Long>>()
+    private val rawClock = RawClock()
+
+    // The worker's.
+    private val engine = EngineModel()
+    private val motion = Motion()
+    private val heat = Heat()
+    private val score = DriveScore()
+    private val factor = SpeedFactor()
+    private var fuel = RefuelDetector()
+    private var book = FuelBook(null)
+    private lateinit var history: CarHistory
+    private var out = EngineModel.Out(0.0, 0.0)
+    private var tickAt = 0L
+    private var savedAt = 0L
+    private var rowAt = 0L
+    private var rowKm = 0.0
+    private var ranAt = 0L
+    private var restored = false
+    private var stop = 0
+    private var wasStill = true
+    private var kmFill = 0.0
+    private var estFill = 0.0
+    private var massAt = -60_000L
+    private var mass = EngineModel.CAR_KG
+    private var towing = false
+    private var mode = "Comfort"
+    private var burn: BurnTest? = null
+    private val tank = ArrayDeque<Int>()
+    val MODES = listOf("Eco Pro", "Comfort", "Sport")
+
+    fun start(context: Context) {
+        if (started) return
+        started = true
+        app = context.applicationContext
+        history = CarHistory(File(app.coreFiles, "car"))
+        worker.post {
+            val p = sp()
+            fuel = RefuelDetector(p.getFloat("fuelBase", -1f).takeIf { it >= 0 }?.toDouble())
+            book = FuelBook(runCatching { bookFile().readText() }.getOrNull())
+            engine.calibration = p.getFloat("calibration", 1f).toDouble()
+            factor.value = p.getFloat("speedFactor", 1f).toDouble()
+            stop = p.getInt("stop", 0); mode = p.getString("mode", mode)!!
+            burn = runCatching { BurnTest.load(burnFile().readText()) }.getOrNull()
+            kmFill = p.getFloat("kmFill", 0f).toDouble(); estFill = p.getFloat("estFill", 0f).toDouble()
+        }
+        McuKeys.start(app)
+        McuKeys.carListener = { t, d, at -> frame(t, d, at) }
+        worker.post(object : Runnable { override fun run() { runCatching { tick() }.onFailure { DebugLog.change("CARAPP", "error", "$it") }; worker.postDelayed(this, 1000) } })
+    }
+
+    private fun burnFile() = File(app.coreFiles, "burn.json")
+    private fun burnsFile() = File(app.coreFiles, "burns.jsonl")
+    private fun bookFile() = File(app.coreFiles, "fuel.json")
+
+    /** The recorder's backlog is running: everything from the controller comes minutes late. */
+    fun late(now: Long = SystemClock.elapsedRealtime()) = rawAt > 0 && now - rawAt < 5_000 && !rawClock.live(now)
+
+    private fun frame(type: String, data: String, loggedAt: Long) {
+        val now = SystemClock.elapsedRealtime()
+        anyAt = now
+        if (type != "A1") return
+        val b = CarCodes.bytes(data) ?: return
+        when (b[0]) {
+            0x19 -> { val d = CarCodes.drive(b); if (d != null) { drive = d; asleep = false } else asleep = true }
+            0x10 -> CarCodes.body(b)?.let { body = it; bodyAt = now }
+            0x12 -> doors = CarCodes.doors(b)
+            0x18 -> if (!late(now) && b.size >= 7 && b[2] in 1..12 && b[3] in 1..31 && b[4] < 24 && b[5] < 60 && b[6] < 60) {
+                val c = java.util.Calendar.getInstance().apply { clear(); set(2000 + b[1], b[2] - 1, b[3], b[4], b[5], b[6]) }
+                Upkeep.fromCar(app, c.timeInMillis + (System.currentTimeMillis() - loggedAt).coerceIn(0, 5_000))
+            }
+            0x1D -> {
+                rawAt = now
+                val f = CarCodes.raw(b) ?: return
+                AwakeCheck.seen(f.id)
+                CarCodes.decode(f).forEach { (k, v) -> if (k == "clock") rawClock.feed(v, now) else raw[k] = v to now }
+            }
+        }
+    }
+
+    /** A raw value, only while the raw feed is on time. */
+    private fun rawNow(k: String, now: Long, maxAgeMs: Long) = if (rawClock.live(now)) raw[k]?.takeIf { now - it.second < maxAgeMs }?.first else null
+
+    /** The car's own GPS position, only when it's fresh. */
+    fun carGps(): Pair<Double, Double>? {
+        val now = SystemClock.elapsedRealtime()
+        return (rawNow("lat", now, 3_000) ?: return null) to (rawNow("lng", now, 3_000) ?: return null)
+    }
+
+    private fun tick() {
+        val now = SystemClock.elapsedRealtime()
+        val dt = if (tickAt == 0L) 1.0 else ((now - tickAt) / 1000.0).coerceIn(0.0, 3.0)
+        tickAt = now
+        val d = drive
+        val live = d != null && !asleep && now - anyAt < 5_000 && !late(now)
+        val outside = d?.outside ?: sp().getFloat("outside", 15f).toDouble()
+        if (!restored && (live || now > 120_000)) {
+            restored = true
+            val p = sp(); val off = (System.currentTimeMillis() - p.getLong("at", 0)) / 1000.0
+            if (p.contains("coolant") && off >= 0) heat.restore(p.getFloat("coolant", 20f).toDouble(), p.getFloat("oil", 20f).toDouble(), off, outside) else heat.restore(outside, outside, 0.0, outside)
+        }
+        val speed = if (live) d!!.speed.toDouble() else 0.0
+        val rpm = if (live) d!!.rpm.toDouble() else 0.0
+        val running = rpm > 300
+        if (running) { if (ranAt > 0 && now - ranAt > 10 * 60_000) score.newTrip(); ranAt = now }
+        val fix = GpsWatch.lastFix?.takeIf { now - GpsWatch.lastFixAt < 4_000 }
+        if (live && fix != null && fix.hasSpeed()) factor.learn(speed, fix.speed * 3.6)
+        load(now)
+
+        if (live) {
+            val a = motion.accel(now, speed)
+            val m = speed / 3.6 * factor.value * dt
+            motion.move(m); rowKm += m / 1000; kmFill += m / 1000
+            val height = fix?.takeIf { it.hasAltitude() && it.accuracy < 30 }?.altitude
+            out = engine.step(speed, rpm, a, motion.grade(height), mass, towing)
+            if (d!!.fuel > 0) { tank.addLast(d.fuel); if (tank.size > 60) tank.removeFirst() }
+            burn?.step(dt, m, out.lph, out.loadPct, tankNow(), d.avgPer100, height)
+            estFill += out.lph * dt / 3600
+            if (running) score.step(dt, speed, a, rpm, heat.oil < 60)
+            if (speed > 5) { if (wasStill) stop++; wasStill = false } else wasStill = true
+            fuel.feed(d.fuel, speed)?.let { refuel(it, fix) }
+        } else out = EngineModel.Out(0.0, 0.0)
+        heat.step(dt, running, out.lph, out.loadPct, outside, rawNow("coolant", now, 60_000), rawNow("oil", now, 60_000))
+        if (running && now - rowAt >= 5_000) {
+            rowAt = now
+            history.add(CarHistory.Row(System.currentTimeMillis(), speed, rpm, out.loadPct, out.lph, heat.coolant, heat.oil, heat.measured, score.now, mode, rowKm))
+            rowKm = 0.0
+        }
+        DebugLog.change("CARAPP", "feed", if (late(now)) "late (recorder)" else if (live) "live" else "no car data")
+        DebugLog.change("CARAPP", "hot", heat.hot.name)
+        if (now - savedAt > 15_000 && (live || savedAt == 0L) && restored) save(now, outside)
+        PositionBackup.tick(app, if (live) speed * factor.value else null)
+    }
+
+    /** The fuel sloshes: the middle of the last minute. */
+    private fun tankNow(): Double? = if (tank.size < 10) null else RefuelDetector.median(tank)
+
+    private fun burnDo(what: String): Boolean = when (what) {
+        "start" -> { burn = BurnTest(mode, System.currentTimeMillis(), tankNow()); true }
+        "stop" -> burn?.let { b -> burnsFile().appendText(b.result().toString() + "\n"); burn = null; burnFile().delete(); DebugLog.log("CARAPP", "fuel test: ${b.result()}"); true } ?: false
+        "drop" -> { burn = null; burnFile().delete(); true }
+        else -> false
+    }
+
+    private fun burns() = org.json.JSONArray(runCatching { burnsFile().readLines() }.getOrDefault(emptyList()).takeLast(30).reversed().mapNotNull { runCatching { JSONObject(it) }.getOrNull() })
+
+    private fun save(now: Long, outside: Double) {
+        savedAt = now
+        burn?.let { b -> runCatching { burnFile().writeText(b.save()) } }
+        sp().edit().putFloat("fuelBase", (fuel.keep ?: -1.0).toFloat()).putFloat("calibration", engine.calibration.toFloat()).putFloat("speedFactor", factor.value.toFloat())
+            .putFloat("coolant", heat.coolant.toFloat()).putFloat("oil", heat.oil.toFloat()).putLong("at", System.currentTimeMillis()).putFloat("outside", outside.toFloat())
+            .putInt("stop", stop).putFloat("kmFill", kmFill.toFloat()).putFloat("estFill", estFill.toFloat()).putString("mode", mode).apply()
+    }
+
+    /** Weight and air resistance with the caravan: Car home's caravan mode (its own process's settings, so re-read). */
+    private fun load(now: Long) {
+        if (now - massAt < 60_000) return
+        massAt = now
+        @Suppress("DEPRECATION") val nav = app.getSharedPreferences("nav", Context.MODE_MULTI_PROCESS)
+        towing = nav.getBoolean("caravan", false)
+        mass = if (towing) (nav.getFloat("rigW", 3.5f) * 1000.0).coerceIn(1500.0, 7500.0) else EngineModel.CAR_KG
+    }
+
+    private fun refuel(r: RefuelDetector.Refuel, fix: android.location.Location?) {
+        val fresh = book.isNew("$stop")
+        val used = book.lastAfter()?.let { it - r.before }
+        val at = fix ?: GpsWatch.lastFix
+        if (!book.refuel(r, "$stop", System.currentTimeMillis(), kmFill, at?.latitude, at?.longitude)) return
+        if (fresh) {
+            // The gauge against the estimate over a whole tank: later estimates use it.
+            if (used != null && used > 6 && estFill > 3) engine.calibration = (engine.calibration * Math.pow((used / estFill).coerceIn(0.4, 2.5), 0.7)).coerceIn(0.4, 3.0)
+            DebugLog.log("CARAPP", "refuel: gauge ${r.before} → ${r.after} l · %.0f km · used ${used ?: "?"} l, estimated %.1f · calibration %.2f".format(java.util.Locale.US, kmFill, estFill, engine.calibration))
+            kmFill = 0.0; estFill = 0.0
+        }
+        writeBook(); savedAt = 0
+    }
+
+    private fun writeBook() { val t = File(app.coreFiles, "fuel.json.tmp"); t.writeText(book.toString()); t.renameTo(bookFile()) }
+
+    /** Runs on the worker and waits: the page's questions come from another process. */
+    private fun <T> ask(f: () -> T): T? {
+        if (!started) return null
+        val done = java.util.concurrent.FutureTask(f)
+        worker.post(done)
+        return runCatching { done.get(4, java.util.concurrent.TimeUnit.SECONDS) }.getOrNull()
+    }
+
+    private var modesAt = 0L
+    private var modes = org.json.JSONArray()
+
+    /** "" = the live values and an open refuel question; "chart <minutes>", "modes", "fuel", "awake" add their part. */
+    fun json(arg: String): String {
+        val o = ask { live() } ?: return "null"
+        val p = arg.split(' ')
+        // Files are read here, not on the worker: it has a second for each round.
+        when (p[0]) {
+            "chart" -> o.put("chart", CarHistory.chart(history.rows(System.currentTimeMillis() - (p.getOrNull(1)?.toLongOrNull() ?: 30).coerceIn(5, 7 * 1440) * 60_000)))
+            "modes" -> {
+                if (SystemClock.elapsedRealtime() - modesAt > 60_000 || modesAt == 0L) { modes = CarHistory.modes(history.rows(System.currentTimeMillis() - 30L * 86_400_000)); modesAt = SystemClock.elapsedRealtime() }
+                o.put("modes", modes)
+            }
+            "fuel" -> o.put("fuel", ask { book.newestFirst(30) })
+            "awake" -> o.put("awake", AwakeCheck.json(app))
+            "burn" -> o.put("burn", ask { JSONObject().put("now", burn?.json() ?: JSONObject.NULL).put("runs", burns()) })
+        }
+        return o.toString()
+    }
+
+    private fun live(): JSONObject {
+        val now = SystemClock.elapsedRealtime()
+        val d = drive
+        val live = d != null && !asleep && now - anyAt < 5_000 && !late(now)
+        val o = JSONObject().put("live", live).put("late", late(now)).put("mode", mode).put("modeList", org.json.JSONArray(MODES)).put("towing", towing)
+        if (d != null) o.put("speed", if (live) d.speed else 0).put("rpm", if (live) d.rpm else 0).put("fuelL", d.fuel).put("range", d.rangeKm).put("outside", d.outside)
+        body?.let { o.put("gear", it.gear.toString()).put("handbrake", it.handbrake) }
+        doors?.let { o.put("doors", it) }
+        o.put("load", out.loadPct).put("lph", out.lph).put("coolant", heat.coolant).put("oil", heat.oil).put("measured", heat.measured)
+            .put("ready", heat.ready).put("hot", heat.hot.name).put("cooldown", heat.cooldownS()).put("score", score.now).put("trip", score.trip ?: JSONObject.NULL)
+            .put("km", kmFill)
+        o.put("gps", JSONObject().put("on", PositionBackup.enabled(app)).put("state", PositionBackup.state.name).put("why", PositionBackup.why)
+            .put("car", carGps() != null).put("acc", GpsWatch.lastAccuracy ?: JSONObject.NULL).put("age", if (GpsWatch.lastFixAt > 0) (now - GpsWatch.lastFixAt) / 1000 else JSONObject.NULL)
+            .put("problem", PositionBackup.problem))
+        book.asking()?.let { o.put("ask", it) }
+        return o
+    }
+
+    fun act(j: JSONObject): Boolean {
+        fun n(k: String): Double? = j.optDouble(k).takeIf { !it.isNaN() && it in 0.01..9999.0 }
+        return act(j, ::n)
+    }
+
+    private fun act(j: JSONObject, n: (String) -> Double?): Boolean = when (j.optString("do")) {
+        "mode" -> ask { val m = j.optString("mode"); (m in MODES).also { if (it) { mode = m; savedAt = 0 } } } ?: false
+        "fill" -> ask { book.fill(j.optLong("id"), n("litres"), n("price"), n("total")).also { if (it) writeBook() } } ?: false
+        "answer" -> ask { book.answer(j.optLong("id"), j.optString("what")).also { if (it) writeBook() } } ?: false
+        "burn" -> ask { burnDo(j.optString("what")) } ?: false
+        "backup" -> { PositionBackup.setEnabled(app, j.optBoolean("on")); true }
+        "awake" -> AwakeCheck.start(app)
+        else -> false
+    }
+
+    /** Null = surely parked with the engine off, else why the awake check may not run. */
+    fun notParked(): String? {
+        val now = SystemClock.elapsedRealtime(); val b = body; val d = drive
+        return when {
+            late(now) -> "The last check's messages are still coming in."
+            b == null -> "The car hasn't said yet that it's parked. Try again with the ignition on, engine off."
+            b.gear != 'P' || !b.handbrake -> "Only in P with the handbrake on."
+            d != null && !asleep && (d.rpm > 0 || d.speed > 0) -> "Only with the engine off."
+            else -> null
+        }
+    }
+}

@@ -17,7 +17,7 @@ package com.docunest.dock.home.core
  */
 object GpsDot {
     enum class Level(val color: Int, val label: String) {
-        EMULATED(0xFFEC4899.toInt(), "emulated (parked position)"),
+        EMULATED(0xFFEC4899.toInt(), "worked out (parked, tunnel or the car's GPS)"),
         GREAT(0xFF2563EB.toInt(), "really good"),
         GOOD(0xFF16A34A.toInt(), "OK"),
         WEAK(0xFFF97316.toInt(), "barely working"),

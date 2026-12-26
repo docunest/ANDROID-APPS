@@ -10,6 +10,8 @@ the decompiled KSW service (`com.wits.pms`, CenterService.apk, OS v4.2.9, contro
 **How sure:** ✅ seen with real values on this car · 🟡 decoded in KSW's code, not yet seen changing on
 this car · ❌ not available.
 
+The Car app built on this: [CAR-APP.md](CAR-APP.md).
+
 ## 1. Quick reference
 
 | I want to know | Use | Sure |
@@ -174,9 +176,9 @@ pedal, wipers, windows, lock/unlock, rain and light sensors. We can't lock doors
 engine.
 
 Two ways to go further:
-1. **KSW's built-in CAN recorder** 🟡: setting `can_bus_switch` to 1 asks the controller for raw CAN frames
-   (`A1 1D`) and writes them to `/sdcard/CANBus_Log_CAN*.txt`; 0 stops it (it's 0 now). This could reveal more
-   signals. Not tried: test it parked, briefly, because the extra load on the controller is unknown.
+1. **KSW's built-in CAN recorder**: setting `can_bus_switch` to 1 makes the controller send raw CAN frames (`A1 1D`), also written to
+   `/sdcard/CANBus_Log_CAN*.txt`. Tried 2026-12-26, engine idling: it works, but plays back ~9x too slowly, goes on for minutes after 0, and
+   everything else from the controller is late meanwhile. Only parked, never before a drive. Codes found: `CarCodes.kt`.
 2. **OBD dongle:** gives engine data such as coolant temperature, but the unit's Bluetooth module can't carry
    its data, so it would need another device.
 

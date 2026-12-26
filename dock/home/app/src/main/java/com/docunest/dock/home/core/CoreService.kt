@@ -106,6 +106,7 @@ class CoreService : Service() {
         FixHistory.resetBrokenStatsOnce(this)
         CoreTrace.step("GpsWatch.start") { GpsWatch.start(this) }
         CoreTrace.step("ParkedPosition.start") { ParkedPosition.start(this) }
+        CoreTrace.step("CarFeed.start") { CarFeed.start(this) }
         CoreTrace.step("AutoDoctor.start") { AutoDoctor.start(this) }
         CoreTrace.step("WifiDoctor.start") { WifiDoctor.start(this) }
         CoreTrace.step("WifiRegion.start") { WifiRegion.start(this) }
@@ -240,7 +241,7 @@ class CoreService : Service() {
         CoreLink.Now.gpsAccuracyM = fix?.second
         return GpsDot.level(
             settingsOk = GpsDoctor.settingsOk(this),
-            emulated = ParkedPosition.mocking,
+            emulated = ParkedPosition.mocking || PositionBackup.mocking,
             fixAgeMs = fix?.let { now - it.first },
             accuracyM = fix?.second,
             noSky = mode == SkyJudge.Mode.TUNNEL || mode == SkyJudge.Mode.COVERED || mode == SkyJudge.Mode.DEAD_ZONE,

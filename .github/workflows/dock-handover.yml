@@ -9,6 +9,9 @@ on:
       - "dock/home/app/src/main/AndroidManifest.xml"
       - "dock/app/src/main/java/com/docunest/dock/Standby.kt"
       - "dock/tools/handover-test.sh"
+      - "dock/tools/carapp-test.sh"
+      - "dock/home/app/src/main/java/com/docunest/dock/home/core/CarFeed.kt"
+      - "dock/home/app/src/main/java/com/docunest/dock/home/core/PositionBackup.kt"
       - ".github/workflows/dock-handover.yml"
   workflow_dispatch:
 
@@ -44,7 +47,9 @@ jobs:
           arch: x86_64
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash dock/tools/handover-test.sh old.apk new.apk home.apk
+          script: |
+            bash dock/tools/handover-test.sh old.apk new.apk home.apk
+            bash dock/tools/carapp-test.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -53,3 +58,4 @@ jobs:
             handover-home.png
             crash.txt
             carhome.txt
+            carapp.txt

@@ -1,8 +1,6 @@
 package com.docunest.dock.home.core
 
-import android.annotation.SuppressLint
 import android.content.Context
-import android.location.Criteria
 import android.location.Location
 import android.location.LocationManager
 import android.os.Build
@@ -153,26 +151,18 @@ object ParkedPosition {
         Sensors.stop(app, "parked")
     }
 
-    // --- Mock providers -----------------------------------------------------
-
-    private fun providers(): List<String> = listOfNotNull(
-        LocationManager.GPS_PROVIDER,
-        LocationManager.NETWORK_PROVIDER,
-        if (Build.VERSION.SDK_INT >= 31) LocationManager.FUSED_PROVIDER else null,
-    )
-
-    private fun lm() = app.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+    // --- Mock providers ([MockGps]) -----------------------------------------
 
     @Volatile private var grantTried = false
 
     private fun mockOn() {
-        val lm = lm()
-        val failed = runCatching { providers().forEach { add(lm, it) } }.exceptionOrNull()
+        PositionBackup.stop("The parked position is shown")
+        val failed = MockGps.on(app)
         if (failed is SecurityException && !grantTried) {
             // Grant ourselves the mock-location app-op (root / adb) off the main thread; the next tick retries.
             grantTried = true
             mockOff()
-            Thread { Root.run("appops set ${app.packageName} android:mock_location allow") }.start()
+            Thread { MockGps.grant(app) }.start()
             return
         } else if (failed != null) return mockFailed(failed)
         mocking = true
@@ -189,34 +179,15 @@ object ParkedPosition {
         logic?.stop("Can't set the position (see below)")
     }
 
-    @Suppress("DEPRECATION") // the ProviderProperties version is Android 12+ only
-    @SuppressLint("WrongConstant")
-    private fun add(lm: LocationManager, p: String) {
-        runCatching { lm.removeTestProvider(p) }
-        lm.addTestProvider(p, false, p == LocationManager.GPS_PROVIDER, false, false, true, true, true, Criteria.POWER_LOW, Criteria.ACCURACY_FINE)
-        lm.setTestProviderEnabled(p, true)
-    }
-
     private fun push() {
+        // The car's own GPS ranks above the saved position (owner, 2026-12-26).
+        CarFeed.carGps()?.let { (la, ln) -> MockGps.push(app, la, ln, 25f, null, null, 0f); return }
         val s = saved(app) ?: return
-        val lm = lm()
-        for (p in providers()) runCatching {
-            lm.setTestProviderLocation(p, Location(p).apply {
-                latitude = s.lat
-                longitude = s.lng
-                accuracy = s.acc.coerceIn(10f, 50f)
-                s.alt?.let { altitude = it }
-                s.bearing?.let { bearing = it }
-                speed = 0f
-                time = System.currentTimeMillis()
-                elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
-            })
-        }
+        MockGps.push(app, s.lat, s.lng, s.acc.coerceIn(10f, 50f), s.alt, s.bearing, 0f)
     }
 
     private fun mockOff() {
-        val lm = lm()
-        for (p in providers()) runCatching { lm.removeTestProvider(p) }
+        MockGps.off(app)
         mocking = false
     }
 }

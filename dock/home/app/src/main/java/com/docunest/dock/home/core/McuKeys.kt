@@ -31,6 +31,9 @@ object McuKeys {
     /** Every other interesting line (other controller messages, the KSW service's injected keys) — for the iDrive test. */
     val rawListeners = CopyOnWriteArrayList<(String) -> Unit>()
 
+    /** Every controller message but the keys: type, data, when it was logged ([CarFeed]). On the reader's thread: be quick. */
+    @Volatile var carListener: ((String, String, Long) -> Unit)? = null
+
     /** uptime of the last controller key message, per KSW Android key it stands for. */
     private val lastFor = java.util.concurrent.ConcurrentHashMap<Int, Long>()
     @Volatile var status = "not started"
@@ -134,6 +137,7 @@ object McuKeys {
             if (rawListeners.isNotEmpty()) raw("controller 17-${m.groupValues[1]}-${m.groupValues[2]} (${lag} ms ago)")
             return
         }
+        if (carListener != null) anyRx.find(line)?.let { m -> runCatching { carListener?.invoke(m.groupValues[1], m.groupValues[2], (epoch * 1000).toLong()) } }
         if (rawListeners.isEmpty()) return
         pmsRx.find(line)?.let { raw("KSW service injects key ${it.groupValues[1]}"); return }
         anyRx.find(line)?.let { m ->

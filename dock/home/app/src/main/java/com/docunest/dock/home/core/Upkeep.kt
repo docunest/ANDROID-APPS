@@ -30,6 +30,35 @@ object Upkeep {
         val t = header + 500 + roundTripMs / 2
         return t.takeIf { Math.abs(t - now) > OFF_MS }
     }
+
+    /**
+     * The car's own clock (controller message A1 18, owner 2026-12-26): there seconds after power-on, before GPS or internet.
+     * Only until one of those has [confirmed] the time. It must be later than the [saved] good time (the unit's software also sends
+     * its 2023 default this way) and not by more than half a year. It shows local time as set in the car, so it can be an hour out:
+     * GPS and the web correct that. Pure.
+     */
+    fun carTime(now: Long, saved: Long, car: Long, confirmed: Boolean): Long? = when {
+        confirmed || car < maxOf(FLOOR, saved - 120_000) || saved >= FLOOR && car - saved > 183L * 86_400_000 -> null
+        else -> car.takeIf { Math.abs(it - now) > OFF_MS }
+    }
+    /** GPS or the internet gave the time since the start. */
+    @Volatile var confirmed = false
+    @Volatile private var carSetAt = 0L
+
+    fun fromCar(context: Context, car: Long) {
+        val now = System.currentTimeMillis()
+        val sp = context.getSharedPreferences("core_dock", Context.MODE_PRIVATE)
+        val t = carTime(now, sp.getLong("goodTime", 0), car, confirmed)
+        DebugLog.change("APP", "car clock", if (t != null) "used" else if (confirmed) "not needed" else "right or not believable", java.util.Date(car).toString())
+        val up = SystemClock.elapsedRealtime()
+        if (t == null || carSetAt > 0 && up - carSetAt < 60_000) return
+        carSetAt = up
+        Thread {
+            val ok = Root.run("date @${t / 1000}")
+            DebugLog.log("APP", "clock was ${java.util.Date(now)} → set from the car's clock ${java.util.Date(t)} ${if (ok) "✓" else "✗ (no root)"} (${up / 1000} s after the start)")
+        }.start()
+    }
+
     const val OFF_MS = 30_000L
     const val MAX_TRIP_MS = 5_000L
     @Volatile private var webSetAt = -10 * 60_000L
@@ -37,6 +66,7 @@ object Upkeep {
     /** Every connection check (Wi-Fi doctor, worker thread). Plain HTTP works too, so a clock years out is fixed as well. */
     fun fromWeb(context: Context, header: Long, roundTripMs: Long) {
         val now = System.currentTimeMillis()
+        if (header >= FLOOR && roundTripMs in 0..MAX_TRIP_MS) confirmed = true
         val t = webTime(now, header, roundTripMs) ?: return
         val up = SystemClock.elapsedRealtime()
         if (up - webSetAt < 60_000) return // at most once a minute

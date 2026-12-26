@@ -113,6 +113,11 @@ object AutoDoctor {
             call = SkyJudge.Call(SkyJudge.Mode.COVERED, ParkedPosition.logic?.why ?: "Showing the parked position")
             return
         }
+        // The same while a position is worked out in a tunnel or taken from the car.
+        if (PositionBackup.holdsGps) {
+            call = SkyJudge.Call(SkyJudge.Mode.TUNNEL, PositionBackup.why)
+            return
+        }
         val j = judge ?: SkyJudge { FixHistory.deadZones(app) }.also { judge = it; it.seed(lastKnown()) }
         val now = SystemClock.elapsedRealtime()
         val f = GpsDoctor.fix

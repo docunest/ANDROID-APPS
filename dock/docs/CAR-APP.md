@@ -1,0 +1,45 @@
+# Car app (Car home → Apps → Car)
+
+Owner, 2026-12-26. Screen: `home/…/assets/home/carapp.js`. Work: `core/CarFeed.kt`, `core/PositionBackup.kt`, `core/AwakeCheck.kt`;
+rules without Android, tested: `core/car/` (`CarAppTest.kt`). **Built from best estimates; to be corrected after a drive.**
+
+## Measured or estimated
+
+| Value | From | Sure |
+|---|---|---|
+| Speed, rpm, tank, range, outside temperature, average consumption | controller message `A1 19` in KSW's log, live, no root | ✅ idle · 🟡 while driving |
+| Gear, handbrake, doors | `A1 10`, `A1 12` | ✅ P · 🟡 others |
+| Engine load, fuel per hour | estimated: speed, rpm, slope, weight (`EngineModel`), corrected by the tank gauge at each refuel | 🟡 |
+| Oil and coolant temperature | estimated from fuel burnt (`Heat`), shown with `~`. Raw `3F9` instead, only with a live raw feed | 🟡 |
+| Too hot | only from measured temperatures. **Never from the estimate** | needs a raw feed |
+| Turbo cool-down (20–120 s) | estimated from the load before the stop | 🟡 |
+| Car's GPS (`34A`) | only with a live raw feed | needs a raw feed |
+
+**Raw feed:** KSW's recorder plays frames back ~9x too slowly and delays everything else, so it's never started for this.
+`RawClock` compares the car's seconds counter (`328`) with the real clock and lets raw values through only when they keep pace.
+A feed that keeps pace (a listen-only CAN adapter, or a way around KSW's slow handling) needs no more than calling the same decoder.
+
+## Parts
+
+- **Refuels:** tank at least 4 l higher after a stop than while driving (medians, kept over a power-off) → a card asks for litres, price
+  per litre or total; only while standing. `files/core/fuel.json`.
+- **Fuel test:** Start/Stop, to compare driving modes on cruise control. The mode is chosen by hand (the car's message for it isn't known).
+- **History:** a line every 5 s while the engine runs, `files/core/car/<day>.csv`: time, speed, rpm, load, l/h, coolant, oil, measured, score, mode, km. Not deleted.
+- **GPS backup** (switch on the GPS tab): the unit's GPS → the car's → speed along the route (3 s without a fix, moving, at most 15 min or
+  ±600 m) → the saved parked position. Android pauses the real chip meanwhile, so every 20 s it gets 5 s. Without a route: straight on.
+- **Car clock** (`A1 18`, `Upkeep.fromCar`): only until GPS or the internet gave the time, only if later than the last good time.
+- **Awake check:** by hand, only in P with the handbrake on and the engine off. Uses the recorder, so readings are late for minutes after.
+
+## Read a drive back
+
+Debug log tags `CARAPP` (feed live or late, refuels with calibration, fuel tests, awake checks), `BACKUP` (every takeover, how far it went
+on, how far off it was when the real GPS came back) and `APP` (car clock).
+
+## To check on the first drive
+
+- [ ] `A1 19` keeps coming at a steady speed; its speed against GPS (`speedFactor`)
+- [ ] A tunnel on a route: Waze's "no GPS" alert, jumps at the exit, the `BACKUP` line
+- [ ] Tank noise on slopes: does the refuel card come by mistake?
+- [ ] Warm-up against the car's own display; estimated l/100 km against the car's average
+- [ ] Does `A1 18` come at all, and in which time zone?
+- [ ] `A1 10` gear in D, R, N

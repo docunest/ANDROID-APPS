@@ -1,0 +1,100 @@
+package com.docunest.dock.home.core.car
+
+/**
+ * What the car's messages mean (docs/CAR-SIGNALS.md; raw frames: monorepo docs/ksw/docs/can-recorder.md). Pure, tested.
+ * Two kinds: the controller's own summary (always there) and raw CAN frames `A1 1D` (only with a raw feed).
+ * [SURE] raw codes matched another source on this car while idling; the others are best estimates, to be checked on a drive.
+ */
+object CarCodes {
+    /** `A1 19`: once in a while from the controller. Null = a block of zeros, which means "asleep", not "empty tank". */
+    data class Drive(val rangeKm: Int, val speed: Int, val rpm: Int, val fuel: Int, val outside: Double, val avgPer100: Double = 0.0)
+    data class Body(val lights: Boolean, val handbrake: Boolean, val gear: Char)
+    class Raw(val id: Int, val data: IntArray)
+
+    val SURE = setOf("rpm", "outside", "lat", "lng", "clock")
+
+    /** "19-01-3B-…" → numbers; null when it isn't hex. */
+    fun bytes(d: String): IntArray? = d.trim('-').split('-').map { it.toIntOrNull(16) ?: return null }.toIntArray()
+
+    private fun hi(b: IntArray, i: Int) = b[i] * 256 + b[i + 1]
+
+    fun drive(b: IntArray): Drive? {
+        if (b.size < 15 || b[0] != 0x19) return null
+        val t = hi(b, 13)
+        val d = Drive(hi(b, 1), hi(b, 7), hi(b, 9), hi(b, 11), (t and 0x7FFF) / 10.0 * if (t and 0x8000 != 0) -1 else 1, hi(b, 3) / 10.0)
+        if (d.rangeKm == 0 && d.rpm == 0 && d.fuel == 0) return null
+        return d.takeIf { it.speed <= 280 && it.rpm <= 8000 }
+    }
+
+    fun body(b: IntArray): Body? {
+        if (b.size < 3 || b[0] != 0x10) return null
+        return Body(b[1] and 1 != 0, b[1] and 8 != 0, "PNDR"[(b[2] and 6) / 2])
+    }
+
+    fun doors(b: IntArray): Int? = if (b.size >= 2 && b[0] == 0x12) b[1] else null
+
+    /** 1D · ID (4) · remote · extended · length · data. */
+    fun raw(b: IntArray): Raw? {
+        if (b.size < 9 || b[0] != 0x1D || b[5] != 0) return null
+        val n = b[7]
+        if (n !in 1..8 || b.size < 8 + n) return null
+        return Raw((b[1] shl 24) or (b[2] shl 16) or (b[3] shl 8) or b[4], b.copyOfRange(8, 8 + n))
+    }
+
+    private fun le(d: IntArray, i: Int) = d[i] + d[i + 1] * 256
+    private fun le32(d: IntArray, i: Int) = le(d, i) or (le(d, i + 2) shl 16)
+
+    /** Values in one raw frame; what can't be true is left out. */
+    fun decode(f: Raw): Map<String, Double> {
+        val d = f.data
+        val r = LinkedHashMap<String, Double>()
+        fun put(k: String, v: Double, ok: ClosedFloatingPointRange<Double>) { if (v in ok) r[k] = v }
+        when (f.id) {
+            0x0A5 -> if (d.size >= 7) put("rpm", le(d, 5) / 4.0, 0.0..8000.0)
+            0x2CA -> put("outside", d[0] / 2.0 - 40, -40.0..60.0)
+            0x328 -> if (d.size >= 4) r["clock"] = (le32(d, 0).toLong() and 0xffffffffL).toDouble()
+            0x34A -> if (d.size >= 8) {
+                val lng = le32(d, 0) * 90.0 / (1 shl 30); val lat = le32(d, 4) * 90.0 / (1 shl 30)
+                if (lat in -85.0..85.0 && lng in -180.0..180.0 && (lat != 0.0 || lng != 0.0)) { r["lat"] = lat; r["lng"] = lng }
+            }
+            // Best estimates from here on.
+            0x3F9 -> if (d.size >= 6) { put("coolant", d[4] - 48.0, -40.0..150.0); put("oil", d[5] - 48.0, -40.0..170.0) }
+            0x1A1 -> if (d.size >= 4) put("speed", le(d, 2) / 64.0, 0.0..280.0)
+        }
+        return r
+    }
+
+    /** Module names from the car's fault scan (2026-11-13); others stay a number. */
+    private val MODULES = mapOf(
+        0x01 to "Airbag", 0x10 to "Central gateway", 0x12 to "Engine", 0x18 to "Gearbox", 0x20 to "Tyre pressure", 0x29 to "Stability control",
+        0x30 to "Steering", 0x40 to "Body and keys", 0x60 to "Instrument cluster", 0x63 to "Head unit", 0x64 to "Parking sensors", 0x78 to "Climate",
+    )
+
+    /** A module's "I'm awake" message: 0x500 + its number (estimate). Above 0x57F other things follow. */
+    fun awakeModule(id: Int): Int? = if (id in 0x500..0x57F) id - 0x500 else null
+    fun moduleName(m: Int): String = MODULES[m] ?: "Unknown module %02X".format(m)
+}
+
+/**
+ * Is the raw feed on time? KSW's recorder plays frames back about nine times too slowly (2026-12-26): after a minute its
+ * "position" is minutes old. The car's own seconds counter (0x328) must run at the speed of the real clock, else nothing raw is used live.
+ */
+class RawClock {
+    private var first: Pair<Double, Long>? = null
+    private var last: Pair<Double, Long>? = null
+    var rate: Double? = null
+        private set
+
+    fun feed(clockS: Double, atMs: Long) {
+        val l = last
+        if (l == null || clockS < l.first || atMs - l.second > 30_000) { first = clockS to atMs; rate = null }
+        last = clockS to atMs
+        val f = first ?: return
+        if (atMs - f.second >= 8_000) {
+            rate = (clockS - f.first) / ((atMs - f.second) / 1000.0)
+            if (atMs - f.second > 60_000) first = clockS to atMs
+        }
+    }
+
+    fun live(nowMs: Long): Boolean = (last?.let { nowMs - it.second < 30_000 } == true) && rate?.let { it in 0.8..1.25 } == true
+}

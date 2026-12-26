@@ -143,6 +143,9 @@ class CoreLink : ContentProvider() {
             // Parked position (cold start in a garage): hand back to the real GPS, or use it now.
             "unpark" -> main.post { ParkedPosition.stop("Car home: use the real GPS") }
             "park" -> main.post { ParkedPosition.useNow(app) }
+            // The Car page ([CarFeed]): live values, charts, refuels, the awake check.
+            "car" -> out.putString("json", CarFeed.json(arg.orEmpty()))
+            "carDo" -> out.putBoolean("ok", runCatching { CarFeed.act(org.json.JSONObject(arg ?: "{}")) }.getOrDefault(false))
             // Offline POI packs, for Explore: what's there, and one "Download now".
             "packs" -> {
                 val inst = OfflinePacks.installed(app)

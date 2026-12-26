@@ -491,3 +491,12 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .clplace{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.07)}
 .cltx{flex:1;min-width:0;display:flex;flex-direction:column}.cltx b{font-size:22px}.cltx span{font-size:18px;color:#8D9AAB}
 .clquick{display:flex;flex-wrap:wrap;gap:10px;margin-top:auto}
+/* Car app (carapp.js) */
+.cahead{font-size:32px!important;line-height:1.15}.cah{font-size:22px;font-weight:600}
+.caline{display:flex;justify-content:space-between;align-items:baseline;font-size:20px;color:#B6C1CE}.cagauge .caline b{font-family:'Barlow Condensed',sans-serif;font-size:52px;font-weight:600;line-height:1}
+.cagauge{margin-bottom:6px}.cabar{position:relative;height:16px;border-radius:8px;background:rgba(255,255,255,0.1);overflow:hidden}.cabar i{position:absolute;left:0;top:0;bottom:0;border-radius:8px}.cabar u{position:absolute;top:0;bottom:0;width:3px;background:#FFFFFF}
+.castats{display:flex;flex-wrap:wrap;margin:0 0 -10px}.castats .stat{width:25%;min-width:120px;margin-bottom:12px}
+.castrip svg{display:block}.camode{display:flex;flex-wrap:wrap;align-items:baseline;font-size:20px;color:#B6C1CE;padding:6px 0;border-top:1px solid rgba(255,255,255,0.08)}.camode b{color:#E6ECF3;font-size:22px;min-width:170px;margin-right:14px}.camode span{margin-right:18px}.camode.on b{color:#3DDC97}
+.cafill{display:flex;flex-wrap:wrap;margin:0 -12px -12px 0}.cafields,.cakeys{flex:1 1 240px;margin:0 12px 12px 0}.cafield{display:flex;width:100%;justify-content:space-between;align-items:center;height:68px;padding:0 16px;margin-bottom:8px;border-radius:14px;border:2px solid rgba(255,255,255,0.14);background:#0B1017;color:#E6ECF3;font-size:20px}.cafield.on{border-color:#2E8BFF}.cafield b{font-size:30px}.cafield .calc{color:#8D9AAB}
+.cakeys{display:flex;flex-wrap:wrap}.cakeys button{width:31%;margin:0 2% 8px 0;height:68px;border-radius:14px;border:1px solid rgba(255,255,255,0.14);background:#18212D;color:#FFFFFF;font-size:30px;font-weight:600}.casave{width:100%;height:68px;justify-content:center;font-size:24px}
+#carAsk{z-index:8}

@@ -1,0 +1,188 @@
+package com.docunest.dock.home.core.car
+
+import com.docunest.dock.home.core.RouteGeo
+import com.docunest.dock.home.core.Upkeep
+import org.junit.Assert.*
+import org.junit.Test
+
+class CarAppTest {
+    private fun raw(s: String) = CarCodes.decode(CarCodes.raw(CarCodes.bytes(s)!!)!!)
+
+    // ---- Codes: frames recorded on the car, 2026-12-26 ----
+    @Test fun `raw frames of the recording`() {
+        assertEquals(850.0, raw("1D-00-00-00-A5-00-00-08-D9-0C-07-78-80-48-0D-F1")["rpm"]!!, 0.1)
+        val t = raw("1D-00-00-03-F9-00-00-08-B9-F4-82-2E-6C-64-03-6C")
+        assertEquals(60.0, t["coolant"]!!, 0.1); assertEquals(52.0, t["oil"]!!, 0.1)
+        assertNull(CarCodes.raw(CarCodes.bytes("1D-00-00-03-F9-00-00-08-B9")!!))
+    }
+
+    @Test fun `car GPS both hemispheres, made-up place`() {
+        fun le(x: Double) = (x / 90 * (1 shl 30)).toInt().let { v -> (0..3).joinToString("-") { "%02X".format(v shr (8 * it) and 255) } }
+        val p = raw("1D-00-00-03-4A-00-00-08-${le(-8.5)}-${le(41.25)}")
+        assertEquals(-8.5, p["lng"]!!, 1e-6); assertEquals(41.25, p["lat"]!!, 1e-6)
+    }
+
+    @Test fun `controller summary`() {
+        val d = CarCodes.drive(CarCodes.bytes("19-02-78-00-46-00-32-00-5A-07-D0-00-27-00-82-00")!!)!!
+        assertEquals(CarCodes.Drive(632, 90, 2000, 39, 13.0, 7.0), d)
+        assertEquals(-2.5, CarCodes.drive(CarCodes.bytes("19-02-78-00-46-00-32-00-5A-07-D0-00-27-80-19-00")!!)!!.outside, 0.01)
+        assertNull("asleep", CarCodes.drive(CarCodes.bytes("19-00-00-00-00-00-00-00-00-00-00-00-00-00-00-00")!!))
+        assertEquals(CarCodes.Body(false, true, 'P'), CarCodes.body(CarCodes.bytes("10-08-00")!!))
+        assertEquals('R', CarCodes.body(CarCodes.bytes("10-00-06")!!)!!.gear)
+    }
+
+    @Test fun `awake modules`() {
+        assertEquals("Central gateway", CarCodes.moduleName(CarCodes.awakeModule(0x510)!!))
+        assertNull(CarCodes.awakeModule(0x580)); assertNull(CarCodes.awakeModule(0x3F9))
+    }
+
+    @Test fun `the recorder's slow playback is never live`() {
+        val slow = RawClock(); for (i in 0..20) slow.feed(1000.0 + i * 2, i * 18_000L)
+        assertFalse(slow.live(20 * 18_000L))
+        val good = RawClock(); for (i in 0..20) good.feed(1000.0 + i, i * 1000L)
+        assertTrue(good.live(20_000)); assertFalse("stopped", good.live(60_000))
+    }
+
+    // ---- Engine ----
+    private val e = EngineModel()
+    @Test fun `fuel use is believable`() {
+        assertEquals(0.6, e.step(0.0, 850.0, 0.0, 0.0, 1900.0, false).lph, 0.15)
+        assertEquals(5.0, e.step(100.0, 2000.0, 0.0, 0.0, 1900.0, false).lph, 1.0)
+        assertTrue(e.step(90.0, 2000.0, 0.0, 0.0, 3500.0, true).lph > 7.0)
+        assertEquals("downhill, foot off", 0.0, e.step(80.0, 1800.0, 0.0, -0.08, 1900.0, false).lph, 0.0)
+        assertTrue(e.step(80.0, 2500.0, 0.0, 0.08, 3500.0, true).loadPct > 60)
+        assertEquals(0.0, e.step(0.0, 0.0, 0.0, 0.0, 1900.0, false).lph, 0.0)
+    }
+
+    @Test fun `warms up in minutes of driving, slowly at idle, never says too hot from an estimate`() {
+        val h = Heat(); h.restore(10.0, 10.0, 0.0, 10.0)
+        repeat(3 * 60) { h.step(1.0, true, 5.0, 35.0, 10.0) }; assertFalse(h.ready)
+        repeat(17 * 60) { h.step(1.0, true, 5.0, 35.0, 10.0) }; assertTrue(h.ready)
+        assertEquals(Heat.Hot.UNKNOWN, h.hot)
+        val i = Heat(); i.restore(10.0, 10.0, 0.0, 10.0); repeat(10 * 60) { i.step(1.0, true, 0.6, 10.0, 10.0) }; assertFalse(i.ready)
+        h.step(1.0, true, 5.0, 35.0, 10.0, 119.0, 120.0); assertEquals(Heat.Hot.STOP, h.hot)
+        h.step(1.0, true, 5.0, 35.0, 10.0, 92.0, 100.0); assertEquals(Heat.Hot.NO, h.hot)
+        h.restore(90.0, 95.0, 12 * 3600.0, 10.0); assertEquals(10.0, h.oil, 1.0)
+    }
+
+    @Test fun `turbo cools down after a hard climb, not after town`() {
+        val h = Heat(); repeat(300) { h.step(1.0, true, 14.0, 85.0, 20.0) }
+        val s = h.cooldownS(); assertTrue("$s", s in 50..120)
+        repeat(s + 5) { h.step(1.0, true, 0.6, 5.0, 20.0) }; assertEquals(0, h.cooldownS())
+        val town = Heat(); repeat(600) { town.step(1.0, true, 3.0, 25.0, 20.0) }; assertEquals(0, town.cooldownS())
+    }
+
+    @Test fun `score`() {
+        val s = DriveScore(); repeat(600) { s.step(1.0, 80.0, 0.3, 1800.0, false) }; assertEquals(100.0, s.now, 0.1)
+        repeat(4) { s.step(1.0, 60.0, -6.0, 1800.0, false) }; assertTrue(s.now < 40)
+        repeat(900) { s.step(1.0, 80.0, 0.0, 1800.0, false) }; assertTrue(s.now > 90)
+        assertTrue(s.trip!! < 100)
+    }
+
+    @Test fun `slope from GPS height`() {
+        val m = Motion(); var g = 0.0
+        for (i in 0..40) { m.move(25.0); g = m.grade(100 + i * 25 * 0.06 + if (i % 2 == 0) 2 else -2) }
+        assertEquals(0.06, g, 0.015)
+    }
+
+    // ---- Fuel ----
+    private fun RefuelDetector.run(n: Int, fuel: (Int) -> Int, v: Double) = (0 until n).mapNotNull { feed(fuel(it), v) }.lastOrNull()
+
+    @Test fun `refuel with the unit off at the pump`() {
+        val a = RefuelDetector(); assertNull(a.run(600, { 20 + it % 3 - 1 }, 90.0)); assertNull(a.run(30, { 20 }, 0.0))
+        val b = RefuelDetector(a.keep) // power off, on
+        val r = b.run(20, { 52 }, 0.0)!!; assertEquals(32.0, r.litres, 0.6)
+        // Driving off for half a minute and stopping again isn't a second refuel.
+        assertNull(b.run(30, { 52 }, 40.0)); assertNull(b.run(60, { 52 }, 0.0))
+    }
+
+    @Test fun `slosh, a slope and traffic lights aren't refuels`() {
+        val a = RefuelDetector()
+        repeat(20) { i -> assertNull(a.run(200, { 30 + (it / 5) % 5 - 2 }, 60.0)); assertNull(a.run(40, { 30 + i % 3 }, 0.0)) }
+        assertNull("no level known yet", RefuelDetector().run(60, { 40 }, 0.0))
+        assertNull("no data", a.run(60, { 0 }, 0.0))
+    }
+
+    @Test fun sums() {
+        assertEquals(1.6, FuelMath.solve(40.0, null, 64.0, 38.0).price!!, 1e-9)
+        assertEquals(40.0, FuelMath.solve(null, 1.6, 64.0, 38.0).litres!!, 1e-9)
+        assertEquals(64.0, FuelMath.solve(40.0, 1.6, null, null).total!!, 1e-9)
+        FuelMath.solve(null, 1.5, null, 30.0).let { assertEquals(45.0, it.total!!, 1e-9); assertTrue(it.guessed) }
+        assertNull(FuelMath.solve(null, 1.5, null, null).total)
+    }
+
+    @Test fun `fuel book keeps, grows and answers`() {
+        val b = FuelBook(null)
+        assertTrue(b.refuel(RefuelDetector.Refuel(10.0, 30.0), "1", 1000, 0.0, null, null))
+        assertTrue(b.refuel(RefuelDetector.Refuel(10.0, 50.0), "1", 2000, 0.0, null, null)); assertFalse(b.refuel(RefuelDetector.Refuel(10.0, 50.0), "1", 3000, 0.0, null, null))
+        assertEquals(40.0, b.asking()!!.getDouble("gaugeL"), 0.0)
+        assertTrue(b.fill(1000, null, 1.5, 60.0)); assertNull(b.asking())
+        assertTrue(b.refuel(RefuelDetector.Refuel(15.0, 45.0), "7", 9000, 500.0, null, null))
+        val c = FuelBook(b.toString()); assertEquals(7.0, c.find(9000)!!.getDouble("per100"), 1e-9)
+        assertTrue(c.answer(9000, "no")); assertEquals(1, c.newestFirst(9).length())
+    }
+
+    // ---- Position ----
+    private class Sim(val logic: BackupLogic = BackupLogic()) { var t = 100_000L; var real = 0L; var acc = 5f; val seen = mutableListOf<BackupLogic.State>()
+        fun run(s: Int, fix: Boolean, car: Boolean = false, can: Boolean = true, err: Double = 20.0) = repeat(s) { t += 1000; if (fix) real = t; seen += logic.tick(t, real, acc, car, can, err) } }
+
+    @Test fun `tunnel - estimate, look for the sky, hand back`() {
+        val s = Sim(); s.run(20, true); assertEquals(BackupLogic.State.REAL, s.logic.state)
+        s.run(8, false); assertEquals(BackupLogic.State.TUNNEL, s.logic.state)
+        s.run(60, false); assertTrue(BackupLogic.State.LOOKING in s.seen)
+        while (s.logic.state != BackupLogic.State.LOOKING) s.run(1, false)
+        s.run(2, true); assertEquals(BackupLogic.State.REAL, s.logic.state)
+    }
+
+    @Test fun `the car's GPS ranks above the estimate, and helps when the unit's is rough`() {
+        val s = Sim(); s.run(10, true); s.acc = 90f
+        s.run(10, true, car = true); assertEquals(BackupLogic.State.CAR, s.logic.state)
+        val r = Sim(); r.run(10, true); r.run(8, false); r.run(1, false, car = true); assertEquals(BackupLogic.State.CAR, r.logic.state)
+    }
+
+    @Test fun `a short gap, no direction, and too long`() {
+        val s = Sim(); s.run(10, true); s.run(5, false); s.run(1, true); assertFalse(BackupLogic.State.TUNNEL in s.seen)
+        s.run(30, false, can = false); assertEquals(BackupLogic.State.REAL, s.logic.state)
+        val l = Sim(); l.run(10, true); l.run(10, false); l.run(1, false, err = 700.0); assertEquals(BackupLogic.State.REAL, l.logic.state)
+        l.run(60, false); assertEquals("gave up until a real fix", BackupLogic.State.REAL, l.logic.state)
+    }
+
+    @Test fun `along a bent route, and straight without one`() {
+        val la = doubleArrayOf(40.0, 40.02, 40.02); val ln = doubleArrayOf(-4.0, -4.0, -3.97); val cum = RouteGeo.cumulative(la, ln)
+        val r = Reckon(40.01, -4.0, 2.0, 10.0, la, ln, cum); assertTrue(r.onRoute)
+        val p = r.move(2112.0) // 1112 m north to the bend, 1000 m east
+        assertEquals(40.02, p.lat, 1e-4); assertEquals(0.0, RouteGeo.distM(p.lat, p.lng, 40.02, -4.0 + 1000 / (111_195 * Math.cos(Math.toRadians(40.02)))), 15.0); assertEquals(90.0, p.bearing, 2.0)
+        assertFalse("other direction", Reckon(40.01, -4.0, 180.0, 10.0, la, ln, cum).onRoute)
+        val f = Reckon(40.0, -4.0, 90.0, 10.0).move(1000.0); assertEquals(1000.0, RouteGeo.distM(40.0, -4.0, f.lat, f.lng), 5.0); assertTrue(f.errorM > 200)
+    }
+
+    @Test fun `fuel test - totals, averages, a restart half-way`() {
+        var b = BurnTest("Sport", 1, 40.0)
+        fun half(from: Int) = repeat(1800) { b.step(1.0, 25.0, 6.0, 30.0, 40.0 - (from + it) / 600, 6.4, 100.0 + from / 18) }
+        half(0); b = BurnTest.load(b.save())!!; half(1800)
+        val r = b.json(); assertEquals(90.0, r.getDouble("km"), 0.1); assertEquals(60.0, r.getDouble("min"), 0.1); assertEquals(30.0, r.getDouble("load"), 0.1)
+        assertEquals(6.0, r.getJSONObject("est").getDouble("litres"), 0.05); assertEquals(100.0, r.getJSONObject("est").getDouble("mlMin"), 1.0)
+        assertEquals(5.0, r.getJSONObject("gauge").getDouble("litres"), 0.01); assertTrue(r.getJSONObject("gauge").getBoolean("ok")); assertEquals(100.0, r.getDouble("climb"), 0.1)
+        assertTrue(r.getJSONArray("points").length() in 150..401)
+        BurnTest("Eco Pro", 1, null).json() // nothing known yet: no crash
+    }
+
+    // ---- History, clock ----
+    @Test fun history() {
+        val r = CarHistory.Row(5000, 88.0, 1900.0, 34.0, 5.25, 90.0, 92.0, false, 97.0, "Eco Pro", 0.122)
+        assertEquals(r, CarHistory.parse(CarHistory.line(r))); assertNull(CarHistory.parse("half a li"))
+        val rows = (0 until 1000).map { r.copy(at = it * 5000L, km = 0.125, lph = 5.0) } + r.copy(at = 9_000_000L)
+        val c = CarHistory.chart(rows); assertTrue(c.getJSONArray("t").length() in 100..245); assertEquals(c.getJSONArray("t").length(), c.getJSONArray("oil").length())
+        assertEquals(5.5, CarHistory.modes(rows).getJSONObject(0).getDouble("per100"), 0.1)
+    }
+
+    @Test fun `the car's clock`() {
+        val h = 3_600_000L; val saved = Upkeep.FLOOR + 10 * 24 * h; val bad = 1_700_000_000_000L
+        assertEquals(saved + 9 * h, Upkeep.carTime(saved, saved, saved + 9 * h, false))
+        assertEquals("unit starts in 2023", saved + h, Upkeep.carTime(bad, saved, saved + h, false))
+        assertNull("the unit's own default", Upkeep.carTime(saved, saved, bad, false))
+        assertNull("GPS or web knows better", Upkeep.carTime(saved, saved, saved + h, true))
+        assertNull("years ahead", Upkeep.carTime(saved, saved, saved + 400 * 24 * h, false))
+        assertNull("right already", Upkeep.carTime(saved + h, saved, saved + h + 5000, false))
+    }
+}

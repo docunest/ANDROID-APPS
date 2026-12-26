@@ -1031,6 +1031,20 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
             }
         }
 
+        /** The Car page (core/CarFeed): [what] = "" (live), "chart <minutes>", "modes", "fuel", "burn", "awake". Its answer comes to CarApp.on. */
+        @JavascriptInterface
+        fun car(what: String) {
+            radioIo.post {
+                val json = DockLink.call(this@HomeActivity, "car", what)?.getString("json") ?: "null"
+                main.post { web.evaluateJavascript("window.CarApp && CarApp.on(" + JSONObject.quote(json) + ")", null) }
+            }
+        }
+
+        @JavascriptInterface
+        fun carDo(json: String) {
+            radioIo.post { val ok = DockLink.call(this@HomeActivity, "carDo", json)?.getBoolean("ok"); HomeLog.add("CARAPP", "$json: $ok") }
+        }
+
         /** The Wi-Fi page's buttons: "join <name>", "kick", "reset", "auto" (Dock's WifiPage). */
         @JavascriptInterface
         fun wifiDo(what: String) {

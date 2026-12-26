@@ -133,6 +133,8 @@ To remove Dock for good: uninstall it; nothing else to do.
 - **Updates and restart** (Apps; `updates.js`, `core/OwnApps.kt`/`HomeScreen.kt`): our apps with versions, install now, restart
   Car home or the unit, choose the HOME screen. Car home's HOME entry (alias `.Launcher`) is off until chosen; Android closes
   Car home when it's switched, Dock opens it again. Not up within 3 min of a start → the launcher before goes back.
+- **Car** (Apps; `carapp.js`, `core/CarFeed.kt`): warm-up, turbo cool-down, charts, driving score, refuels, fuel test, GPS backup, what keeps
+  the car awake. What's measured and what's estimated: `../docs/CAR-APP.md`.
 - **Frozen apps** (❄ in the task manager; `core/Freezer.kt`): switched off in Android, still in Apps; opening one switches it
   on, it freezes again when unused and at the next start. `Frozen.wake` before every start of another app.
 - **Waze closed or crashed**: noticed within ~20 s (`Embed.check`; thrown to the main screen: put back at once) and started again, at most 4 times in 10 min.

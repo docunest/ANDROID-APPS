@@ -1,0 +1,109 @@
+package com.docunest.dock.home.core.car
+
+import com.docunest.dock.home.core.RouteGeo
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * Which position the apps get when the unit's GPS is missing or worse than [GOOD_M] (owner, 2026-12-26):
+ * the unit's GPS → the car's own GPS → worked out from speed and route (tunnels) → last saved one (ParkedPosition, cold start only).
+ * While we give a position Android pauses the real chip, so every [HOLD_MS] it gets [LOOK_MS] to show itself. Pure, once a second.
+ */
+class BackupLogic {
+    enum class State { REAL, CAR, TUNNEL, LOOKING }
+
+    var state = State.REAL; private set
+    var why = "The unit's GPS"; private set
+    private var badSince = -1L
+    private var since = 0L
+    private var startedAt = 0L
+    private var before = State.REAL
+    /** Gave up: wait for one good real fix before helping again. */
+    private var tired = false
+
+    /** [realAt]: when the last real fix came (same clock as [t]); [canReckon]: known start, direction and speed, moving. */
+    fun tick(t: Long, realAt: Long, realAcc: Float?, carGps: Boolean, canReckon: Boolean, errorM: Double): State {
+        val good = realAt > 0 && t - realAt <= FRESH_MS && (realAcc ?: 999f) <= GOOD_M
+        when (state) {
+            State.REAL -> {
+                if (good) { badSince = -1; tired = false; why = "The unit's GPS"; return state }
+                if (badSince < 0) badSince = t
+                if (t - badSince < WAIT_MS || realAt == 0L && !carGps) return state
+                if (carGps) begin(State.CAR, t, "The car's own GPS") else if (canReckon && !tired) begin(State.TUNNEL, t, "No GPS: from speed and route")
+            }
+            State.CAR, State.TUNNEL -> {
+                if (state == State.TUNNEL && carGps) return enter(State.CAR, t, "The car's own GPS")
+                if (state == State.CAR && !carGps) return if (canReckon) enter(State.TUNNEL, t, "No GPS: from speed and route") else stop("The car's GPS stopped")
+                if (state == State.TUNNEL && (errorM > MAX_ERROR_M || t - startedAt > MAX_MS)) { tired = true; return stop("Too long without GPS to be sure") }
+                if (state == State.TUNNEL && !canReckon) { tired = true; return stop("No speed or direction any more") }
+                if (t - since >= HOLD_MS) { before = state; enter(State.LOOKING, t, "Looking for the unit's GPS…") }
+            }
+            State.LOOKING -> when {
+                realAt > since && (good || before == State.TUNNEL) -> stop("The unit's GPS is back")
+                t - since >= LOOK_MS -> enter(before, t, if (before == State.CAR) "The car's own GPS" else "No GPS: from speed and route")
+            }
+        }
+        return state
+    }
+
+    private fun begin(s: State, t: Long, w: String) { startedAt = t; enter(s, t, w) }
+    private fun enter(s: State, t: Long, w: String): State { state = s; since = t; why = w; return s }
+    fun stop(w: String): State { state = State.REAL; badSince = -1; why = w; return state }
+
+    companion object {
+        const val GOOD_M = 50f
+        const val FRESH_MS = 3_500L
+        const val WAIT_MS = 3_000L
+        const val HOLD_MS = 20_000L
+        const val LOOK_MS = 5_000L
+        const val MAX_ERROR_M = 600.0
+        const val MAX_MS = 15 * 60_000L
+    }
+}
+
+/** Moves on from the last good fix: along the route when the car was on it, else straight ahead (only a short way). */
+class Reckon(private var lat: Double, private var lng: Double, private var bearing: Double, private val acc: Double,
+             private val rLat: DoubleArray? = null, private val rLng: DoubleArray? = null, private val cum: DoubleArray? = null) {
+    data class At(val lat: Double, val lng: Double, val bearing: Double, val errorM: Double)
+
+    private var along = -1.0
+    var gone = 0.0; private set
+    val onRoute get() = along >= 0
+
+    init {
+        if (rLat != null && rLng != null && cum != null && rLat.size > 1) {
+            val p = RouteGeo.project(rLat, rLng, cum, lat, lng)
+            if (p.off < 60 && turn(course(p.along), bearing) < 60) along = p.along
+        }
+    }
+
+    private fun course(m: Double): Double {
+        val a = RouteGeo.pointAt(rLat!!, rLng!!, cum!!, m - 5); val b = RouteGeo.pointAt(rLat, rLng, cum, m + 15)
+        return bearingOf(a.first, a.second, b.first, b.second)
+    }
+
+    fun move(m: Double): At {
+        gone += m
+        if (along >= 0) {
+            along += m
+            if (along < cum!!.last()) {
+                val p = RouteGeo.pointAt(rLat!!, rLng!!, cum, along)
+                lat = p.first; lng = p.second; bearing = course(along)
+            }
+        } else {
+            val r = Math.toRadians(bearing)
+            lat += m * cos(r) / 111_195
+            lng += m * sin(r) / (111_195 * cos(Math.toRadians(lat)))
+        }
+        return now()
+    }
+
+    fun now() = At(lat, lng, bearing, acc + gone * if (along >= 0) 0.03 else 0.25)
+
+    companion object {
+        fun bearingOf(aLat: Double, aLng: Double, bLat: Double, bLng: Double): Double =
+            (Math.toDegrees(kotlin.math.atan2((bLng - aLng) * cos(Math.toRadians(aLat)), bLat - aLat)) + 360) % 360
+        fun turn(a: Double, b: Double): Double = abs((a - b + 540) % 360 - 180)
+    }
+}
