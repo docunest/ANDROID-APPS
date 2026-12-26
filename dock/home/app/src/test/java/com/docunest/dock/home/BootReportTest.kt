@@ -39,4 +39,10 @@ class BootReportTest {
             "1 (init) S 0 0 0 0 -1 0 0 0 0 0 30 10 0 0 20 0 1 0 1 0\n900 (system_server) S 1 0 0 0 -1 0 0 0 0 0 250 70 0 0 20 0 1 0 610 0\n"
         assertEquals(listOf("system_server 3.2 s CPU (started 6.1 s)", "init 0.4 s CPU (started 0.0 s)"), BootTrace.cpuHogs(ps))
     }
+
+    @Test fun kernelSilencesThroughColourCodesAndWithoutAuditNoise() {
+        val e = "\u001B"
+        val d = "$e[32m[    1.000000] $e[0mmmc0: ready\n$e[32m[    4.000000] $e[33minit$e[0m: second stage\n[    6.000000] audit: audit_lost=5\n[    6.500000] x\n"
+        assertEquals(listOf("3.0 s before 4.0 s: init: second stage", "2.5 s before 6.5 s: x"), BootTrace.gaps(d))
+    }
 }

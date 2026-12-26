@@ -33,6 +33,8 @@ object CoreTrace {
         val app = context.applicationContext
         // The kernel keeps only 128 KB of its log (CONFIG_LOG_BUF_SHIFT=17): copy it right now, before the boot's lines are gone.
         Thread { Root.run("(dmesg > $EARLY 2>&1) </dev/null >/dev/null 2>&1 &") }.start()
+        ready("Car home's background part")
+        Thread({ runCatching { timeline() } }, "boot-timeline").apply { priority = Thread.MIN_PRIORITY }.start()
         Thread { runCatching { report(app) }.onFailure { DebugLog.log("BOOT", "report failed: ${it.javaClass.simpleName} ${it.message}") } }.start()
     }
 
@@ -57,13 +59,13 @@ object CoreTrace {
         // 3 min after power-on, at the lowest priority: at 50 s its log read took 14.8 s and every root command waited behind it
         // (2026-12-26: Waze's window check 6 s, the unit's own service 13 s). The boot's lines are still in the 4 MB buffer then.
         Thread.sleep((180_000 - SystemClock.elapsedRealtime()).coerceIn(0, 180_000))
-        val events = sh("logcat -b events -v uptime -d | grep -E 'boot_progress|sf_stop_bootanim|wm_boot_animation_done|am_proc_start' | head -400")
+        val events = sh("logcat -b events -v monotonic -d | grep -E 'boot_progress|sf_stop_bootanim|wm_boot_animation_done|am_proc_start' | head -400")
         val init = Root.output("getprop ro.boottime.init")?.trim()?.toLongOrNull()
         val props = sh("getprop | grep 'ro.boottime[.]'")
         val early = sh("cat $EARLY; rm -f $EARLY")
         val dmesg = early.lineSequence().filter { Regex("took [0-9]+ms|init second stage|init first stage|Run /init|Freeing unused kernel").containsMatchIn(it) }.joinToString("\n")
             .ifEmpty { "" } + "\n" + sh("dmesg 2>/dev/null | grep -E 'took [0-9]+ms|init second stage|init first stage|Run /init|Freeing unused kernel' | head -300")
-        val sys = sh("logcat -b main,system -v uptime -d | grep -E 'SystemServerTiming|Zygote *: (Preloading|end preload)|BootAnimation|PackageManager: (Finished scanning|Time to scan)|System now ready|Boot completed' | head -400")
+        val sys = sh("logcat -b main,system -v monotonic -d | grep -E 'SystemServerTiming|Zygote *: (Preloading|end preload)|BootAnimation|PackageManager: (Finished scanning|Time to scan)|System now ready|Boot completed' | head -400")
         val scripts = sh("ps -A -o PID,TIME,ARGS | grep -E '[.]sh|wits|ksw|txz' | grep -v grep | head -40; getprop | grep -E 'init[.]svc[.].*(wits|ksw|txz|factory|ota)' | head -40")
         runCatching {
             val dir = java.io.File(app.filesDir, "boot").apply { mkdirs() }
@@ -87,6 +89,18 @@ object CoreTrace {
             java.io.File(dir, "${System.currentTimeMillis()}-kernel.txt").writeText(kernel + "\n== bootchart proc_ps\n" + chart.takeLast(400_000) + "\n== power\n" + power)
             dir.listFiles { f -> f.name.endsWith("-kernel.txt") }?.sortedBy { it.name }?.dropLast(3)?.forEach { it.delete() }
         }
+        val readers = sh("for d in /proc/[0-9]*; do r=\$(grep read_bytes \$d/io 2>/dev/null); [ -n \"\$r\" ] && echo \$(( \${r#*: } / 1048576 )) \$(cat \$d/comm 2>/dev/null); done | sort -rn | head -12")
+        if (readers.isNotBlank()) DebugLog.log("BOOT", "read the most from the disk since power-on (MB): " + readers.lines().filter { it.isNotBlank() }.joinToString(", ") { it.trim() }.take(1500))
+        val k = BootTrace.plain(kernel)
+        DebugLog.log("BOOT", "kernel facts: " + listOfNotNull(
+            Regex("""Coldboot took ([\d.]+) seconds""").find(k)?.let { "device setup (coldboot) ${it.groupValues[1]} s" },
+            Regex("""\[\s*(\d+\.\d+)\] init: init first stage""").find(k)?.let { "init started ${it.groupValues[1]} s" },
+            "security warnings ${Regex("avc: denied").findAll(k).count()} (+${Regex("""audit_lost=(\d+)""").findAll(k).lastOrNull()?.groupValues?.get(1) ?: 0} dropped)",
+            "Wi-Fi driver errors ${Regex("""wlan: \[E """).findAll(k).count()}" + (Regex("""\[\s*(\d+\.\d+)\][^\n]*wlan[^\n]*fatal""").find(k)?.let { ", fatal event at ${it.groupValues[1]} s" } ?: ""),
+            "kernel log reaches ${Regex("""\[\s*(\d+\.\d+)\]""").findAll(k).lastOrNull()?.groupValues?.get(1) ?: "?"} s",
+        ).joinToString(" · "))
+        // The whole Android log of this boot, for a closer look later (kept 3 boots, files/boot/).
+        sh("logcat -b all -v monotonic -d | (gzip -c 2>/dev/null || cat) > ${app.filesDir}/boot/${System.currentTimeMillis()}-logcat.gz; ls -t ${app.filesDir}/boot/*-logcat.gz | tail -n +4 | xargs rm -f")
         DebugLog.log("BOOT", "kernel: " + power.lines().filter { it.isNotBlank() }.joinToString(" · ").take(800))
         BootTrace.gaps(kernel).takeIf { it.isNotEmpty() }?.let { DebugLog.log("BOOT", "kernel's longest waits: " + it.joinToString(" | ").take(3500)) }
         BootTrace.cpuHogs(chart).takeIf { it.isNotEmpty() }?.let { DebugLog.log("BOOT", "bootchart, most CPU during the boot: " + it.joinToString(", ").take(3500)) }
@@ -95,5 +109,70 @@ object CoreTrace {
         if (charts < 3) { Root.run("mkdir -p /data/bootchart", "touch /data/bootchart/enabled", "setprop persist.logd.size 4M"); sp.edit().putInt("bootcharts", charts + 1).apply()
             DebugLog.log("BOOT", "bootchart on for the next power-on (${charts + 1} of 3), log buffer 4 MB") }
         else Root.run("rm -f /data/bootchart/enabled")
+    }
+
+    /** One of Car home's own start steps: logged when it took over 50 ms during the start. */
+    inline fun step(name: String, block: () -> Unit) {
+        val t = SystemClock.uptimeMillis(); block(); val ms = SystemClock.uptimeMillis() - t
+        if (ms > 50 && SystemClock.elapsedRealtime() < BootTrace.WINDOW_MS) DebugLog.log("BOOT", "Car home's start: $name took $ms ms")
+    }
+
+    // ---- Ready times and the boot timeline (owner, 2026-12-26: "add more logs to boot!!!") ----
+    private val ready = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** The first time since power-on that [what] happened (Wi-Fi, internet, GPS fix, phone on Bluetooth, Waze's map…). */
+    fun ready(what: String) {
+        val t = SystemClock.elapsedRealtime()
+        if (t < BootTrace.WINDOW_MS) ready.putIfAbsent(what, t)
+    }
+
+    /** Hooks on the log: the moments that matter, as they're logged anyway. */
+    fun onLog(tag: String, msg: String) {
+        if (SystemClock.elapsedRealtime() > BootTrace.WINDOW_MS) return
+        when {
+            tag == "WIFI" && msg.startsWith("connection:") && msg.contains("→ connected") -> ready("Wi-Fi connected")
+            tag == "WIFI" && msg.startsWith("internet:") && msg.contains("→ works") -> ready("internet works")
+            tag == "AUTO" && msg.startsWith("judge:") && msg.contains("→ OK") -> ready("GPS fix")
+            tag == "BT" && msg.startsWith("phone:") && !msg.substringAfter("→").contains("none") && !msg.substringAfter("→").contains("module") -> ready("phone on Bluetooth")
+            tag == "HOME" && msg.contains("map shown at") -> ready("Waze's map")
+            tag == "HOME" && msg.contains("page drawn") -> ready("Car home's page")
+            tag == "TRIP" && msg.startsWith("Waze destination:") -> ready("Waze's destination")
+            tag == "BOOT" && msg.startsWith("screen host started early") -> ready("screen host")
+        }
+    }
+
+    /**
+     * Every 3 s from the background part's start to 2 min after power-on: CPU (and how much of it was waiting for the disk),
+     * the disk's reading and writing, free memory and the 3 processes that used the most CPU in those 3 s. One line each.
+     */
+    private fun timeline() {
+        var prevCpu: LongArray? = null; var prevDisk: LongArray? = null; var prevTicks = HashMap<Int, Long>()
+        while (SystemClock.elapsedRealtime() < 120_000) {
+            val stat = runCatching { java.io.File("/proc/stat").readText() }.getOrNull()
+            val cpu = stat?.lineSequence()?.firstOrNull { it.startsWith("cpu ") }?.trim()?.split(Regex("\\s+"))?.drop(1)?.mapNotNull { it.toLongOrNull() }?.toLongArray()
+            val disk = runCatching { java.io.File("/proc/diskstats").readLines() }.getOrNull()?.firstOrNull { it.contains(" mmcblk0 ") }
+                ?.trim()?.split(Regex("\\s+"))?.let { f -> longArrayOf(f[5].toLong(), f[9].toLong()) } // sectors read, written
+            val free = runCatching { Regex("""MemAvailable:\s+(\d+)""").find(java.io.File("/proc/meminfo").readText())?.groupValues?.get(1)?.toLong()?.div(1024) }.getOrNull()
+            val ticks = HashMap<Int, Long>(); val names = HashMap<Int, String>()
+            java.io.File("/proc").list()?.forEach { d ->
+                val pid = d.toIntOrNull() ?: return@forEach
+                val s = runCatching { java.io.File("/proc/$pid/stat").readText() }.getOrNull() ?: return@forEach
+                val f = s.substringAfterLast(") ", "").split(' ')
+                if (f.size > 12) { ticks[pid] = (f[11].toLongOrNull() ?: 0) + (f[12].toLongOrNull() ?: 0); names[pid] = s.substringAfter('(').substringBeforeLast(')') }
+            }
+            val pc = prevCpu; val pd = prevDisk
+            if (pc != null && cpu != null && cpu.size >= 5) {
+                val total = (0 until minOf(8, cpu.size)).sumOf { cpu[it] - pc[it] }.coerceAtLeast(1)
+                val idle = cpu[3] - pc[3]; val io = cpu[4] - pc[4]
+                val top = ticks.mapNotNull { (p, t) -> prevTicks[p]?.let { p to t - it } }.filter { it.second > 0 }.sortedByDescending { it.second }.take(3)
+                    .joinToString(", ") { (p, t) -> "${names[p] ?: p} %.1f s".format(java.util.Locale.US, t / 100.0) }
+                val dr = if (pd != null && disk != null) "disk read %.1f MB/s, write %.1f MB/s".format(java.util.Locale.US, (disk[0] - pd[0]) * 512 / 3e6, (disk[1] - pd[1]) * 512 / 3e6) else "disk ?"
+                DebugLog.log("BOOT", "at ${BootTrace.at()}: CPU ${100 - 100 * (idle + io) / total} % (waiting for the disk ${100 * io / total} %) · $dr · ${free ?: "?"} MB free · top: ${top.ifEmpty { "?" }}")
+            }
+            prevCpu = cpu; prevDisk = disk; prevTicks = ticks
+            Thread.sleep(3_000)
+        }
+        val r = ready.entries.sortedBy { it.value }.joinToString(" · ") { "${it.key} ${BootTrace.at(it.value)}" }
+        DebugLog.log("BOOT", "ready after power-on: ${r.ifEmpty { "nothing yet" }}")
     }
 }

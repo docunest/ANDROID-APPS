@@ -85,33 +85,33 @@ class CoreService : Service() {
         CoreTrace.started(this)
         AdbShell.init(this)
         AdbShell.warmUp()
-        Upkeep.start(this)
-        DebugRemote.start(this)
+        CoreTrace.step("Upkeep.start") { Upkeep.start(this) }
+        CoreTrace.step("DebugRemote.start") { DebugRemote.start(this) }
         // No root yet? Still scan what an app may read, a minute after start.
         main.postDelayed({ if (Diagnostics.lastRun == "never" && !Diagnostics.running) Diagnostics.runAsync(this) }, maxOf(60_000L, 3 * 60_000L + 30_000L - android.os.SystemClock.elapsedRealtime()))
-        Sync.init(this)
+        CoreTrace.step("Sync.init") { Sync.init(this) }
         Sync.onNewLinks = { if (Settings.canDrawOverlays(this)) showCard(it) else notifyNew(it) }
-        Sync.start(this)
+        CoreTrace.step("Sync.start") { Sync.start(this) }
         registerWakeups()
         Updater.checkSoon(this, force = true)
         main.postDelayed(updateLoop, 30_000) // root isn't there at the very start
         main.postDelayed({ Thread { HomeScreen.watch(applicationContext) }.start() }, 3 * 60_000L)
         main.postDelayed({ Updater.post { Freezer.tick(applicationContext); runCatching { UnitMusic.quiet() }; runCatching { Calls.ownPage(applicationContext) } } }, 45_000L) // the root link needs a moment after a start
         main.post(locationLoop)
-        Trip.init(this)
+        CoreTrace.step("Trip.init") { Trip.init(this) }
         main.postDelayed(tripLoop, 3000)
         // Police reports from Waze's log → flashing screen edges.
-        Police.start(this)
+        CoreTrace.step("Police.start") { Police.start(this) }
         policeFlash = PoliceFlash(this, wm).also { it.start() }
         FixHistory.resetBrokenStatsOnce(this)
-        GpsWatch.start(this)
-        ParkedPosition.start(this)
-        AutoDoctor.start(this)
-        WifiDoctor.start(this)
-        WifiRegion.start(this)
-        LoadWatch.start()
-        HomeButton.start(this)
-        Calls.start(this)
+        CoreTrace.step("GpsWatch.start") { GpsWatch.start(this) }
+        CoreTrace.step("ParkedPosition.start") { ParkedPosition.start(this) }
+        CoreTrace.step("AutoDoctor.start") { AutoDoctor.start(this) }
+        CoreTrace.step("WifiDoctor.start") { WifiDoctor.start(this) }
+        CoreTrace.step("WifiRegion.start") { WifiRegion.start(this) }
+        CoreTrace.step("LoadWatch.start") { LoadWatch.start() }
+        CoreTrace.step("HomeButton.start") { HomeButton.start(this) }
+        CoreTrace.step("Calls.start") { Calls.start(this) }
         main.post(levelLoop)
         // Overlay, location in the background, and the early start at power-on: ours to grant with root.
         Thread({

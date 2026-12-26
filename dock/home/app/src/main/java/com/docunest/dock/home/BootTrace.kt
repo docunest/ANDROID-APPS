@@ -53,7 +53,7 @@ object BootTrace {
 
     /** "Command 'x' action=y took 1234ms" from the kernel log (init): the slowest, "x 1.2 s". */
     fun slowInit(dmesg: String, n: Int = 8): List<String> =
-        Regex("""Command '([^']+)'[^\n]*?took (\d+)ms""").findAll(dmesg).map { it.groupValues[1].take(90) to it.groupValues[2].toLong() }
+        Regex("""Command '([^']+)'[^\n]*?took (\d+)ms""").findAll(plain(dmesg)).map { it.groupValues[1].take(90) to it.groupValues[2].toLong() }
             .filter { it.second >= SLOW_MS }.sortedByDescending { it.second }.take(n).map { "${it.first} ${at(it.second)}" }.toList()
 
     /** "SystemServerTiming: StartX took to complete: 1234ms" (Android's system services): the slowest. */
@@ -77,11 +77,15 @@ object BootTrace {
         Regex("""^\s*(\d+\.\d+)\s.*?(?:wm_boot_animation_done|sf_stop_bootanim)""", RegexOption.MULTILINE).find(events)?.groupValues?.get(1)?.toDouble()
 
     /** The kernel's longest silences: between two lines of its log "[   12.345678] …", "4.1 s before: <line>". */
+    /** The kernel log without its colour codes (this unit prints them). */
+    fun plain(s: String) = s.replace(Regex("\u001B?\\[[0-9;]*m"), "")
+
     fun gaps(dmesg: String, n: Int = 8): List<String> {
         val rx = Regex("""^\[\s*(\d+\.\d+)\]\s?(.*)$""")
         var prev: Double? = null
         val out = ArrayList<Pair<Double, String>>()
-        for (l in dmesg.lineSequence()) {
+        for (l in plain(dmesg).lineSequence()) {
+            if (l.contains("audit") || l.contains("avc:")) continue // security-warning noise, not the boot
             val m = rx.find(l) ?: continue
             val t = m.groupValues[1].toDouble()
             prev?.let { if (t - it >= 0.2) out += (t - it) to "%.1f s: %s".format(java.util.Locale.US, t, m.groupValues[2].take(110)) }

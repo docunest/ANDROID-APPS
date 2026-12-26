@@ -70,6 +70,7 @@ object DebugLog {
 
     @Synchronized
     fun log(tag: String, msg: String) {
+        runCatching { CoreTrace.onLog(tag, msg) }
         val line = Line(++seq, System.currentTimeMillis(), tag, msg)
         mem.addLast(line)
         while (mem.size > MEM) mem.removeFirst()
