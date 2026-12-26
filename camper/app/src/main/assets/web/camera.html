@@ -63,6 +63,8 @@ function stopVideo() {
 async function startVideo() {
   const mine = ++run;
   stopVideo();
+  await new Promise((x) => setTimeout(x, 150)); // a double start (load + visible) collapses into one call
+  if (mine !== run) return;
   msg.textContent = "Connecting video…";
   const p = new RTCPeerConnection({ iceServers: [] }); // same Wi-Fi: no STUN needed
   pc = p;
@@ -126,7 +128,7 @@ $("mode").onclick = () => { mode = mode === "video" ? "photo" : "video"; restart
 $("rot").onclick = () => { localStorage.setItem("rot-" + cam, String((rotation() + 90) % 360)); rotation(); };
 $("sound").onclick = () => { video.muted = !video.muted; video.play().catch(() => {}); $("sound").textContent = video.muted ? "Sound off" : "Sound on"; };
 addEventListener("pagehide", () => { run++; stopVideo(); });
-document.addEventListener("visibilitychange", () => { if (document.hidden) { run++; stopVideo(); } else restart(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { run++; stopVideo(); } else if (!pc) restart(); });
 
 fetch("/api/camera/info").then((r) => r.json()).then((i) => { cam = i.selected || "front"; }).catch(() => {}).finally(restart);
 </script>

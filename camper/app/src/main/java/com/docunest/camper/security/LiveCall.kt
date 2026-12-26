@@ -78,17 +78,24 @@ class LiveCall(private val ctx: Context, private val onState: (String) -> Unit) 
         endNow("new call", notify = false) // the mic stays with the calls
         val f = ensureFactory()
         session = id; facing = cam; startedAt = System.currentTimeMillis(); downSince = 0
-        val gathered = CountDownLatch(1)
+        // Android lists its networks a moment after the peer connection starts: wait for real addresses
+        // (the browser hides its own behind .local names, so the call can only start from ours).
+        val host = CountDownLatch(1); val pub = CountDownLatch(1)
+        val last = java.util.concurrent.atomic.AtomicLong(0)
         val cfg = PeerConnection.RTCConfiguration(if (stun) ICE else emptyList()).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
-            continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_ONCE
+            continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
         }
         val peer = f.createPeerConnection(cfg, object : PeerConnection.Observer {
-            override fun onIceGatheringChange(s: PeerConnection.IceGatheringState) { if (s == PeerConnection.IceGatheringState.COMPLETE) gathered.countDown() }
+            override fun onIceGatheringChange(s: PeerConnection.IceGatheringState) {}
             override fun onIceConnectionChange(s: PeerConnection.IceConnectionState) { exec.execute { onIce(id, s) } }
             override fun onSignalingChange(s: PeerConnection.SignalingState) {}
             override fun onIceConnectionReceivingChange(b: Boolean) {}
-            override fun onIceCandidate(c: IceCandidate) {}
+            override fun onIceCandidate(c: IceCandidate) {
+                last.set(System.currentTimeMillis())
+                if (c.sdp.contains(" typ host")) host.countDown()
+                if (c.sdp.contains(" typ srflx")) pub.countDown()
+            }
             override fun onIceCandidatesRemoved(c: Array<out IceCandidate>) {}
             override fun onAddStream(s: MediaStream) {}
             override fun onRemoveStream(s: MediaStream) {}
@@ -107,7 +114,10 @@ class LiveCall(private val ctx: Context, private val onState: (String) -> Unit) 
         var sdp: SessionDescription? = null
         await { o -> peer.createAnswer(object : SdpObserver by o { override fun onCreateSuccess(d: SessionDescription) { sdp = d; o.onSetSuccess() } }, MediaConstraints()) }
         await { o -> peer.setLocalDescription(o, sdp) }
-        gathered.await(if (stun) 4L else 2L, TimeUnit.SECONDS)
+        host.await(5, TimeUnit.SECONDS)
+        if (stun) pub.await(4, TimeUnit.SECONDS)
+        while (System.currentTimeMillis() - last.get() < 300) Thread.sleep(50) // let the rest of a burst arrive
+        Log.i(TAG, "answer with ${Regex("a=candidate").findAll(peer.localDescription.description).count()} addresses")
         set("connecting")
         exec.schedule({ if (session == id && state == "connecting") endNow("phone never connected") }, 45, TimeUnit.SECONDS)
         exec.schedule({ if (session == id) endNow("30 min limit") }, MAX_MS, TimeUnit.MILLISECONDS)
