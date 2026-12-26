@@ -118,7 +118,7 @@ class LiveCall(private val ctx: Context, private val onState: (String) -> Unit) 
         val h = SurfaceTextureHelper.create("live-camera", egl!!.eglBaseContext)
         val src = f.createVideoSource(false)
         c.initialize(h, ctx, src.capturerObserver)
-        c.startCapture(640, 480, 15)
+        c.startCapture(1280, 720, 30) // hardware H.264/VP8; WebRTC lowers it by itself on a weak link
         capturer = c; helper = h; videoSource = src
         return f.createVideoTrack("v", src).also { videoTrack = it }
     }

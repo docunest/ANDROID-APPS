@@ -11,9 +11,9 @@
   header b { margin-right: auto; }
   button { font: inherit; padding: 10px 16px; border-radius: 10px; border: 1px solid #444; background: #222; color: #eee; }
   button.on { background: #2b6cb0; border-color: #2b6cb0; }
-  main { flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-  img { max-width: 100%; max-height: 100%; transition: transform .2s; }
-  img.side { max-width: 100vh; max-height: 100vw; }
+  main { flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #000; }
+  video, img { max-width: 100%; max-height: 100%; transition: transform .2s; }
+  .side { max-width: 100vh !important; max-height: 100vw !important; }
   #msg { padding: 10px; color: #aaa; font-size: 14px; }
 </style>
 </head>
@@ -22,33 +22,111 @@
   <b>Camera test</b>
   <button id="front">Front</button>
   <button id="back">Back</button>
+  <button id="sound">Sound off</button>
   <button id="rot">Rotate</button>
-  <button id="stop">Stop</button>
+  <button id="mode">Photos</button>
 </header>
-<main><img id="view" alt=""></main>
-<div id="msg">Shows the camera only while this page is open. For the remote Live view with talk, use the camper page.</div>
+<main><video id="video" playsinline autoplay muted></video><img id="photo" alt="" hidden></main>
+<div id="msg">Starting…</div>
 <script>
-  const view = document.getElementById("view"), msg = document.getElementById("msg");
-  let cam = null, rot = 0;
-  function show() {
-    const r = Number(localStorage.getItem("rot-" + cam) || 0);
-    rot = r;
-    view.style.transform = `rotate(${r}deg)` + (cam === "front" ? " scaleX(-1)" : "");
-    view.className = r % 180 ? "side" : "";
+// Video: a WebRTC call answered by the Z1 itself (hardware video, late frames are dropped, never queued).
+// Photos (fallback): the newest JPEG, the next one asked for only after this one is shown.
+const $ = (id) => document.getElementById(id);
+const video = $("video"), photo = $("photo"), msg = $("msg");
+let cam = "front", mode = "video", pc = null, statsTimer = null, run = 0;
+
+function rotation() {
+  const r = Number(localStorage.getItem("rot-" + cam) || 0);
+  for (const el of [video, photo]) {
+    el.style.transform = `rotate(${r}deg)` + (cam === "front" ? " scaleX(-1)" : "");
+    el.classList.toggle("side", r % 180 !== 0);
   }
-  function start(c) {
-    cam = c;
-    for (const id of ["front", "back"]) document.getElementById(id).className = id === c ? "on" : "";
-    view.src = "/api/camera/stream?cam=" + c + "&t=" + Date.now();
-    show();
+  return r;
+}
+
+function buttons() {
+  $("front").className = cam === "front" ? "on" : "";
+  $("back").className = cam === "back" ? "on" : "";
+  $("mode").textContent = mode === "video" ? "Photos" : "Video";
+  $("sound").hidden = mode !== "video";
+  video.hidden = mode !== "video"; photo.hidden = mode === "video";
+  rotation();
+}
+
+function stopVideo() {
+  clearInterval(statsTimer);
+  if (pc) { pc.close(); pc = null; navigator.sendBeacon ? navigator.sendBeacon("/api/live/end") : fetch("/api/live/end", { method: "POST" }); }
+  video.srcObject = null;
+}
+
+async function startVideo() {
+  const mine = ++run;
+  stopVideo();
+  msg.textContent = "Connecting video…";
+  const p = new RTCPeerConnection({ iceServers: [] }); // same Wi-Fi: no STUN needed
+  pc = p;
+  p.addTransceiver("video", { direction: "recvonly" });
+  p.addTransceiver("audio", { direction: "recvonly" });
+  const stream = new MediaStream();
+  video.srcObject = stream;
+  p.ontrack = (e) => { stream.addTrack(e.track); video.play().catch(() => {}); };
+  p.onconnectionstatechange = () => {
+    if (p !== pc) return;
+    if (p.connectionState === "failed") { msg.textContent = "Video couldn't connect: showing photos instead."; mode = "photo"; buttons(); startPhotos(); }
+  };
+  await p.setLocalDescription(await p.createOffer());
+  await new Promise((done) => { if (p.iceGatheringState === "complete") return done(); const t = setTimeout(done, 1500);
+    p.onicegatheringstatechange = () => { if (p.iceGatheringState === "complete") { clearTimeout(t); done(); } }; });
+  if (mine !== run) return;
+  const r = await fetch("/api/live", { method: "POST", body: JSON.stringify({ sdp: p.localDescription.sdp, camera: cam }) }).then((x) => x.json()).catch((e) => ({ error: e.message }));
+  if (mine !== run) return;
+  if (r.error || !r.sdp) { msg.textContent = "Video failed (" + (r.error || "no answer") + "): showing photos instead."; mode = "photo"; buttons(); startPhotos(); return; }
+  await p.setRemoteDescription({ type: "answer", sdp: r.sdp });
+  let last = null;
+  statsTimer = setInterval(async () => {
+    if (!pc) return;
+    const s = await pc.getStats();
+    s.forEach((x) => {
+      if (x.type !== "inbound-rtp" || x.kind !== "video") return;
+      const fps = last ? Math.round((x.framesDecoded - last.f) / ((x.timestamp - last.t) / 1000)) : 0;
+      last = { f: x.framesDecoded, t: x.timestamp };
+      const delay = x.jitterBufferEmittedCount ? Math.round((x.jitterBufferDelay / x.jitterBufferEmittedCount) * 1000) : null;
+      msg.textContent = `Video · ${cam} camera · ${x.frameWidth || "?"}×${x.frameHeight || "?"} · ${fps} fps` + (delay !== null ? ` · ${delay} ms buffer` : "") + ` · dropped ${x.framesDropped || 0}`;
+    });
+  }, 2000);
+}
+
+async function startPhotos() {
+  const mine = ++run;
+  stopVideo();
+  let after = 0, shown = 0, since = performance.now();
+  msg.textContent = "Photos…";
+  while (mine === run) {
+    try {
+      const r = await fetch(`/api/camera/frame?cam=${cam}&after=${after}`, { cache: "no-store" });
+      if (!r.ok) { msg.textContent = "Camera busy or not available, retrying…"; await new Promise((x) => setTimeout(x, 1000)); continue; }
+      after = Number(r.headers.get("X-Frame-Time")) || 0;
+      const url = URL.createObjectURL(await r.blob());
+      await new Promise((done) => { photo.onload = photo.onerror = done; photo.src = url; });
+      if (photo.dataset.url) URL.revokeObjectURL(photo.dataset.url);
+      photo.dataset.url = url; shown++;
+      const now = performance.now();
+      if (now - since > 2000) { msg.textContent = `Photos · ${cam} camera · ${Math.round(shown * 1000 / (now - since))} fps`; shown = 0; since = now; }
+    } catch { await new Promise((x) => setTimeout(x, 1000)); }
   }
-  view.onerror = () => { msg.textContent = "No picture: the camera is busy (a live call?) or not available. Try again in a moment."; };
-  view.onload = () => { msg.textContent = "Live: " + cam + " camera. Rotate is remembered per camera."; };
-  document.getElementById("front").onclick = () => start("front");
-  document.getElementById("back").onclick = () => start("back");
-  document.getElementById("rot").onclick = () => { localStorage.setItem("rot-" + cam, String((rot + 90) % 360)); show(); };
-  document.getElementById("stop").onclick = () => { view.removeAttribute("src"); cam = null; msg.textContent = "Stopped."; };
-  fetch("/api/camera/info").then((r) => r.json()).then((i) => start(i.selected || "front")).catch(() => start("front"));
+}
+
+function restart() { buttons(); mode === "video" ? startVideo() : startPhotos(); }
+
+$("front").onclick = () => { cam = "front"; restart(); };
+$("back").onclick = () => { cam = "back"; restart(); };
+$("mode").onclick = () => { mode = mode === "video" ? "photo" : "video"; restart(); };
+$("rot").onclick = () => { localStorage.setItem("rot-" + cam, String((rotation() + 90) % 360)); rotation(); };
+$("sound").onclick = () => { video.muted = !video.muted; video.play().catch(() => {}); $("sound").textContent = video.muted ? "Sound off" : "Sound on"; };
+addEventListener("pagehide", () => { run++; stopVideo(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { run++; stopVideo(); } else restart(); });
+
+fetch("/api/camera/info").then((r) => r.json()).then((i) => { cam = i.selected || "front"; }).catch(() => {}).finally(restart);
 </script>
 </body>
 </html>

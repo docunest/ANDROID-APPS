@@ -94,6 +94,17 @@ class Security(
         Log.i(TAG, "answer posted: ${post("/api/camper/live/answer", body)}")
     }
 
+    /**
+     * Camera test page on the camper Wi-Fi: the same live call, answered straight back to the browser
+     * (POST /api/live on the Z1, no MapPal). Blocks until the answer is ready.
+     */
+    fun answerLocal(offer: String, cam: String): String {
+        camera.stopAll()
+        dictaphone?.paused = true
+        return try { live.answer("local-" + System.currentTimeMillis(), offer, cam) }
+        catch (e: Exception) { dictaphone?.paused = false; throw e }
+    }
+
     private fun onCallState(st: String) {
         if (st.startsWith("ended")) { dictaphone?.paused = false; dictaphone?.ensureCapturing() }
         history.event("security", "live", st, null)
