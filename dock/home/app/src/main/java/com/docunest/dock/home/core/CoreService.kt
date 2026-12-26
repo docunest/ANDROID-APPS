@@ -82,7 +82,7 @@ class CoreService : Service() {
         if (working) return
         working = true
         DebugLog.init(this)
-        CoreTrace.started()
+        CoreTrace.started(this)
         AdbShell.init(this)
         AdbShell.warmUp()
         Upkeep.start(this)

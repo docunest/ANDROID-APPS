@@ -20,15 +20,58 @@ object CoreTrace {
         DebugLog.log("WAIT", "${what.take(160)} took $ms ms (ended at ${BootTrace.at()})")
     }
 
-    /** At the background part's start: when it began; a minute later, Android's milestones of this power-on. */
-    fun started() {
+    /**
+     * At the background part's start: when it began. At 50 s after power-on, the full boot report (owner, 2026-12-26: "logging
+     * for Android's 20 s"): Android's milestones, the slowest init commands and system services, every app started during the
+     * boot, the services init started and the unit's scripts. Summary lines into the log (tag BOOT); everything raw in
+     * files/boot/ (the last 5 power-ons).
+     */
+    fun started(context: android.content.Context) {
         if (SystemClock.elapsedRealtime() > BootTrace.WINDOW_MS) return
         DebugLog.log("BOOT", "Car home's background part started at ${BootTrace.at()}")
-        Thread {
-            Thread.sleep((60_000 - SystemClock.elapsedRealtime()).coerceIn(0, 60_000))
-            val ev = Root.output("logcat -b events -d -t 20000 | grep -E 'boot_progress|sf_stop_bootanim|wm_boot_animation_done'; true").orEmpty()
-            val init = Root.output("getprop ro.boottime.init")?.trim()?.toLongOrNull()
-            DebugLog.log("BOOT", "Android: " + BootTrace.android(ev, init))
-        }.start()
+        val app = context.applicationContext
+        Thread { runCatching { report(app) }.onFailure { DebugLog.log("BOOT", "report failed: ${it.javaClass.simpleName} ${it.message}") } }.start()
+    }
+
+    private fun sh(cmd: String) = Root.output("$cmd; true").orEmpty()
+
+    private fun report(app: android.content.Context) {
+        Thread.sleep((50_000 - SystemClock.elapsedRealtime()).coerceIn(0, 50_000))
+        val events = sh("logcat -b events -v uptime -d | grep -E 'boot_progress|sf_stop_bootanim|wm_boot_animation_done|am_proc_start' | head -400")
+        val init = Root.output("getprop ro.boottime.init")?.trim()?.toLongOrNull()
+        val props = sh("getprop | grep 'ro.boottime[.]'")
+        val dmesg = sh("dmesg 2>/dev/null | grep -E 'took [0-9]+ms|init second stage|init first stage|Run /init|Freeing unused kernel' | head -300")
+        val sys = sh("logcat -b main,system -v uptime -d | grep -E 'SystemServerTiming|Zygote *: (Preloading|end preload)|BootAnimation|PackageManager: (Finished scanning|Time to scan)|System now ready|Boot completed' | head -400")
+        val scripts = sh("ps -A -o PID,TIME,ARGS | grep -E '[.]sh|wits|ksw|txz' | grep -v grep | head -40; getprop | grep -E 'init[.]svc[.].*(wits|ksw|txz|factory|ota)' | head -40")
+        runCatching {
+            val dir = java.io.File(app.filesDir, "boot").apply { mkdirs() }
+            dir.listFiles()?.sortedBy { it.name }?.dropLast(4)?.forEach { it.delete() }
+            java.io.File(dir, "${System.currentTimeMillis()}.txt").writeText(listOf("== events", events, "== boottime props", props, "== dmesg", dmesg, "== system", sys, "== scripts", scripts).joinToString("\n"))
+        }
+        DebugLog.log("BOOT", "Android: " + BootTrace.android(events, init))
+        val done = BootTrace.animationDone(events) ?: 40.0
+        BootTrace.slowInit(dmesg).takeIf { it.isNotEmpty() }?.let { DebugLog.log("BOOT", "slowest start commands of the unit (init): " + it.joinToString(", ")) }
+        BootTrace.slowServices(sys).takeIf { it.isNotEmpty() }?.let { DebugLog.log("BOOT", "slowest system services: " + it.joinToString(", ")) }
+        BootTrace.appsStarted(events, done).let { a -> DebugLog.log("BOOT", "${a.size} apps started before the boot animation ended (${BootTrace.at((done * 1000).toLong())}): " + a.joinToString(", ").take(3500)) }
+        BootTrace.services(props).let { s -> DebugLog.log("BOOT", "${s.size} services started by init, the last at ${s.lastOrNull()?.let { BootTrace.at(it.second) } ?: "?"}: " + s.joinToString(", ") { "${it.first} ${BootTrace.at(it.second)}" }.take(3500)) }
+        if (scripts.isNotBlank()) DebugLog.log("BOOT", "the unit's own scripts and services: " + scripts.lines().filter { it.isNotBlank() }.joinToString(" ⏎ ") { it.trim() }.take(2000))
+        // Kernel level (owner, 2026-12-26: "debug level logging on kernel level"): the whole kernel log with its silences; Android's
+        // bootchart for the next 3 power-ons; a bigger log buffer so the boot isn't overwritten; what the kernel can do about sleep.
+        val kernel = sh("dmesg 2>/dev/null")
+        val chart = sh("cat /data/bootchart/proc_ps.log 2>/dev/null")
+        val power = sh("echo state: \$(cat /sys/power/state); echo mem_sleep: \$(cat /sys/power/mem_sleep 2>/dev/null); echo rtc: \$(cat /sys/class/rtc/rtc0/since_epoch 2>/dev/null) \$(cat /sys/class/rtc/rtc0/name 2>/dev/null); zcat /proc/config.gz 2>/dev/null | grep -E '^CONFIG_(HIBERNATION|SUSPEND|PM_AUTOSLEEP|PM_WAKELOCKS|RTC_HCTOSYS|LOG_BUF_SHIFT|PRINTK_TIME|INITCALL)='; uname -r; echo first kernel line: \$(dmesg 2>/dev/null | head -1 | cut -c1-80)")
+        runCatching {
+            val dir = java.io.File(app.filesDir, "boot")
+            java.io.File(dir, "${System.currentTimeMillis()}-kernel.txt").writeText(kernel + "\n== bootchart proc_ps\n" + chart.takeLast(400_000) + "\n== power\n" + power)
+            dir.listFiles { f -> f.name.endsWith("-kernel.txt") }?.sortedBy { it.name }?.dropLast(3)?.forEach { it.delete() }
+        }
+        DebugLog.log("BOOT", "kernel: " + power.lines().filter { it.isNotBlank() }.joinToString(" · ").take(800))
+        BootTrace.gaps(kernel).takeIf { it.isNotEmpty() }?.let { DebugLog.log("BOOT", "kernel's longest waits: " + it.joinToString(" | ").take(3500)) }
+        BootTrace.cpuHogs(chart).takeIf { it.isNotEmpty() }?.let { DebugLog.log("BOOT", "bootchart, most CPU during the boot: " + it.joinToString(", ").take(3500)) }
+        val sp = app.getSharedPreferences("core_dock", android.content.Context.MODE_PRIVATE)
+        val charts = sp.getInt("bootcharts", 0)
+        if (charts < 3) { Root.run("mkdir -p /data/bootchart", "touch /data/bootchart/enabled", "setprop persist.logd.size 4M"); sp.edit().putInt("bootcharts", charts + 1).apply()
+            DebugLog.log("BOOT", "bootchart on for the next power-on (${charts + 1} of 3), log buffer 4 MB") }
+        else Root.run("rm -f /data/bootchart/enabled")
     }
 }
