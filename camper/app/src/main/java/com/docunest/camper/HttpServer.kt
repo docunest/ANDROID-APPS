@@ -99,7 +99,7 @@ class HttpServer(private val assets: AssetManager, private val controller: Contr
                 method == "GET" && path == "/api/camera/stream" -> {
                     val cam = security?.camera
                     if (cam == null || security.live.active) send(out, 503, "text/plain", "camera busy (live call) or not running".toByteArray())
-                    else { c.soTimeout = 0; cam.serve(out, query(rawPath, "cam") ?: security.facing) }
+                    else { c.soTimeout = 0; cam.serve(c, out, query(rawPath, "cam") ?: security.facing) }
                 }
                 method == "GET" && path == "/api/saved" -> send(out, 200, "application/json", controller.saved().toByteArray())
                 method == "POST" && path == "/api/cmd" -> {

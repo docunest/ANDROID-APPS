@@ -25,6 +25,8 @@ import java.util.concurrent.TimeUnit
  * Camera test view on the camper Wi-Fi: GET /api/camera/stream?cam=front|back is an MJPEG stream (multipart JPEGs)
  * that any browser shows in an <img>. Only while someone watches; one viewer at a time (a new one, or a live call,
  * takes the camera over). The picture comes as the sensor gives it; /api/camera/info says how to rotate it.
+ * No lag over frame rate: only the newest frame waits to be sent, and the socket's send buffer is tiny, so a slow
+ * phone gets fewer frames instead of older ones.
  */
 class CameraStream(private val ctx: Context) {
     companion object { private const val TAG = "camper-camera"; const val W = 640; const val H = 480 }
@@ -49,19 +51,21 @@ class CameraStream(private val ctx: Context) {
 
     /** Blocks while the viewer stays connected; writes the HTTP response itself. */
     @SuppressLint("MissingPermission")
-    fun serve(out: OutputStream, facing: String) {
+    fun serve(socket: java.net.Socket, out: OutputStream, facing: String) {
         val id = cameraId(facing) ?: run {
             out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray()); return
         }
+        runCatching { socket.sendBufferSize = 16 * 1024; socket.tcpNoDelay = true }
         val mine = ++generation
         Thread.sleep(300) // let a previous viewer let go of the camera
         val thread = HandlerThread("camera-$facing").apply { start() }
         val handler = Handler(thread.looper)
-        val frames = ArrayBlockingQueue<ByteArray>(2)
+        val frames = ArrayBlockingQueue<ByteArray>(1)
+        var made = 0; var sent = 0; var since = System.currentTimeMillis()
         val reader = ImageReader.newInstance(W, H, ImageFormat.YUV_420_888, 3)
         reader.setOnImageAvailableListener({ r ->
             val img = r.acquireLatestImage() ?: return@setOnImageAvailableListener
-            try { val jpg = jpeg(img); if (!frames.offer(jpg)) { frames.poll(); frames.offer(jpg) } } finally { img.close() }
+            try { val jpg = jpeg(img); made++; frames.clear(); frames.offer(jpg) } finally { img.close() }
         }, handler)
         var device: CameraDevice? = null
         var session: CameraCaptureSession? = null
@@ -73,7 +77,10 @@ class CameraStream(private val ctx: Context) {
                     d.createCaptureSession(listOf(reader.surface), object : CameraCaptureSession.StateCallback() {
                         override fun onConfigured(s: CameraCaptureSession) {
                             session = s
-                            val req = d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply { addTarget(reader.surface) }.build()
+                            val req = d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                                addTarget(reader.surface)
+                                fpsRange(id)?.let { set(android.hardware.camera2.CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
+                            }.build()
                             runCatching { s.setRepeatingRequest(req, null, handler) }
                         }
                         override fun onConfigureFailed(s: CameraCaptureSession) { Log.e(TAG, "configure failed") }
@@ -91,7 +98,9 @@ class CameraStream(private val ctx: Context) {
                 if (f == null) { if (++empty > 10) break else continue }
                 empty = 0
                 out.write("--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${f.size}\r\n\r\n".toByteArray())
-                out.write(f); out.write("\r\n".toByteArray()); out.flush()
+                out.write(f); out.write("\r\n".toByteArray()); out.flush(); sent++
+                val now = System.currentTimeMillis()
+                if (now - since > 10_000) { Log.i(TAG, "$facing: ${made / 10} fps from the camera, ${sent / 10} fps sent"); made = 0; sent = 0; since = now }
             }
         } catch (_: java.io.IOException) { // viewer left
         } finally {
@@ -100,6 +109,11 @@ class CameraStream(private val ctx: Context) {
             Log.i(TAG, "stream $facing ended")
         }
     }
+
+    /** A steady frame rate: the range with the highest minimum (dark rooms otherwise drop to a few fps). */
+    private fun fpsRange(id: String): android.util.Range<Int>? =
+        cm.getCameraCharacteristics(id).get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
+            ?.filter { it.upper <= 30 }?.maxWithOrNull(compareBy({ it.lower }, { it.upper }))
 
     private fun jpeg(img: Image): ByteArray {
         val w = img.width; val h = img.height
