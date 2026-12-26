@@ -42,4 +42,9 @@ class LogFilterTest {
         assertEquals("token *** short", f.clean("token supersecretkey short"))
         assertEquals("heater scan: no name match; saw 2 devices", f.clean("heater scan: no name match; saw 2 devices: Ona's iPhone, TV"))
     }
+
+    @Test fun configKeysAreSecretButSettingsAreNot() {
+        val c = Config(mapOf("VICTRON_MPPT" to "F0:93:00:00:00:01, 0123456789abcdef0123456789abcdef", "CAMPER_REMOTE_TOKEN" to "tok12345", "CAMPER_REMOTE_URL" to "https://x"))
+        assertEquals(setOf("F0:93:00:00:00:01", "0123456789abcdef0123456789abcdef", "tok12345"), c.secrets().toSet())
+    }
 }
