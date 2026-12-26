@@ -67,6 +67,9 @@ object Upkeep {
             val t = SystemClock.uptimeMillis(); val ok = CoreLink.startScreenHost(app)
             DebugLog.log("BOOT", "screen host started early: $ok in ${SystemClock.uptimeMillis() - t} ms (at ${com.docunest.dock.home.BootTrace.at()})")
         }.start()
+        // FindPenguins off for the first minute: its boot hook is off, but Android's job scheduler still woke it at 32 s
+        // (2026-12-26). Switched off as soon as root works (~19 s), on again at 60 s ([late]).
+        if (SystemClock.elapsedRealtime() < 55_000) Root.run("pm disable-user --user 0 $FP >/dev/null")
         var bad = System.currentTimeMillis() < FLOOR
         var fpAt = 0L
         var exempted = false
@@ -120,7 +123,7 @@ object Upkeep {
 
     /** Its boot hook on, the boot message to it alone, and off again 10 s later. */
     private fun late(comp: String) {
-        val ok = Root.run("pm enable $comp >/dev/null", "am broadcast -a android.intent.action.BOOT_COMPLETED -n $comp >/dev/null")
+        val ok = Root.run("pm enable ${comp.substringBefore('/')} >/dev/null", "pm enable $comp >/dev/null", "am broadcast -a android.intent.action.BOOT_COMPLETED -n $comp >/dev/null")
         DebugLog.log("APP", "started late (${SystemClock.elapsedRealtime() / 1000} s after power-on): ${comp.substringBefore('/')} ${if (ok) "✓" else "✗"}")
         Thread { Thread.sleep(10_000); Root.run("pm disable $comp >/dev/null") }.start()
     }
