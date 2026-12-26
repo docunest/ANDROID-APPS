@@ -129,8 +129,10 @@ One more self-describing device, `security`, on the Z1 and the remote page:
   between phone and Z1 (STUN only: Starlink gives the Z1 a public IPv6). *Talk* plays the phone's voice on the Z1
   speaker. The dictaphone pauses during a call. Ends when the phone leaves, after 20 s without link, or after 30 min.
 - **Camera**: front (screen side, the Z1 stays a wall screen) or back, a control on the device; switches during a call.
-- **Camera test on the camper Wi-Fi** (`CameraStream.kt`): `http://<z1-ip>:8080/camera`, MJPEG, Front/Back/Rotate.
-  Only while the page is open; a live call takes the camera over.
+- **Camera test on the camper Wi-Fi**: `http://<z1-ip>:8080/camera`. Video is the same WebRTC call, answered by the Z1
+  itself (`POST /api/live`, no MapPal): hardware video, 720p 30 fps, late frames dropped; the page shows resolution,
+  fps and buffer. Fallback *Photos* (`CameraStream.kt`, `GET /api/camera/frame`): the newest JPEG, the next asked for
+  only after showing it, so it never falls behind. Only while the page is open.
 - **Armed** (`BarkDetector.kt`): the mic listens (with the dictaphone off it records nothing) and raises an alarm on
   sustained loud noise: loud = at least *margin* dB over the room's quiet level, and only loud stretches of ≥ 0.25 s
   count (a footstep is shorter, a bark longer); alarm after *loud for* seconds of that within *within* seconds, then

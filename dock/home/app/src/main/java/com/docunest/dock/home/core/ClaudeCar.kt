@@ -125,15 +125,26 @@ object ClaudeCar {
     private fun run(c: Context, request: String) {
         set("thinking"); say = ""; places = JSONArray(); error = ""
         val t0 = SystemClock.elapsedRealtime()
-        if (!running() && !start(c)) return fail("Claude isn't installed on the unit")
-        val out = File("$DIR/out")
-        val from = out.length()
-        val msg = JSONObject().put("type", "user").put("message", JSONObject().put("role", "user").put("content", prompt(request, fullContext(c))))
-        runCatching { java.io.FileOutputStream("$DIR/in").use { it.write((msg.toString() + "\n").toByteArray()) } }
-            .onFailure { return fail("Couldn't reach Claude: ${it.message}") }
         DebugLog.log("CLAUDE", "asked: ${request.take(200)}")
         val longJob = Regex("(?i)index|indeks").containsMatchIn(request)
-        val until = t0 + if (longJob) 15 * 60_000L else 180_000L
+        val (r, err) = exchange(c, prompt(request, fullContext(c)), if (longJob) 15 * 60_000L else 180_000L)
+        if (r == null) return fail(err ?: "no answer")
+        tookMs = SystemClock.elapsedRealtime() - t0
+        val a = Answer.parse(r.optString("result"))
+        say = a.say; places = a.places; set("done")
+        DebugLog.log("CLAUDE", "answered in ${tookMs / 1000} s: ${a.say.take(200)} (${a.places.length()} places)")
+    }
+
+    /** Sends one user message to the resident Claude and waits for its result line. */
+    private fun exchange(c: Context, content: String, timeoutMs: Long): Pair<JSONObject?, String?> {
+        val t0 = SystemClock.elapsedRealtime()
+        if (!running() && !start(c)) return null to "Claude isn't installed on the unit"
+        val out = File("$DIR/out")
+        val from = out.length()
+        val msg = JSONObject().put("type", "user").put("message", JSONObject().put("role", "user").put("content", content))
+        runCatching { java.io.FileOutputStream("$DIR/in").use { it.write((msg.toString() + "\n").toByteArray()) } }
+            .onFailure { return null to "Couldn't reach Claude: ${it.message}" }
+        val until = t0 + timeoutMs
         var seen = from; val buf = StringBuilder()
         while (SystemClock.elapsedRealtime() < until) {
             Thread.sleep(400)
@@ -141,15 +152,11 @@ object ClaudeCar {
             val chunk = runCatching { java.io.RandomAccessFile(out, "r").use { f -> f.seek(seen); ByteArray((len - seen).toInt()).also { f.readFully(it) } } }.getOrNull() ?: continue
             seen = len; buf.append(String(chunk))
             val done = buf.lines().firstOrNull { it.contains("\"type\":\"result\"") && it.trimEnd().endsWith("}") } ?: continue
-            val r = runCatching { JSONObject(done) }.getOrNull() ?: return fail("Claude's answer couldn't be read")
-            tookMs = SystemClock.elapsedRealtime() - t0
-            if (r.optBoolean("is_error")) return fail("Claude: ${r.optString("result").take(300)}")
-            val a = Answer.parse(r.optString("result"))
-            say = a.say; places = a.places; set("done")
-            DebugLog.log("CLAUDE", "answered in ${tookMs / 1000} s: ${a.say.take(200)} (${a.places.length()} places)")
-            return
+            val r = runCatching { JSONObject(done) }.getOrNull() ?: return null to "Claude's answer couldn't be read"
+            if (r.optBoolean("is_error")) return null to "Claude: ${r.optString("result").take(300)}"
+            return r to null
         }
-        fail("Claude didn't answer in time")
+        return null to "Claude didn't answer in time"
     }
 
     /** The car's side of the context: where, where to, time. The page adds the camper's size and what's on screen. */

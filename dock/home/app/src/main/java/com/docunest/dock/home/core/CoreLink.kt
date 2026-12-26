@@ -235,6 +235,9 @@ class CoreLink : ContentProvider() {
                     "wifi" -> WifiDoctorActivity::class.java
                     "settings" -> SettingsActivity::class.java
                     "net" -> NetDashActivity::class.java
+                    "fix" -> FixReportActivity::class.java
+                    "offline" -> OfflineDataActivity::class.java
+                    "idrive" -> IDriveLabActivity::class.java
                     else -> DebugActivity::class.java
                 }
                 ctx.startActivity(Intent(ctx, cls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -279,6 +282,11 @@ class CoreLink : ContentProvider() {
             "claudeStop" -> { ClaudeCar.stopListening(app); out.putBoolean("ok", true) }
             "claudeCancel" -> { ClaudeCar.cancel(); out.putBoolean("ok", true) }
             "claudeState" -> out.putString("json", ClaudeCar.json())
+            // The Tests page (Tests.kt): the list with each test's state and last result, the switches; start, stop, switch.
+            "tests" -> out.putString("json", Tests.json(app).toString())
+            "testRun" -> { AdbShell.init(app); out.putBoolean("ok", Tests.start(app, arg.orEmpty())) }
+            "testStop" -> { Tests.stop(arg.orEmpty()); out.putBoolean("ok", true) }
+            "switchSet" -> { AdbShell.init(app); val p = arg.orEmpty().split(' '); out.putBoolean("ok", Switches.set(app, p[0], p.getOrNull(1) == "on")) }
             "freeze" -> { AdbShell.init(app); out.putBoolean("ok", Freezer.freeze(app, arg.orEmpty())) }
             "thaw", "unfreeze" -> { AdbShell.init(app); out.putBoolean("ok", Freezer.thaw(app, arg.orEmpty(), method == "unfreeze")) }
             // Car home's Updates page: the owner's own apps, the HOME screen, restarts.

@@ -584,6 +584,7 @@ var Panels = (function () {
         row('Background part', (H.dock && H.dock.own ? 'Wi-Fi, GPS, places, police alert and updates: done by Car home itself' : H.dock && H.dock.reachable ? 'Still done by the old Dock, which hands over once' : 'Not answering'), '<button class="chip" data-s="core">Settings</button><button class="chip" data-s="debug">Log</button>') +
         row('Old Dock', 'The backup: works again by itself if the background part stops for 3 minutes', '<button class="chip" data-s="dock">Open</button>') +
         row('Offline maps', (function (o) { return !o ? '–' : o.now ? o.now + ' ' + o.pct + ' %' : o.have + ' regions on the unit' + (o.error ? ' · ' + o.error : o.act === 'wait' && o.needMb ? ' · ' + o.need.join(', ') + ' waits for Starlink' : ''); })(H.offline), '') +
+        row('Tests and tools', 'Every test, the switches for boot logging and other experiments, and the tool screens', '<button class="chip" data-s="tests">Open</button>') +
         row('Version', 'Car home ' + (H.version || '') + (H.dock && H.dock.reachable ? '' : ' · background part not reachable'), '') +
         '<div class="vg8" style="padding:8px 4px"><span class="i" style="font-size:18px;color:#8D9AAB">Log</span>' + (H.log || []).slice(-8).map(function (l) { return '<span style="font-size:18px;color:#8D9AAB" class="ell">' + esc(l) + '</span>'; }).join('') + '</div></div>';
     },
@@ -594,6 +595,7 @@ var Panels = (function () {
       if (s === 'dock') Host.openDock();
       if (s === 'core') Host.openDoctor('settings');
       if (s === 'debug') Host.openDoctor('log');
+      if (s === 'tests') { openPanel('Tests'); return; }
       if (s === 'kbOurs') Host.keyboard('ours');
       if (s === 'kbPrev') Host.keyboard('previous');
       if (s === 'reembed') { lastZone = ''; sendZone(); }

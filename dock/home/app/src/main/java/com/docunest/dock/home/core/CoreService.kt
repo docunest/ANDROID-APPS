@@ -82,6 +82,7 @@ class CoreService : Service() {
         if (working) return
         working = true
         DebugLog.init(this)
+        Switches.init(this)
         CoreTrace.started(this)
         AdbShell.init(this)
         AdbShell.warmUp()
@@ -90,7 +91,12 @@ class CoreService : Service() {
         // No root yet? Still scan what an app may read, a minute after start.
         main.postDelayed({ if (Diagnostics.lastRun == "never" && !Diagnostics.running) Diagnostics.runAsync(this) }, maxOf(60_000L, 3 * 60_000L + 30_000L - android.os.SystemClock.elapsedRealtime()))
         CoreTrace.step("Sync.init") { Sync.init(this) }
-        Sync.onNewLinks = { if (Settings.canDrawOverlays(this)) showCard(it) else notifyNew(it) }
+        Sync.onNewLinks = { fresh ->
+            // Waze auto start (Tests page switch): that place goes straight to Waze; the card only for the rest.
+            val auto = runCatching { AutoDrive.maybe(this, fresh, { youTube(it) == null }) { startActivity(drive(it)) } }.getOrNull()
+            val rest = fresh.filter { it.id != auto?.id }
+            if (rest.isNotEmpty()) { if (Settings.canDrawOverlays(this)) showCard(rest) else notifyNew(rest) }
+        }
         CoreTrace.step("Sync.start") { Sync.start(this) }
         registerWakeups()
         Updater.checkSoon(this, force = true)
@@ -110,7 +116,7 @@ class CoreService : Service() {
         CoreTrace.step("AutoDoctor.start") { AutoDoctor.start(this) }
         CoreTrace.step("WifiDoctor.start") { WifiDoctor.start(this) }
         CoreTrace.step("WifiRegion.start") { WifiRegion.start(this) }
-        CoreTrace.step("LoadWatch.start") { LoadWatch.start() }
+        CoreTrace.step("LoadWatch.start") { if (Switches.on("load.watch")) LoadWatch.start() }
         CoreTrace.step("HomeButton.start") { HomeButton.start(this) }
         CoreTrace.step("Calls.start") { Calls.start(this) }
         main.post(levelLoop)

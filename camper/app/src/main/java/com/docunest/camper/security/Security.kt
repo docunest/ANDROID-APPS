@@ -40,7 +40,7 @@ class Security(
     private val io = Executors.newSingleThreadExecutor()
     val detector = BarkDetector()
     val camera = CameraStream(ctx)
-    val live = LiveCall(ctx) { st -> onCallState(st) }
+    val live = LiveCall(ctx, { rotate }) { st -> onCallState(st) }
     @Volatile private var lastAlarm: BarkDetector.Alarm? = null
     @Volatile private var level = -120.0
 
@@ -51,6 +51,8 @@ class Security(
 
     private val armed get() = s.optBoolean("armed", false)
     val facing get() = s.optString("camera", "front")
+    /** Degrees the picture is turned for viewers: depends on how the Z1 hangs. */
+    val rotate get() = s.optString("rotate", "0").toIntOrNull() ?: 0
 
     private fun applySettings() {
         detector.marginDb = s.optDouble("margin_db", 20.0)
@@ -94,6 +96,18 @@ class Security(
         Log.i(TAG, "answer posted: ${post("/api/camper/live/answer", body)}")
     }
 
+    /**
+     * Camera test page on the camper Wi-Fi: the same live call, answered straight back to the browser
+     * (POST /api/live on the Z1, no MapPal). Blocks until the answer is ready.
+     */
+    fun answerLocal(offer: String, cam: String): Pair<String, String> {
+        camera.stopAll()
+        dictaphone?.paused = true
+        val id = "local-" + System.currentTimeMillis()
+        return try { id to live.answer(id, offer, cam, stun = false) }
+        catch (e: Exception) { dictaphone?.paused = false; throw e }
+    }
+
     private fun onCallState(st: String) {
         if (st.startsWith("ended")) { dictaphone?.paused = false; dictaphone?.ensureCapturing() }
         history.event("security", "live", st, null)
@@ -106,7 +120,7 @@ class Security(
             if (session.isEmpty() || sdp.isEmpty()) JSONObject().put("ok", false).put("error", "live: session and sdp needed")
             else { startCall(session, sdp, cmd.optString("camera").takeIf { it == "front" || it == "back" } ?: facing); JSONObject().put("ok", true) }
         }
-        "live_end" -> { live.end("phone hung up"); JSONObject().put("ok", true) }
+        "live_end" -> { live.end("phone hung up", cmd.optString("session")); JSONObject().put("ok", true) }
         else -> null
     }
 
@@ -135,6 +149,8 @@ class Security(
                     options = listOf(Option("front", "Front (screen side)"), Option("back", "Back"))) { v ->
                     write("camera")(v); if (live.active) live.switchTo(v.toString())
                 },
+                Control("rotate", "Turn picture", Control.Type.CHOICE, rotate.toString(), raw = false,
+                    options = listOf(Option("0", "0°"), Option("90", "90°"), Option("180", "180°"), Option("270", "270°")), write = write("rotate")),
                 Control("margin_db", "Loud = above room by", Control.Type.NUMBER, detector.marginDb, 6.0, 40.0, 1.0, "dB", raw = false, write = write("margin_db")),
                 Control("loud_sec", "Alarm after loud for", Control.Type.NUMBER, detector.loudSec, 0.5, 10.0, 0.5, "s", raw = false, write = write("loud_sec")),
                 Control("window_sec", "…within", Control.Type.NUMBER, detector.windowSec, 5.0, 60.0, 5.0, "s", raw = false, write = write("window_sec")),

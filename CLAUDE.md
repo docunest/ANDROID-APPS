@@ -2,7 +2,9 @@
 
 One folder per app; each has its own README (and rules where needed):
 
-- `dock/`: car head-unit dock app. Films from filmai.in ("FI") are part of Car home, under Video:
+- `dock/`: car head-unit dock app. **Every probe or experiment on the head unit is a test or switch on Car home's Tests
+  page** (new or updated entry, never a one-off remote command): see `dock/home/TESTS.md`.
+  Films from filmai.in ("FI") are part of Car home, under Video:
   `dock/home/app/src/main/java/com/docunest/dock/home/fi/README.md`. Not a separate app.
 - `reelbox/`: Xtream video player. Web app (GitHub Pages), native app for Expo Go in
   `reelbox/native/` (shares `reelbox/src/lib`; see `reelbox/native/AGENTS.md`), Capacitor Android,
