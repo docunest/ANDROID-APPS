@@ -84,6 +84,8 @@ var RAIL = [
   ['Bookmarks', 'M6 3h12v18l-6-4-6 4z'],
   ['Explore', 'M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18 M15.5 8.5l-2 5-5 2 2-5z'],
   ['Video', 'M3 6h12v12H3z M15 10l6-3v10l-6-3z'],
+  // Claude on the unit (owner, 2026-12-26): say what you want, the answer with places to drive to (claude.js).
+  ['Claude', 'M12 3v4 M12 17v4 M3 12h4 M17 12h4 M5.6 5.6l2.8 2.8 M15.6 15.6l2.8 2.8 M5.6 18.4l2.8-2.8 M15.6 8.4l2.8-2.8'],
   ['Apps', 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z'],
   ["What's here", 'M6 4h3v7 M15 4h3v7 M3 15a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M14 15a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M10 15h4'],
   // The car's camera (owner, 2026-12-21): same as the KSW launcher's DVR button.

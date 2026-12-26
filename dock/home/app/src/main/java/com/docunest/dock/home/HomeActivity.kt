@@ -676,6 +676,13 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
             io.post { DockLink.call(this@HomeActivity, "category", "$id ${if (camp) "camp" else "other"}") }
         }
 
+        // ---- Claude on the unit (core/ClaudeCar): the page asks, the background part runs it. ----
+        private fun claudeContext(page: String) = JSONObject().put("screen", page).put("camper", runCatching { navi.menu(null) }.getOrNull() ?: JSONObject())
+        @JavascriptInterface fun claudeAsk(prompt: String, page: String) { io.post { DockLink.call(this@HomeActivity, "claudeAsk", JSONObject().put("prompt", prompt).put("context", claudeContext(page)).toString()) } }
+        @JavascriptInterface fun claudeListen(page: String) { io.post { DockLink.call(this@HomeActivity, "claudeListen", claudeContext(page).toString()) } }
+        @JavascriptInterface fun claudeStop() { io.post { DockLink.call(this@HomeActivity, "claudeStop") } }
+        @JavascriptInterface fun claudeCancel() { io.post { DockLink.call(this@HomeActivity, "claudeCancel") } }
+        @JavascriptInterface fun claudeState(): String = DockLink.call(this@HomeActivity, "claudeState")?.getString("json") ?: "{\"state\":\"off\"}"
         @JavascriptInterface fun ready() { resend = true; BootTrace.mark("Car home's page drawn") }
         @JavascriptInterface fun tapPrimary() { if (!embed.active) zone.bringToFront() else main.post { embed.reopen() } }
 

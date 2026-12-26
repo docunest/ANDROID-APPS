@@ -58,6 +58,12 @@ object EarlyZone {
     /** Shell for "add [by] to the priority of every thread of [pids]" (Linux priority is per thread; toybox renice adds). */
     private fun nice(pids: String, by: Int) = "for p in $pids; do for t in /proc/\$p/task/*; do renice -n $by -p \${t##*/} >/dev/null 2>&1; done; done; "
 
+    /** Started early in this power-on, without using up the mark (the page then skips its window-list check). */
+    fun peek(c: Context): Boolean {
+        val t = runCatching { File(c.filesDir, MARK).readText().trim().toLong() }.getOrNull() ?: return false
+        return t <= SystemClock.elapsedRealtime() && SystemClock.elapsedRealtime() < 180_000
+    }
+
     /** The app on the display was started early by the background part, in this power-on: the page treats it as just started. */
     fun startedEarly(c: Context): Boolean {
         val t = runCatching { File(c.filesDir, MARK).readText().trim().toLong() }.getOrNull() ?: return false

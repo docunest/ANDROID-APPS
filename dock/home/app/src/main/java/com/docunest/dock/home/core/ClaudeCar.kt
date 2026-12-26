@@ -1,0 +1,213 @@
+package com.docunest.dock.home.core
+
+import android.content.Context
+import android.media.MediaRecorder
+import android.os.SystemClock
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Claude on the unit (owner, 2026-12-26: "click a button, say my prompt, pass all the context to Claude CLI, show the result").
+ * Claude Code 2.1.112 runs in Termux with the owner's Claude login (the last version that runs on Android). One Claude process
+ * stays open ([BRIDGE], started 1 min after power-on like FindPenguins): starting it takes ~12 s on this CPU, an answer ~1–3 s.
+ * Prompts go in through a pipe ([DIR]/in), answers come back as JSON lines ([DIR]/out). Lean: no file or shell tools, only the
+ * MapPal connector (if [MCP] is there) and web search. Voice: recorded here, written out by MapPal (Whisper), then asked.
+ */
+object ClaudeCar {
+    const val DIR = "/data/local/tmp/claude"
+    private const val TX = "/data/data/com.termux/files"
+    private const val MCP = "$TX/home/car-mcp.json"
+    const val MAX_LISTEN_MS = 20_000L
+
+    // What the panel shows: idle · listening · hearing (writing out the words) · thinking · done · error
+    @Volatile var state = "idle"; private set
+    @Volatile var heard = ""; private set
+    @Volatile var say = ""; private set
+    @Volatile var places = JSONArray(); private set
+    @Volatile var error = ""; private set
+    @Volatile var since = 0L; private set
+    @Volatile var tookMs = 0L; private set
+    private var context = JSONObject()
+    private var recorder: MediaRecorder? = null
+    private var file: File? = null
+    private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    fun json(): String = JSONObject().put("state", state).put("heard", heard).put("say", say).put("places", places).put("error", error)
+        .put("secs", if (since > 0) (SystemClock.elapsedRealtime() - since) / 1000 else 0).put("tookMs", tookMs).put("ready", running()).toString()
+
+    private fun set(s: String) { state = s; since = SystemClock.elapsedRealtime() }
+
+    // ---------- The Claude process ----------
+    private fun termuxUid(c: Context) = runCatching { c.packageManager.getApplicationInfo("com.termux", 0).uid }.getOrNull()
+
+    fun installed(c: Context) = termuxUid(c) != null && Root.output("[ -x $TX/usr/bin/claude ] && echo y; true")?.trim() == "y"
+
+    fun running() = Root.output("pgrep -f 'input-format stream-json' >/dev/null && echo y; true")?.trim() == "y"
+
+    /** Starts the resident Claude (detached, as Termux's user). Idempotent. Background thread. */
+    fun start(c: Context): Boolean {
+        if (running()) return true
+        val uid = termuxUid(c) ?: return false.also { DebugLog.log("CLAUDE", "Termux isn't installed") }
+        Root.run("mkdir -p $DIR", "chmod 777 $DIR", "rm -f $DIR/in", "mkfifo $DIR/in", "chmod 666 $DIR/in", ": > $DIR/out", "chmod 666 $DIR/out")
+        runCatching { File("$DIR/system.txt").writeText(SYSTEM); File("$DIR/bridge.sh").writeText(BRIDGE) }
+            .onFailure { Root.run("chmod 777 $DIR"); File("$DIR/system.txt").writeText(SYSTEM); File("$DIR/bridge.sh").writeText(BRIDGE) }
+        val env = "HOME=$TX/home PREFIX=$TX/usr PATH=$TX/usr/bin TMPDIR=$TX/usr/tmp LANG=en_US.UTF-8 LD_PRELOAD=$TX/usr/lib/libtermux-exec.so DISABLE_AUTOUPDATER=1"
+        val ok = Root.run("trap '' HUP; (setsid su $uid /system/bin/env -i $env $TX/usr/bin/bash $DIR/bridge.sh </dev/null >/dev/null 2>&1 &); sleep 0.3")
+        DebugLog.log("CLAUDE", "resident Claude ${if (ok) "started" else "couldn't start"} (${SystemClock.elapsedRealtime() / 1000} s after power-on)")
+        return ok
+    }
+
+    /** 1 min after power-on (Upkeep), if Claude is installed. */
+    fun startLate(c: Context) { if (installed(c)) start(c) }
+
+    // ---------- Asking ----------
+    /** A typed or ready-made prompt ("index now", …). [ctx]: what the page knows (rig, page). Returns at once; the panel polls. */
+    fun ask(c: Context, prompt: String, ctx: JSONObject) {
+        if (!busy.compareAndSet(false, true)) return
+        heard = prompt; context = ctx
+        Thread({ try { run(c, prompt) } finally { busy.set(false) } }, "claude-ask").start()
+    }
+
+    fun listen(c: Context, ctx: JSONObject) {
+        if (busy.get() || state == "listening") return
+        context = ctx; heard = ""; say = ""; places = JSONArray(); error = ""
+        val f = File(c.cacheDir, "claude-voice.m4a").also { it.delete() }
+        val r = runCatching {
+            @Suppress("DEPRECATION") MediaRecorder().apply {
+                setAudioSource(MediaRecorder.AudioSource.MIC); setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                setAudioEncoder(MediaRecorder.AudioEncoder.AAC); setAudioSamplingRate(16_000); setAudioEncodingBitRate(32_000)
+                setAudioChannels(1); setMaxDuration(MAX_LISTEN_MS.toInt()); setOutputFile(f.path)
+                setOnInfoListener { _, what, _ -> if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) stopListening(c) }
+                prepare(); start()
+            }
+        }.getOrElse { fail("The microphone didn't start: ${it.message}"); return }
+        recorder = r; file = f; set("listening")
+        // The answer comes faster when Claude is already up: start it now if it isn't.
+        Thread { if (!running()) start(c) }.start()
+    }
+
+    fun stopListening(c: Context) {
+        val r = recorder ?: return; recorder = null
+        runCatching { r.stop() }; r.release()
+        val f = file ?: return
+        if (!busy.compareAndSet(false, true)) return
+        set("hearing")
+        Thread({
+            try {
+                val text = transcribe(c, f).trim()
+                if (text.isEmpty()) { fail("Nothing was heard. Try again a little closer to the microphone."); return@Thread }
+                heard = text; run(c, text)
+            } catch (e: Exception) { fail("Couldn't write out what was said: ${e.message}") } finally { busy.set(false) }
+        }, "claude-voice").start()
+    }
+
+    fun cancel() { recorder?.let { runCatching { it.stop() }; it.release() }; recorder = null; if (state == "listening") set("idle") }
+
+    private fun fail(msg: String) { error = msg; set("error"); DebugLog.log("CLAUDE", "error: $msg") }
+
+    private fun transcribe(c: Context, f: File): String {
+        val prefs = Prefs(c)
+        val conn = URL(prefs.serverUrl.trimEnd('/') + "/api/dock/transcribe").openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "POST"; conn.connectTimeout = 10_000; conn.readTimeout = 40_000; conn.doOutput = true
+            conn.setRequestProperty("Authorization", "Bearer ${prefs.token}"); conn.setRequestProperty("Content-Type", "audio/mp4")
+            conn.outputStream.use { o -> f.inputStream().use { it.copyTo(o) } }
+            val code = conn.responseCode
+            val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) throw java.io.IOException(runCatching { JSONObject(body).optString("error") }.getOrNull()?.ifEmpty { null } ?: "server $code")
+            return JSONObject(body).optString("text")
+        } finally { conn.disconnect() }
+    }
+
+    private fun run(c: Context, request: String) {
+        set("thinking"); say = ""; places = JSONArray(); error = ""
+        val t0 = SystemClock.elapsedRealtime()
+        if (!running() && !start(c)) return fail("Claude isn't installed on the unit")
+        val out = File("$DIR/out")
+        val from = out.length()
+        val msg = JSONObject().put("type", "user").put("message", JSONObject().put("role", "user").put("content", prompt(request, fullContext(c))))
+        runCatching { java.io.FileOutputStream("$DIR/in").use { it.write((msg.toString() + "\n").toByteArray()) } }
+            .onFailure { return fail("Couldn't reach Claude: ${it.message}") }
+        DebugLog.log("CLAUDE", "asked: ${request.take(200)}")
+        val longJob = Regex("(?i)index|indeks").containsMatchIn(request)
+        val until = t0 + if (longJob) 15 * 60_000L else 180_000L
+        var seen = from; val buf = StringBuilder()
+        while (SystemClock.elapsedRealtime() < until) {
+            Thread.sleep(400)
+            val len = out.length(); if (len <= seen) continue
+            val chunk = runCatching { java.io.RandomAccessFile(out, "r").use { f -> f.seek(seen); ByteArray((len - seen).toInt()).also { f.readFully(it) } } }.getOrNull() ?: continue
+            seen = len; buf.append(String(chunk))
+            val done = buf.lines().firstOrNull { it.contains("\"type\":\"result\"") && it.trimEnd().endsWith("}") } ?: continue
+            val r = runCatching { JSONObject(done) }.getOrNull() ?: return fail("Claude's answer couldn't be read")
+            tookMs = SystemClock.elapsedRealtime() - t0
+            if (r.optBoolean("is_error")) return fail("Claude: ${r.optString("result").take(300)}")
+            val a = Answer.parse(r.optString("result"))
+            say = a.say; places = a.places; set("done")
+            DebugLog.log("CLAUDE", "answered in ${tookMs / 1000} s: ${a.say.take(200)} (${a.places.length()} places)")
+            return
+        }
+        fail("Claude didn't answer in time")
+    }
+
+    /** The car's side of the context: where, where to, time. The page adds the camper's size and what's on screen. */
+    private fun fullContext(c: Context): JSONObject {
+        val o = JSONObject(context.toString())
+        Locator.last?.let { l -> o.put("position", JSONObject().put("lat", Math.round(l.latitude * 1e5) / 1e5).put("lng", Math.round(l.longitude * 1e5) / 1e5).put("speedKmh", Math.round(l.speed * 3.6))) }
+        Trip.dest?.let { d -> o.put("destination", JSONObject().put("name", d.title).put("lat", d.lat).put("lng", d.lng)) }
+        o.put("localTime", java.text.SimpleDateFormat("EEE yyyy-MM-dd HH:mm", java.util.Locale.ENGLISH).format(java.util.Date()))
+        o.put("tripStatus", Trip.status)
+        return o
+    }
+
+    fun prompt(request: String, ctx: JSONObject) = "Car context (JSON): $ctx\n\nRequest (said or chosen in the car; answer in its language): $request"
+
+    /** Claude's reply → what the panel shows. Pure: tested. */
+    class Answer(val say: String, val places: JSONArray) {
+        companion object {
+            fun parse(result: String): Answer {
+                val s = result.indexOf('{'); val e = result.lastIndexOf('}')
+                val j = if (s >= 0 && e > s) runCatching { JSONObject(result.substring(s, e + 1)) }.getOrNull() else null
+                if (j == null) return Answer(result.trim().take(1200), JSONArray())
+                val ps = JSONArray()
+                val raw = j.optJSONArray("places") ?: JSONArray()
+                for (i in 0 until raw.length()) {
+                    val p = raw.optJSONObject(i) ?: continue
+                    val lat = p.optDouble("lat"); val lng = p.optDouble("lng")
+                    if (p.optString("name").isBlank() || lat.isNaN() || lng.isNaN() || lat !in -90.0..90.0 || lng !in -180.0..180.0) continue
+                    ps.put(JSONObject().put("name", p.optString("name")).put("lat", lat).put("lng", lng).put("note", p.optString("note")))
+                }
+                return Answer(j.optString("say").ifBlank { result.take(600) }, ps)
+            }
+        }
+    }
+
+    private val SYSTEM = """
+You are the assistant inside "Car home", the app on the head unit of a family's camper van that lives on the road in Spain and Portugal.
+The person talking to you is the driver or a passenger: be brief, practical and safe. Answer in the language of the request (often Lithuanian or English).
+Tools: the MapPal connector (place index, Explore, travel state, rules) and web search. Never invent places, coordinates or opening hours: look them up, and say when something is unchecked.
+The camper is big (see the context: height, width, length, weight): mind narrow streets, low bridges and parking.
+For "index now" / "index this area": call MapPal's explore_brief (mode "now" = 20 km around the car, "area" = 100 km around the destination), do what it asks, push the results with explore_push in batches, then say how many places were added.
+Reply with ONLY one JSON object, nothing else: {"say": "<at most 3 short sentences>", "places": [{"name": "...", "lat": 0.0, "lng": 0.0, "note": "<why it fits, hours if known>"}]}. "places" may be empty; at most 8.
+""".trimIndent()
+
+    private val BRIDGE = """
+#!/data/data/com.termux/files/usr/bin/bash
+# Car home's resident Claude (ClaudeCar.kt): one process, prompts in through $DIR/in, answers out to $DIR/out.
+D=$DIR; H=${'$'}HOME
+cd ${'$'}H
+while true; do
+  [ ${'$'}(stat -c %s ${'$'}D/out 2>/dev/null || echo 0) -gt 20000000 ] && : > ${'$'}D/out
+  MCP=""; [ -s $MCP ] && MCP="--mcp-config $MCP"
+  exec 3<>${'$'}D/in
+  claude -p --input-format stream-json --output-format stream-json --verbose --strict-mcp-config ${'$'}MCP \
+    --system-prompt "${'$'}(cat ${'$'}D/system.txt)" \
+    --allowedTools mcp__mappal WebSearch WebFetch \
+    --disallowedTools Bash Edit Write Read Glob Grep NotebookEdit TodoWrite Task <&3 >> ${'$'}D/out 2>> ${'$'}D/err
+  exec 3<&-
+  sleep 3
+done
+""".trimIndent() + "\n"
+}

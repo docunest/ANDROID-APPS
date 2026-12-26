@@ -97,6 +97,8 @@ object Upkeep {
             if (up >= 60_000 && !lateStarted) {
                 lateStarted = true
                 LATE.forEach { late(it) }
+                // Claude on the unit stays open from here on (an answer in seconds instead of ~12 s to start it each time).
+                Thread { runCatching { ClaudeCar.startLate(app) } }.start()
             }
             if (up >= 60_000 && up - fpAt >= 60_000) {
                 fpAt = up

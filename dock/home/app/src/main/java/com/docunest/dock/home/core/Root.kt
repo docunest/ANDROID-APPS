@@ -70,6 +70,7 @@ object Root {
         return run(
             "appops set $pkg SYSTEM_ALERT_WINDOW allow",
             "pm grant $pkg android.permission.ACCESS_FINE_LOCATION",
+            "pm grant $pkg android.permission.RECORD_AUDIO",
             "pm grant $pkg android.permission.ACCESS_COARSE_LOCATION",
             "pm grant $pkg android.permission.ACCESS_BACKGROUND_LOCATION",
             // Parked position after a cold start in a garage (mock location provider).

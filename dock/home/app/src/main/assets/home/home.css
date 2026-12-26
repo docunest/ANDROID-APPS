@@ -86,7 +86,7 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 /* Sound goes out: the dot becomes four dancing bars (owner, 2026-12-23). Only transforms, so it costs the unit nothing. */
 .dot12 i{display:none}
 .dot12.eq{width:30px;height:28px;border-radius:0;background:none!important;display:flex;align-items:flex-end;justify-content:space-between}
-.dot12.eq i{display:block;width:6px;height:100%;border-radius:2px;background:currentColor;transform-origin:bottom;animation:eq .9s ease-in-out infinite alternate}
+.dot12.eq i{display:block;width:6px;height:100%;border-radius:2px;background:currentColor;transform-origin:bottom;animation:eq .9s steps(4) infinite alternate}
 .dot12.eq i:nth-child(1){animation-duration:.62s;animation-delay:-.2s}
 .dot12.eq i:nth-child(2){animation-duration:.48s;animation-delay:-.4s}
 .dot12.eq i:nth-child(3){animation-duration:.74s;animation-delay:-.1s}
@@ -481,3 +481,17 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 #wfAlert{font-family:'Barlow',sans-serif;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:620px;max-width:90%;z-index:60;padding:26px 28px;border-radius:22px;background:rgba(14,19,27,0.97);border:2px solid #FF5C5C;box-shadow:0 12px 40px rgba(0,0,0,0.6);display:none;flex-direction:column;gap:12px}
 #wfAlert .t{font-size:30px;font-weight:700;color:#FF8A8A}#wfAlert .i{font-size:21px;color:#C9D3DE;line-height:1.35}#wfAlert ol{margin:0;padding-left:26px;font-size:21px;color:#E6ECF3;line-height:1.5}
 #wfAlert .b button{font-family:inherit}#wfAlert .b{display:flex;gap:12px;justify-content:flex-end;margin-top:6px}
+
+/* Claude panel (claude.js) */
+.clbody{display:flex;flex-direction:column;gap:16px;padding:6px 4px 20px;height:100%;box-sizing:border-box}
+.cltop{display:flex;align-items:center;gap:22px}
+.clmic{width:112px;height:112px;flex:none;border-radius:56px;border:2px solid rgba(255,255,255,0.18);background:rgba(46,139,255,0.18);color:#E6ECF3;display:flex;align-items:center;justify-content:center}
+.clmic.listening{background:#FF5C5C;border-color:#FF5C5C;animation:clpulse 1s ease-in-out infinite}
+.clmic.hearing,.clmic.thinking{background:rgba(255,255,255,0.06);opacity:0.7}
+@keyframes clpulse{50%{transform:scale(1.06)}}
+.clwords{display:flex;flex-direction:column;gap:4px;min-width:0}.clwords b{font-size:28px;font-weight:600}.clwords span{font-size:19px;color:#8D9AAB}
+.clheard{color:#C9D3DE !important;font-style:italic}
+.clsay{font-size:24px;line-height:1.4;color:#EDF2F8;white-space:pre-line}.clsay.err{color:#FF8A8A}
+.clplace{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.07)}
+.cltx{flex:1;min-width:0;display:flex;flex-direction:column}.cltx b{font-size:22px}.cltx span{font-size:18px;color:#8D9AAB}
+.clquick{display:flex;flex-wrap:wrap;gap:10px;margin-top:auto}

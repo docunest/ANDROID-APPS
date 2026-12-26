@@ -287,6 +287,9 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         // Just after power-on these two commands took 5 s (car, 2026-12-22). They only matter for a zone taller than wide,
         // where Waze would come up turned; otherwise Waze doesn't wait for them.
         if (bufH > bufW) lockRotation(id) else Thread { lockRotation(id) }.start()
+        // Started on this display by the background part a moment ago (EarlyZone): no need to read the window list through root
+        // (it took 2–4 s at power-on, the root queue being busy then).
+        if (p == pkg && EarlyZone.peek(app) && link?.displayId == id) { HomeLog.add("ZONE", "$label already started on display $id at power-on"); ok("embedded (already)"); return }
         steps.step("Checking whether $label is already open")
         var list = stacks(); val listFrom = SystemClock.uptimeMillis(); var tries = 0
         for (i in 0 until 25) { if (list.isNotEmpty()) break; Thread.sleep(200); tries++; list = stacks() }

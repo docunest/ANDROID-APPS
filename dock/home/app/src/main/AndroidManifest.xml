@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Claude's 🎤 (core/ClaudeCar): the request is recorded, written out by MapPal, then asked. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Speed, the trip map, sun times and weather where the car is (granted with root). -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />

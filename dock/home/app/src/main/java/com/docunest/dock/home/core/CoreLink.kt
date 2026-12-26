@@ -270,6 +270,12 @@ class CoreLink : ContentProvider() {
             "taskStop" -> { AdbShell.init(app); out.putBoolean("ok", Tasks.stop(app, arg.orEmpty())) }
             // Frozen apps: "frozen" lists them, "thaw" = open one for now, "unfreeze" = for good.
             "frozen" -> out.putString("json", Freezer.json(app))
+            // Claude on the unit (ClaudeCar): ask, listen / stop, the panel's state.
+            "claudeAsk" -> { AdbShell.init(app); val j = org.json.JSONObject(arg ?: "{}"); ClaudeCar.ask(app, j.optString("prompt"), j.optJSONObject("context") ?: org.json.JSONObject()); out.putBoolean("ok", true) }
+            "claudeListen" -> { AdbShell.init(app); ClaudeCar.listen(app, runCatching { org.json.JSONObject(arg ?: "{}") }.getOrDefault(org.json.JSONObject())); out.putBoolean("ok", true) }
+            "claudeStop" -> { ClaudeCar.stopListening(app); out.putBoolean("ok", true) }
+            "claudeCancel" -> { ClaudeCar.cancel(); out.putBoolean("ok", true) }
+            "claudeState" -> out.putString("json", ClaudeCar.json())
             "freeze" -> { AdbShell.init(app); out.putBoolean("ok", Freezer.freeze(app, arg.orEmpty())) }
             "thaw", "unfreeze" -> { AdbShell.init(app); out.putBoolean("ok", Freezer.thaw(app, arg.orEmpty(), method == "unfreeze")) }
             // Car home's Updates page: the owner's own apps, the HOME screen, restarts.
