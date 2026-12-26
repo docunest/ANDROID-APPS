@@ -91,7 +91,12 @@ class CoreService : Service() {
         // No root yet? Still scan what an app may read, a minute after start.
         main.postDelayed({ if (Diagnostics.lastRun == "never" && !Diagnostics.running) Diagnostics.runAsync(this) }, maxOf(60_000L, 3 * 60_000L + 30_000L - android.os.SystemClock.elapsedRealtime()))
         CoreTrace.step("Sync.init") { Sync.init(this) }
-        Sync.onNewLinks = { if (Settings.canDrawOverlays(this)) showCard(it) else notifyNew(it) }
+        Sync.onNewLinks = { fresh ->
+            // Waze auto start (Tests page switch): that place goes straight to Waze; the card only for the rest.
+            val auto = runCatching { AutoDrive.maybe(this, fresh, { youTube(it) == null }) { startActivity(drive(it)) } }.getOrNull()
+            val rest = fresh.filter { it.id != auto?.id }
+            if (rest.isNotEmpty()) { if (Settings.canDrawOverlays(this)) showCard(rest) else notifyNew(rest) }
+        }
         CoreTrace.step("Sync.start") { Sync.start(this) }
         registerWakeups()
         Updater.checkSoon(this, force = true)

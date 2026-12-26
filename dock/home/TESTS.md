@@ -9,8 +9,8 @@ experiment and tool screen on the head unit (owner, 2026-12-26).
   There is **no write-up on the unit**: the owner asks a Claude session to read the results.
 - **Run all** starts every test that only watches, all at once (about 4 min). Tests with `"active": true` change something
   (reboot, Bluetooth kick) and only run on their own button.
-- **Switches** (`core/Switches.kt`): boot report, slow waits, boot timeline, bootchart, CPU/memory alerts, early Waze start,
-  Claude staying open. Boot switches work from the next power-on.
+- **Switches** (`core/Switches.kt`): boot report, slow waits, boot timeline, bootchart, CPU/memory alerts, Waze auto start
+  (`core/AutoDrive.kt`), early Waze start, Claude staying open. Boot switches work from the next power-on.
 - **Tool screens**: GPS doctor, GPS fix report, Wi-Fi doctor, network dashboard, offline map data, iDrive test, debug log,
   background part, Car modes, running apps, updates.
 

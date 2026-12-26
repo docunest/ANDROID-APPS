@@ -18,6 +18,7 @@ object Switches {
         Switch("boot.timeline", "Boot timeline", "Who uses the CPU every 3 s for the first 2 minutes", true),
         Switch("boot.chart", "Android bootchart", "Android's own boot chart and a 4 MB log buffer at the next power-on (slows the boot a little)", false),
         Switch("load.watch", "CPU and memory alerts", "Logs which app is busy when the CPU is over 80 % or memory falls fast (tag LOAD)", true),
+        Switch("waze.autostart", "Waze auto start", "A place sent in the last 12 h and not seen yet starts a drive at power-on; one sent while driving with no route starts at once. Waze's start buttons are pressed", true),
         Switch("early.waze", "Early Waze start", "Waze starts on the map area before Car home's screen is up", true),
         Switch("claude.resident", "Claude stays open", "Claude on the unit starts 1 min after power-on, so answers come in seconds", true),
     )

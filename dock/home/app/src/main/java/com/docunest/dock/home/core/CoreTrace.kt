@@ -140,6 +140,8 @@ object CoreTrace {
     private val ready = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     /** The first time since power-on that [what] happened (Wi-Fi, internet, GPS fix, phone on Bluetooth, Waze's map…). */
+    fun isReady(what: String) = ready.containsKey(what)
+
     fun ready(what: String) {
         val t = SystemClock.elapsedRealtime()
         if (t < BootTrace.WINDOW_MS) ready.putIfAbsent(what, t)
