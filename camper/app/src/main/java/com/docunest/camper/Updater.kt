@@ -4,6 +4,8 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.admin.DeviceAdminReceiver
+import android.app.admin.DevicePolicyManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -20,8 +22,8 @@ import java.net.URL
 
 /**
  * Self-update (same idea as the car dock): CI publishes every build as release "camper-v<build>" with
- * camper.apk. Checked an hour after start, then every 6 h, and on demand from the screen or the Mac
- * (POST /api/update). With root (`su`) it installs silently; otherwise Android's installer asks for one
+ * camper.apk. Checked 2 minutes after start, then every 6 h, and on demand from the screen, the Mac (POST /api/update)
+ * or remotely (command "update"). With root (`su`) or as device owner (README) it installs silently; otherwise Android's installer asks for one
  * "Update" tap on the wall screen (Android 11 asks every time; the first time also "allow this source").
  * After the install Android restarts the app (BootReceiver: MY_PACKAGE_REPLACED).
  */
@@ -43,9 +45,9 @@ object Updater {
         val app = ctx.applicationContext
         appCtx = app
         Thread({
-            Thread.sleep(3600_000L)
+            Thread.sleep(120_000L)
             while (true) {
-                runCatching { check(app) }.onFailure { Log.e(TAG, "check", it) }
+                runCatching { check(app) }.onFailure { Log.e(TAG, "check", it); status = "Check failed: ${it.message}" }
                 Thread.sleep(EVERY_MS)
             }
         }, "camper-update").apply { isDaemon = true; start() }
@@ -73,24 +75,31 @@ object Updater {
         } finally { busy = false }
     }
 
+    /**
+     * The newest camper build. Asks for the camper-v* tags only: the repo's release list is shared by all apps, and
+     * after 30 releases of the others the camper's had dropped off its first page, so updates were never found.
+     */
     private fun newest(): Pair<Int, String>? {
-        val c = URL("https://api.github.com/repos/${BuildConfig.UPDATE_REPO}/releases?per_page=30").openConnection() as HttpURLConnection
+        val c = URL("https://api.github.com/repos/${BuildConfig.UPDATE_REPO}/git/matching-refs/tags/camper-v").openConnection() as HttpURLConnection
         c.setRequestProperty("Accept", "application/vnd.github+json")
         if (etag.isNotEmpty()) c.setRequestProperty("If-None-Match", etag)
         c.connectTimeout = 15_000; c.readTimeout = 30_000
         try {
             if (c.responseCode == 304) return cached
             if (c.responseCode != 200) throw java.io.IOException("GitHub ${c.responseCode}")
-            val arr = JSONArray(c.inputStream.bufferedReader().use { it.readText() })
-            cached = (0 until arr.length()).map { arr.getJSONObject(it) }.mapNotNull { r ->
-                val b = Regex("^camper-v(\\d+)$").find(r.optString("tag_name"))?.groupValues?.get(1)?.toIntOrNull() ?: return@mapNotNull null
-                val a = r.optJSONArray("assets") ?: return@mapNotNull null
-                val apk = (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.optString("name") == "camper.apk" } ?: return@mapNotNull null
-                b to apk.getString("browser_download_url")
-            }.maxByOrNull { it.first }
+            val build = newestBuild(c.inputStream.bufferedReader().use { it.readText() })
+            cached = build?.let { it to "https://github.com/${BuildConfig.UPDATE_REPO}/releases/download/camper-v$it/camper.apk" }
             etag = c.getHeaderField("ETag").orEmpty()
             return cached
         } finally { c.disconnect() }
+    }
+
+    /** Highest N of the "refs/tags/camper-vN" entries in GitHub's matching-refs reply. */
+    internal fun newestBuild(refs: String): Int? {
+        val arr = JSONArray(refs)
+        return (0 until arr.length()).mapNotNull {
+            Regex("^refs/tags/camper-v(\\d+)$").find(arr.getJSONObject(it).optString("ref"))?.groupValues?.get(1)?.toIntOrNull()
+        }.maxOrNull()
     }
 
     private fun download(url: String, file: File) {
@@ -122,7 +131,8 @@ object Updater {
     }.getOrDefault(false).also { if (it) apk.delete() }
 
     private fun installWithoutRoot(ctx: Context, apk: File): String {
-        if (!ctx.packageManager.canRequestPackageInstalls()) {
+        val owner = ctx.getSystemService(DevicePolicyManager::class.java).isDeviceOwnerApp(ctx.packageName)
+        if (!owner && !ctx.packageManager.canRequestPackageInstalls()) {
             UpdateReceiver.notify(ctx, "Allow Camper to update itself", "Tap, then switch on \"Allow from this source\" (once).",
                 Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}")))
             return "Needs permission to install updates (see the notification)"
@@ -140,9 +150,12 @@ object Updater {
             s.commit(result.intentSender)
         }
         apk.delete()
-        return "Update ready: tap Update on the screen"
+        return if (owner) "Installing, restarting soon" else "Update ready: tap Update on the screen"
     }
 }
+
+/** Only so the app can be made device owner, which lets it install its own updates without a tap (README). Sets no policies. */
+class AdminReceiver : DeviceAdminReceiver()
 
 /** Result of a no-root install (see [Updater]). */
 class UpdateReceiver : BroadcastReceiver() {

@@ -640,6 +640,7 @@ class Controller(private val ctx: Context) {
     fun command(cmd: JSONObject, by: String = "screen"): JSONObject = synchronized(io) {
         Log.i(TAG, "command from $by: $cmd")
         when (cmd.optString("action")) {
+            "update" -> { Updater.checkSoon(); return JSONObject().put("ok", true) }
             "set" -> return set(cmd.optString("device"), cmd.optString("control"), cmd.opt("value"), by)
             "rule_save" -> return try {
                 val r = rules.put(cmd.getJSONObject("rule"))
@@ -884,5 +885,6 @@ class Controller(private val ctx: Context) {
             .put("devices", JSONArray(devices().map { it.json() }))
             .put("rules", rules.json(now))
             .put("app", BuildConfig.VERSION_NAME)
+            .put("update", Updater.json())
     }
 }
