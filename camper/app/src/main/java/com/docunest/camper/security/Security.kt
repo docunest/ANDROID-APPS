@@ -98,10 +98,11 @@ class Security(
      * Camera test page on the camper Wi-Fi: the same live call, answered straight back to the browser
      * (POST /api/live on the Z1, no MapPal). Blocks until the answer is ready.
      */
-    fun answerLocal(offer: String, cam: String): String {
+    fun answerLocal(offer: String, cam: String): Pair<String, String> {
         camera.stopAll()
         dictaphone?.paused = true
-        return try { live.answer("local-" + System.currentTimeMillis(), offer, cam) }
+        val id = "local-" + System.currentTimeMillis()
+        return try { id to live.answer(id, offer, cam, stun = false) }
         catch (e: Exception) { dictaphone?.paused = false; throw e }
     }
 
@@ -117,7 +118,7 @@ class Security(
             if (session.isEmpty() || sdp.isEmpty()) JSONObject().put("ok", false).put("error", "live: session and sdp needed")
             else { startCall(session, sdp, cmd.optString("camera").takeIf { it == "front" || it == "back" } ?: facing); JSONObject().put("ok", true) }
         }
-        "live_end" -> { live.end("phone hung up"); JSONObject().put("ok", true) }
+        "live_end" -> { live.end("phone hung up", cmd.optString("session")); JSONObject().put("ok", true) }
         else -> null
     }
 

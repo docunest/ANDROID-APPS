@@ -70,13 +70,16 @@ class LiveCall(private val ctx: Context, private val onState: (String) -> Unit) 
 
     private fun set(s: String) { state = s; Log.i(TAG, "call $session: $s"); onState(s) }
 
-    /** Answers the phone's offer; blocks until ICE gathering is done (≤ 6 s) and returns the answer SDP. */
-    fun answer(id: String, offer: String, cam: String): String = exec.submit<String> {
-        endNow("new call")
+    /**
+     * Answers the phone's offer; blocks until ICE gathering is done and returns the answer SDP. [stun] false (same
+     * Wi-Fi): local addresses only, ready at once; true (from anywhere): also the public addresses, ≤ 4 s.
+     */
+    fun answer(id: String, offer: String, cam: String, stun: Boolean = true): String = exec.submit<String> {
+        endNow("new call", notify = false) // the mic stays with the calls
         val f = ensureFactory()
         session = id; facing = cam; startedAt = System.currentTimeMillis(); downSince = 0
         val gathered = CountDownLatch(1)
-        val cfg = PeerConnection.RTCConfiguration(ICE).apply {
+        val cfg = PeerConnection.RTCConfiguration(if (stun) ICE else emptyList()).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
             continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_ONCE
         }
@@ -104,7 +107,7 @@ class LiveCall(private val ctx: Context, private val onState: (String) -> Unit) 
         var sdp: SessionDescription? = null
         await { o -> peer.createAnswer(object : SdpObserver by o { override fun onCreateSuccess(d: SessionDescription) { sdp = d; o.onSetSuccess() } }, MediaConstraints()) }
         await { o -> peer.setLocalDescription(o, sdp) }
-        gathered.await(6, TimeUnit.SECONDS)
+        gathered.await(if (stun) 4L else 2L, TimeUnit.SECONDS)
         set("connecting")
         exec.schedule({ if (session == id && state == "connecting") endNow("phone never connected") }, 45, TimeUnit.SECONDS)
         exec.schedule({ if (session == id) endNow("30 min limit") }, MAX_MS, TimeUnit.MILLISECONDS)
@@ -146,9 +149,10 @@ class LiveCall(private val ctx: Context, private val onState: (String) -> Unit) 
         }
     }
 
-    fun end(why: String) = exec.execute { endNow(why) }
+    /** Ends call [id] (any call when null): a late hang-up from an earlier call must not end the next one. */
+    fun end(why: String, id: String? = null) = exec.execute { if (id.isNullOrEmpty() || id == session) endNow(why) }
 
-    private fun endNow(why: String) {
+    private fun endNow(why: String, notify: Boolean = true) {
         val id = session ?: return
         Log.i(TAG, "call $id ends: $why")
         runCatching { capturer?.stopCapture() }; runCatching { capturer?.dispose() }
@@ -158,7 +162,7 @@ class LiveCall(private val ctx: Context, private val onState: (String) -> Unit) 
         audio.mode = AudioManager.MODE_NORMAL
         @Suppress("DEPRECATION") audio.isSpeakerphoneOn = false
         session = null
-        set("ended: $why")
+        if (notify) set("ended: $why") else state = "idle"
     }
 
     /** Runs one async SDP step and waits for it. */

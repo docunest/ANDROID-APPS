@@ -33,7 +33,7 @@
 // Photos (fallback): the newest JPEG, the next one asked for only after this one is shown.
 const $ = (id) => document.getElementById(id);
 const video = $("video"), photo = $("photo"), msg = $("msg");
-let cam = "front", mode = "video", pc = null, statsTimer = null, run = 0;
+let cam = "front", mode = "video", pc = null, session = null, statsTimer = null, run = 0;
 
 function rotation() {
   const r = Number(localStorage.getItem("rot-" + cam) || 0);
@@ -55,7 +55,8 @@ function buttons() {
 
 function stopVideo() {
   clearInterval(statsTimer);
-  if (pc) { pc.close(); pc = null; navigator.sendBeacon ? navigator.sendBeacon("/api/live/end") : fetch("/api/live/end", { method: "POST" }); }
+  if (pc) { pc.close(); pc = null; }
+  if (session) { const b = JSON.stringify({ session }); session = null; navigator.sendBeacon ? navigator.sendBeacon("/api/live/end", b) : fetch("/api/live/end", { method: "POST", body: b }); }
   video.srcObject = null;
 }
 
@@ -81,6 +82,7 @@ async function startVideo() {
   const r = await fetch("/api/live", { method: "POST", body: JSON.stringify({ sdp: p.localDescription.sdp, camera: cam }) }).then((x) => x.json()).catch((e) => ({ error: e.message }));
   if (mine !== run) return;
   if (r.error || !r.sdp) { msg.textContent = "Video failed (" + (r.error || "no answer") + "): showing photos instead."; mode = "photo"; buttons(); startPhotos(); return; }
+  session = r.session;
   await p.setRemoteDescription({ type: "answer", sdp: r.sdp });
   let last = null;
   statsTimer = setInterval(async () => {

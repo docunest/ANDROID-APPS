@@ -101,11 +101,16 @@ class HttpServer(private val assets: AssetManager, private val controller: Contr
                     val r = runCatching {
                         val j = JSONObject(String(body, Charsets.UTF_8))
                         val cam = j.optString("camera").takeIf { it == "front" || it == "back" } ?: security!!.facing
-                        JSONObject().put("sdp", security!!.answerLocal(j.getString("sdp"), cam))
+                        val (session, sdp) = security!!.answerLocal(j.getString("sdp"), cam)
+                        JSONObject().put("sdp", sdp).put("session", session)
                     }.getOrElse { JSONObject().put("error", it.message ?: it.toString()) }
                     send(out, 200, "application/json", r.toString().toByteArray())
                 }
-                method == "POST" && path == "/api/live/end" -> { security?.live?.end("test page closed"); send(out, 200, "application/json", "{\"ok\":true}".toByteArray()) }
+                method == "POST" && path == "/api/live/end" -> {
+                    val session = runCatching { JSONObject(String(body, Charsets.UTF_8)).optString("session") }.getOrNull()
+                    if (!session.isNullOrEmpty()) security?.live?.end("test page closed", session)
+                    send(out, 200, "application/json", "{\"ok\":true}".toByteArray())
+                }
                 // photo fallback: the newest JPEG after ?after=<ms>; the page asks again only after showing it
                 method == "GET" && path == "/api/camera/frame" -> {
                     val cam = security?.camera
