@@ -33,10 +33,27 @@ object CoreTrace {
         Thread { runCatching { report(app) }.onFailure { DebugLog.log("BOOT", "report failed: ${it.javaClass.simpleName} ${it.message}") } }.start()
     }
 
-    private fun sh(cmd: String) = Root.output("$cmd; true").orEmpty()
+    /**
+     * A report command run apart from the shared root channel: started in the background at the lowest priority, writing to a
+     * file; only the cheap "is it done, give me the file" calls go through the channel, so nothing else waits behind it.
+     */
+    private var n = 0
+    private fun sh(cmd: String): String {
+        val f = "/data/local/tmp/carhome-boot-${++n}"
+        val quoted = "'" + cmd.replace("'", "'\\''") + "'"
+        Root.run("rm -f $f $f.done", "(nice -n 19 sh -c $quoted > $f 2>&1; touch $f.done) </dev/null >/dev/null 2>&1 &")
+        val until = SystemClock.elapsedRealtime() + 90_000
+        while (SystemClock.elapsedRealtime() < until) {
+            Thread.sleep(1_000)
+            if (Root.output("[ -e $f.done ] && echo y || echo n")?.trim() == "y") break
+        }
+        return Root.output("cat $f 2>/dev/null; rm -f $f $f.done; true").orEmpty()
+    }
 
     private fun report(app: android.content.Context) {
-        Thread.sleep((50_000 - SystemClock.elapsedRealtime()).coerceIn(0, 50_000))
+        // 3 min after power-on, at the lowest priority: at 50 s its log read took 14.8 s and every root command waited behind it
+        // (2026-12-26: Waze's window check 6 s, the unit's own service 13 s). The boot's lines are still in the 4 MB buffer then.
+        Thread.sleep((180_000 - SystemClock.elapsedRealtime()).coerceIn(0, 180_000))
         val events = sh("logcat -b events -v uptime -d | grep -E 'boot_progress|sf_stop_bootanim|wm_boot_animation_done|am_proc_start' | head -400")
         val init = Root.output("getprop ro.boottime.init")?.trim()?.toLongOrNull()
         val props = sh("getprop | grep 'ro.boottime[.]'")

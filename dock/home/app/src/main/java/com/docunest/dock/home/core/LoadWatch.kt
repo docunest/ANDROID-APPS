@@ -92,7 +92,7 @@ object LoadWatch {
     }
 
     private fun cpuIncident(now: Long) {
-        val after = ticks(); val hz = 100.0
+        val after = ticks(); val hz = 100.0; namesNow()
         val top = after.mapNotNull { (pid, t) -> during[pid]?.let { pid to t - it } }.filter { it.second > 0 }.sortedByDescending { it.second }.take(6)
             .joinToString(", ") { (pid, t) -> "${name(pid)} %.1f s".format(java.util.Locale.US, t / hz) }
         val secs = (now - judge.startedAt) / 1000
@@ -101,7 +101,7 @@ object LoadWatch {
     }
 
     private fun memoryIncident(avail: Int, fall: Int) {
-        val now = rss()
+        val now = rss(); namesNow()
         val grew = now.mapNotNull { (pid, kb) -> rssBefore[pid]?.let { pid to kb - it } ?: (pid to kb).takeIf { kb > 50_000 } }
             .filter { it.second > 20_000 }.sortedByDescending { it.second }.take(6).joinToString(", ") { (pid, kb) -> "${name(pid)} +${kb / 1024} MB" }
         val kills = Root.output("logcat -b events -d -t 300 | grep -E 'am_kill|am_low_memory|lowmemorykiller' | tail -5 | cut -c1-140; true")
@@ -139,7 +139,16 @@ object LoadWatch {
         return out
     }
 
-    private fun name(pid: Int) = read("/proc/$pid/cmdline")?.substringBefore('\u0000')?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+    /** Other apps' names are hidden from an app: one `ps` as root per incident fills them in. */
+    private var names = HashMap<Int, String>()
+    private fun namesNow() {
+        names = HashMap()
+        Root.output("ps -A -o PID,NAME; true")?.lineSequence()?.forEach { l ->
+            val p = l.trim().split(Regex("\\s+"), 2); val pid = p.getOrNull(0)?.toIntOrNull() ?: return@forEach
+            p.getOrNull(1)?.let { names[pid] = it.substringAfterLast('/') }
+        }
+    }
+    private fun name(pid: Int) = names[pid] ?: read("/proc/$pid/cmdline")?.substringBefore('\u0000')?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
         ?: read("/proc/$pid/comm")?.trim() ?: "pid $pid"
 
     private fun screen() = Root.output("dumpsys activity activities | grep mResumedActivity; true")?.let { s ->
