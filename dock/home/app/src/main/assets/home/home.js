@@ -758,6 +758,30 @@ function setPrimary(pkg) {
   if (Host) Host.setPrimary(pkg, r.left, r.top, r.right, r.bottom, window.devicePixelRatio || 1);
 }
 
+// ---------- Wi-Fi icon and the "your phone is needed" pop-up (owner, 2026-12-26) ----------
+var WFB = { phone: '!', joining: '…', fixing: 'BT', you: 'BT', paused: '❚❚', searching: '?' }, wfHideUntil = 0, wfYouSince = 0;
+function wifiLook(w) {
+  var st = w.state || 'unknown', why = w.why || '';
+  Array.prototype.forEach.call(document.querySelectorAll('.wifiIcon'), function (el) {
+    el.classList.add('wf'); ['ok', 'issues', 'down', 'off', 'unknown'].forEach(function (k) { el.classList.toggle(k, k === st); });
+    setBars(el, st === 'down' ? 1 : st === 'issues' ? 2 : st === 'ok' ? 3 : 0);
+    if (st === 'down' || st === 'issues') { el.classList.remove('lit1', 'lit2'); el.classList.add('lit3'); } // every bar in the state's colour
+  });
+  var b = $('wifiBtn'); ['ok', 'issues', 'down', 'off', 'unknown'].forEach(function (k) { b.classList.toggle('st-' + k, k === st); });
+  var badge = b.querySelector('.wfbadge'); if (!badge) { badge = document.createElement('span'); badge.className = 'wfbadge'; b.appendChild(badge); }
+  var bt = st === 'down' ? WFB[why] || '' : ''; badge.style.display = bt ? 'block' : 'none';
+  if (badge.textContent !== bt) badge.textContent = bt; badge.className = 'wfbadge ' + why;
+  setA('wifiBtn', 'aria-label', 'Wi-Fi: ' + (w.text || w.label || '') + '. Tap for networks and fixing');
+  // The pop-up: the phone has to be touched. Only while Wi-Fi is down, after 10 s of it, not again for 30 min after Hide.
+  var you = st === 'down' && why === 'you';
+  wfYouSince = you ? (wfYouSince || Date.now()) : 0;
+  var show = you && Date.now() - wfYouSince > 10000 && Date.now() > wfHideUntil;
+  if (show) setT('wfAlertWhy', w.text + (w.downS > 0 ? ' No internet for ' + (w.downS < 120 ? w.downS + ' s.' : Math.round(w.downS / 60) + ' min.') : ''));
+  $('wfAlert').style.display = show ? 'flex' : 'none';
+}
+$('wfAlertHide').onclick = function () { wfHideUntil = Date.now() + 30 * 60000; $('wfAlert').style.display = 'none'; };
+$('wfAlertTry').onclick = function () { wfYouSince = Date.now(); $('wfAlert').style.display = 'none'; if (Host && Host.wifiDo) Host.wifiDo('kick'); };
+
 // ---------- Live state from the app ----------
 function setBars(el, n) { [1, 2, 3].forEach(function (k) { el.classList.toggle('lit' + k, k === n); }); }
 window.onHost = function (json) {
@@ -772,11 +796,9 @@ window.onHost = function (json) {
   if (navLine && H.trip) { H.trip.dest = { lat: n.dest[0], lng: n.dest[1], title: n.to }; if (n.left != null) { H.trip.leftKm = n.left / 1000; H.trip.eta = Date.now() + n.leftS * 1000; } }
   lmTick();
   var w = H.wifi || {}, g = H.gps || {};
-  Array.prototype.forEach.call(document.querySelectorAll('.wifiIcon'), function (el) { setBars(el, w.bars || 0); });
+  wifiLook(w);
   Array.prototype.forEach.call(document.querySelectorAll('.gpsIcon'), function (el) { setBars(el, g.bars || 0); });
-  $('wifiBtn').classList.toggle('weak', (w.bars || 0) <= 1);
   $('gpsBtn').classList.toggle('weak', (g.bars || 0) <= 1);
-  setA('wifiBtn', 'aria-label', 'Wi-Fi: ' + (w.label || '') + '. Tap for networks and fixing');
   setA('gpsBtn', 'aria-label', 'GPS: ' + (g.label || '') + '. Tap to open GPS and start fixing');
   setT('gpsWord', g.word || '–');
   if (S.page !== 6) setT('gpsDetail', g.detail || 'Reception as measured by Car home');

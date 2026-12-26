@@ -468,3 +468,16 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .marktip .tx{flex:1;min-width:0;display:flex;flex-direction:column}.marktip b{font-size:22px}.marktip small{font-size:18px;color:#8D9AAB}
 .marktip .chip{margin-left:10px;flex:none}.marktip .go{background:#2E8BFF;border-color:#2E8BFF}
 .haspanel .marktip{display:none!important}
+
+/* Wi-Fi icon (owner, 2026-12-26): three states you can't mix up — green all bars = fine, amber = internet but a poor link,
+   red = no internet (a badge says why), grey = Wi-Fi off. */
+.wifiIcon.wf path{stroke:currentColor !important}
+.wifiIcon.wf.ok{color:#3DDC97}.wifiIcon.wf.issues{color:#F2C46B}.wifiIcon.wf.down{color:#FF5C5C}.wifiIcon.wf.off,.wifiIcon.wf.unknown{color:rgba(255,255,255,0.35)}
+#wifiBtn{position:relative}#wifiBtn.st-issues{border-color:rgba(242,196,107,0.8)}#wifiBtn.st-down{border-color:rgba(255,92,92,0.9);background:rgba(255,92,92,0.12)}
+#wifiBtn.st-off{border-color:rgba(255,255,255,0.2)}
+.wfbadge{position:absolute;right:-6px;bottom:-6px;min-width:22px;height:22px;padding:0 4px;border-radius:11px;background:#0A0F16;border:2px solid #FF5C5C;color:#FF5C5C;font-size:13px;font-weight:700;line-height:18px;text-align:center;box-sizing:border-box}
+.wfbadge.fixing{border-color:#9CC8FF;color:#9CC8FF;animation:wfpulse 1s ease-in-out infinite}.wfbadge.you{background:#FF5C5C;color:#fff}
+@keyframes wfpulse{50%{opacity:0.35}}
+#wfAlert{font-family:'Barlow',sans-serif;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:620px;max-width:90%;z-index:60;padding:26px 28px;border-radius:22px;background:rgba(14,19,27,0.97);border:2px solid #FF5C5C;box-shadow:0 12px 40px rgba(0,0,0,0.6);display:none;flex-direction:column;gap:12px}
+#wfAlert .t{font-size:30px;font-weight:700;color:#FF8A8A}#wfAlert .i{font-size:21px;color:#C9D3DE;line-height:1.35}#wfAlert ol{margin:0;padding-left:26px;font-size:21px;color:#E6ECF3;line-height:1.5}
+#wfAlert .b button{font-family:inherit}#wfAlert .b{display:flex;gap:12px;justify-content:flex-end;margin-top:6px}

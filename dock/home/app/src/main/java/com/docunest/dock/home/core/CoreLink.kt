@@ -61,6 +61,15 @@ class CoreLink : ContentProvider() {
                 out.putString("rootVia", Root.via())
                 out.putInt("dockVersion", BuildConfig.VERSION_CODE)
                 out.putBoolean("wazeGuiding", WazeRoute.guiding())
+                // The Wi-Fi icon's reasons (owner, 2026-12-26): is the phone on Bluetooth, is a kick running, did it fail.
+                val now = android.os.SystemClock.elapsedRealtime()
+                out.putBoolean("btModule", GocBt.present())
+                out.putBoolean("btPhone", if (GocBt.present()) GocBt.state.phoneConnected else BtKick.phone != null)
+                out.putBoolean("btPaused", BtPause.on)
+                out.putBoolean("kicking", GocBt.kickAt > 0 && now - GocBt.kickAt < GocBt.BACK_MS && GocBt.backAfterMs == null)
+                out.putBoolean("kickNotBack", GocBt.notBack && now - GocBt.kickAt < 10 * 60_000L)
+                out.putBoolean("kickWaiting", BtKick.pendingAt > 0)
+                out.putLong("downS", if (!w.connected && w.downSince > 0) (now - w.downSince) / 1000 else -1)
             }
             "fixGps" -> main.post {
                 DebugLog.log("HOME", "Car home asked: fix GPS")

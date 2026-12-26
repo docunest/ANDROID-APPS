@@ -28,6 +28,31 @@ object Levels {
     }
 
     /** Short word for the Wi-Fi/GPS pages: no long sentences while driving. */
+    /**
+     * The Wi-Fi icon (owner, 2026-12-26): three states that can't be mixed up, and why when it's down.
+     * ok = green, issues = amber (internet works, but the link is poor), down = red, off = grey. [why] for "down":
+     * phone = connected to the phone but it has no internet · joining = hotspot visible, connecting · fixing = Bluetooth kick
+     * running · you = the phone isn't on Bluetooth (or didn't come back after a kick): only the owner can switch its hotspot on
+     * · paused = Bluetooth paused by the owner · searching = nothing visible, waiting for the next kick.
+     */
+    class WifiState(val state: String, val why: String, val text: String)
+    fun wifiState(level: String?, btModule: Boolean, btPhone: Boolean, kicking: Boolean, kickNotBack: Boolean, paused: Boolean, downS: Long): WifiState = when (level) {
+        null -> WifiState("unknown", "", "Not known: the background part isn't answering")
+        "ONLINE" -> WifiState("ok", "", "Internet works")
+        "POOR" -> WifiState("issues", "", "Internet works, but the link is poor")
+        "OFF" -> WifiState("off", "", "Wi-Fi is switched off")
+        "NO_INTERNET" -> WifiState("down", "phone", "Connected to the phone, but the phone has no internet")
+        "JOINING" -> WifiState("down", "joining", "The hotspot is visible, connecting")
+        else -> when {
+            kicking || level == "KICKED" && !kickNotBack -> WifiState("down", "fixing", "Waking the phone's hotspot over Bluetooth")
+            paused -> WifiState("down", "paused", "Bluetooth is paused, so the hotspot can't be woken")
+            btModule && (kickNotBack || !btPhone && downS >= 20) -> WifiState("down", "you",
+                if (kickNotBack) "The phone didn't come back on Bluetooth after the kick: switch its Bluetooth or hotspot on"
+                else "The phone isn't on the car's Bluetooth: switch its Bluetooth or hotspot on")
+            else -> WifiState("down", "searching", "No hotspot in range, waiting to try again")
+        }
+    }
+
     fun word(bars: Int, known: Boolean): String = when {
         !known -> "Unknown"
         bars >= 3 -> "Good"

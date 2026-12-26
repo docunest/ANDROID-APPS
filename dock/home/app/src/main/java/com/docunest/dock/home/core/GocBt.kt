@@ -64,11 +64,37 @@ object GocBt {
             SystemClock.sleep(1500)
             phoneMac()
         } ?: return "no phone MAC known yet — nothing to reconnect"
+        val wasOn = state.phoneConnected
+        kickAt = SystemClock.elapsedRealtime(); backAfterMs = null; notBack = false; phoneWasOn = wasOn
         if (!send("CD")) return "couldn't write to $SERIAL"
         SystemClock.sleep(offMs)
         connect(mac)
+        watchBack(kickAt)
         return "phone dropped and reconnecting via the Bluetooth module ($mac)"
     }
+
+    /** The last kick: when (elapsedRealtime), how long until the phone was back on Bluetooth, and whether it missed [BACK_MS]. */
+    @Volatile var kickAt = 0L; private set
+    @Volatile var backAfterMs: Long? = null; private set
+    @Volatile var notBack = false; private set
+    @Volatile var phoneWasOn = false; private set
+    /** On the car (2026-12-24): back 5.0 s and 6.7 s after a kick began. Not back after 15 s = the phone's Bluetooth is off or it's away. */
+    const val BACK_MS = 15_000L
+
+    private fun watchBack(at: Long) = Thread({
+        while (kickAt == at && SystemClock.elapsedRealtime() - at < BACK_MS) {
+            if (state.phoneConnected) {
+                backAfterMs = SystemClock.elapsedRealtime() - at
+                DebugLog.log("BT", "kick: phone back on Bluetooth after %.1f s".format(java.util.Locale.US, backAfterMs!! / 1000.0))
+                return@Thread
+            }
+            SystemClock.sleep(250)
+        }
+        if (kickAt == at) {
+            notBack = true
+            DebugLog.log("BT", "kick: phone NOT back on Bluetooth after ${BACK_MS / 1000} s${if (!phoneWasOn) " (it wasn't on Bluetooth before the kick either)" else ""} — its hotspot can't be woken from here")
+        }
+    }, "goc-back").start()
 
     fun connect(mac: String) { if (BtPause.on) return; send("CC$mac"); ensureBack(mac) }
 

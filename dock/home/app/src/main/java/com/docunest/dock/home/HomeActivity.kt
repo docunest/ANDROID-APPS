@@ -381,7 +381,10 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         s.put("dock", dock)
         val wifiLevel = st?.getString("wifi")
         val wifiBars = Levels.wifiBars(wifiLevel, st?.getInt("rssi") ?: 0)
+        val ws = Levels.wifiState(wifiLevel, st?.getBoolean("btModule") == true, st?.getBoolean("btPhone") == true, st?.getBoolean("kicking") == true,
+            st?.getBoolean("kickNotBack") == true, st?.getBoolean("btPaused") == true, st?.getLong("downS") ?: -1)
         s.put("wifi", JSONObject()
+            .put("state", ws.state).put("why", ws.why).put("text", ws.text).put("downS", st?.getLong("downS") ?: -1)
             .put("bars", wifiBars).put("known", wifiLevel != null)
             .put("word", Levels.word(wifiBars, wifiLevel != null))
             .put("label", st?.getString("wifiLabel") ?: "Not reachable")

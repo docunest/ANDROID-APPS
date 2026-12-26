@@ -293,4 +293,17 @@ class KnobStepTest {
         repeat(page.sumOf { it.size }) { seen += p; p = g.step(page, p, true) }
         assertEquals(page.sumOf { it.size }, seen.size); assertEquals(P(0, 0), p)
     }
+
+    @Test fun wifiIconStatesAndWhy() {
+        fun w(l: String?, phone: Boolean = true, kicking: Boolean = false, notBack: Boolean = false, paused: Boolean = false, down: Long = 60) =
+            Levels.wifiState(l, true, phone, kicking, notBack, paused, down).let { it.state + "/" + it.why }
+        assertEquals("ok/", w("ONLINE")); assertEquals("issues/", w("POOR")); assertEquals("off/", w("OFF"))
+        assertEquals("down/phone", w("NO_INTERNET")); assertEquals("down/joining", w("JOINING"))
+        assertEquals("down/fixing", w("KICKED", kicking = true))
+        assertEquals("down/you", w("KICKED", notBack = true)) // the kick didn't bring the phone back
+        assertEquals("down/you", w("LOST", phone = false)) // not on Bluetooth for 60 s of no internet
+        assertEquals("down/searching", w("LOST", phone = false, down = 5)) // just lost: give it a moment
+        assertEquals("down/searching", w("LOST")) // on Bluetooth: the next kick can still help
+        assertEquals("down/paused", w("LOST", phone = false, paused = true))
+    }
 }
