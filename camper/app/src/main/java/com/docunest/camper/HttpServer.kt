@@ -30,7 +30,8 @@ import java.util.concurrent.Executors
  * Serves the Z1's own kiosk (127.0.0.1) and phones on the camper Wi-Fi.
  */
 class HttpServer(private val assets: AssetManager, private val controller: Controller,
-                 private val dictaphone: Dictaphone? = null, private val port: Int = 8080) {
+                 private val dictaphone: Dictaphone? = null,
+                 private val security: com.docunest.camper.security.Security? = null, private val port: Int = 8080) {
     private val pool = Executors.newCachedThreadPool()
     private val api = dictaphone?.let { Api(it) }
     private var server: ServerSocket? = null
@@ -90,6 +91,15 @@ class HttpServer(private val assets: AssetManager, private val controller: Contr
                         java.util.UUID.fromString(w.substringBefore(":")) to w.substringAfter(":").chunked(2).map { it.toInt(16).toByte() }.toByteArray()
                     }
                     send(out, 200, "application/json", controller.survey.gatt(query(rawPath, "addr") ?: "", query(rawPath, "s")?.toIntOrNull() ?: 10, writes).toString(1).toByteArray())
+                }
+                // camera test view (camper Wi-Fi only): page, sensor info, MJPEG stream; the stream holds the socket open
+                method == "GET" && path == "/camera" -> send(out, 200, "text/html; charset=utf-8", assets.open("web/camera.html").readBytes())
+                method == "GET" && path == "/api/camera/info" -> send(out, 200, "application/json",
+                    (security?.camera?.info()?.put("selected", security.facing)?.put("live", security.live.state) ?: JSONObject().put("error", "camera not running")).toString().toByteArray())
+                method == "GET" && path == "/api/camera/stream" -> {
+                    val cam = security?.camera
+                    if (cam == null || security.live.active) send(out, 503, "text/plain", "camera busy (live call) or not running".toByteArray())
+                    else { c.soTimeout = 0; cam.serve(out, query(rawPath, "cam") ?: security.facing) }
                 }
                 method == "GET" && path == "/api/saved" -> send(out, 200, "application/json", controller.saved().toByteArray())
                 method == "POST" && path == "/api/cmd" -> {

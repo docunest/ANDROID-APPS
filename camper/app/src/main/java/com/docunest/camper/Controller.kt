@@ -78,7 +78,16 @@ data class FloorState(
  *   (thermostat - control temperature), so it stops at the real target and keeps working if this app dies.
  * - Only one local client per device; AC writes always start from a fresh state read.
  */
+/** A device that lives outside the Controller (security/Security.kt): its description and its own commands. */
+interface Plugin {
+    fun device(): Device
+    /** null: not this plugin's command */
+    fun command(cmd: JSONObject): JSONObject?
+}
+
 class Controller(private val ctx: Context) {
+    /** More devices (camera & away mode); shown, set and commanded like the built-in ones. */
+    val plugins = java.util.concurrent.CopyOnWriteArrayList<Plugin>()
     companion object {
         const val TAG = "Camper"
         val HEAT = setOf("floor", "diesel", "max")
@@ -633,6 +642,7 @@ class Controller(private val ctx: Context) {
                 Reading("charging", "Charging", b?.optBoolean("charging")),
                 Reading("motion", "Motion", m.optString("state").ifEmpty { null }, log = false),
             ))
+        plugins.forEach { p -> runCatching { out += p.device() }.onFailure { Log.e(TAG, "plugin device", it) } }
         return out
     }
 
@@ -659,6 +669,7 @@ class Controller(private val ctx: Context) {
 
     fun command(cmd: JSONObject, by: String = "screen"): JSONObject = synchronized(io) {
         Log.i(TAG, "command from $by: $cmd")
+        plugins.firstNotNullOfOrNull { it.command(cmd) }?.let { return it }
         when (cmd.optString("action")) {
             "update" -> { Updater.checkSoon(); return JSONObject().put("ok", true) }
             "set" -> return set(cmd.optString("device"), cmd.optString("control"), cmd.opt("value"), by)

@@ -24,6 +24,7 @@ class CamperService : Service() {
         @Volatile var running = false
         /** The room recorder (null until the service runs). The kiosk pokes it on resume: see Dictaphone.ensureCapturing. */
         @Volatile var dictaphone: com.docunest.camper.dictaphone.Dictaphone? = null
+        @Volatile var security: com.docunest.camper.security.Security? = null
 
         fun start(ctx: Context) {
             val i = Intent(ctx, CamperService::class.java)
@@ -61,10 +62,12 @@ class CamperService : Service() {
             .setContentIntent(open)
             .build()
         // Microphone type only with the permission (else Android refuses to start the service at all).
-        val mic = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or
-            (if (mic) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0))
-        else if (Build.VERSION.SDK_INT >= 30 && mic) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        // Camera type too (live view while the screen is off), again only with its permission.
+        val granted = { p: String -> checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED }
+        val types = (if (granted(android.Manifest.permission.RECORD_AUDIO)) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0) or
+            (if (granted(android.Manifest.permission.CAMERA)) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0)
+        if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or types)
+        else if (Build.VERSION.SDK_INT >= 30 && types != 0) startForeground(1, n, types)
         else startForeground(1, n)
     }
 
@@ -89,7 +92,9 @@ class CamperService : Service() {
         val dict = runCatching { com.docunest.camper.dictaphone.Dictaphone(applicationContext, cfg).also { it.start() } }
             .onFailure { e -> Log.e(Controller.TAG, "dictaphone", e) }.getOrNull()
         dictaphone = dict
-        server = HttpServer(assets, c, dict).also { runCatching { it.start() }.onFailure { e -> Log.e(Controller.TAG, "server", e) } }
+        security = runCatching { com.docunest.camper.security.Security(applicationContext, c.history, dict, url, token).also { c.plugins += it } }
+            .onFailure { e -> Log.e(Controller.TAG, "security", e) }.getOrNull()
+        server = HttpServer(assets, c, dict, security).also { runCatching { it.start() }.onFailure { e -> Log.e(Controller.TAG, "server", e) } }
         if (url != null && token != null) remote = RemoteSync(c, url, token).also { it.start() }
         loop = Thread({
             while (running) {
@@ -103,6 +108,7 @@ class CamperService : Service() {
         running = false
         loop?.interrupt()
         server?.stop()
+        security?.live?.end("service stopped"); security = null
         dictaphone?.stop(); dictaphone = null
         remote?.stop()
         logs?.stop()
