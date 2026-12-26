@@ -201,6 +201,20 @@ class CarAppTest {
         assertTrue(GpsScore().json().isNull("lockS"))
     }
 
+    @Test fun `both paths recorded as they came, only changes, read back`() {
+        val dir = java.nio.file.Files.createTempDirectory("trk").toFile(); val t = GpsTrack(dir)
+        t.add('u', 5, 40.0, -4.0, 5f); assertEquals("not started", 0, t.list().length())
+        t.start(1000, 50_000)
+        t.add('u', 49_000, 40.0, -4.0, 5f) // from before the start
+        for (i in 0..9) { t.add('u', 50_000L + i * 1000, 40.0 + i * 1e-4, -4.0, 5f); t.add('u', 50_100L + i * 1000, 40.0 + i * 1e-4, -4.0, 5f); if (i % 2 == 0) t.add('c', 50_300L + i * 1000, 40.0 + i * 1e-4, -4.0001, null) }
+        assertFalse("not while recording", t.delete(1000)); t.stop()
+        val l = t.list().getJSONObject(0); assertEquals(10, l.getInt("unit")); assertEquals(5, l.getInt("car"))
+        val j = t.json(1000); assertEquals("[2.3,40000200,-4000100,-1]", j.getJSONArray("car").getJSONArray(1).toString()); assertEquals(10, j.getJSONArray("unit").length())
+        t.start(2000, 0); t.stop(); assertEquals("an empty one isn't kept", 1, t.list().length())
+        t.start(3000, 0); t.add('u', GpsTrack.MAX_MS + 1, 40.0, -4.0, 5f); assertFalse("stops by itself", t.on)
+        assertTrue(t.delete(1000)); assertEquals(0, t.list().length()); assertEquals(0, t.json(1000).getJSONArray("unit").length())
+    }
+
     // ---- History, clock ----
     @Test fun history() {
         val r = CarHistory.Row(5000, 88.0, 1900.0, 34.0, 5.25, 90.0, 92.0, false, 97.0, "Eco Pro", 0.122)

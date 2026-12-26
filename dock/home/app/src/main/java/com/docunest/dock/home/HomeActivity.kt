@@ -1031,7 +1031,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
             }
         }
 
-        /** The Car page (core/CarFeed): [what] = "" (live), "chart <minutes>", "modes", "fuel", "burn", "gps", "awake". Its answer comes to CarApp.on. */
+        /** The Car page (core/CarFeed): [what] = "" (live), "chart <minutes>", "modes", "fuel", "burn", "gps", "track <id>", "awake". Its answer comes to CarApp.on. */
         @JavascriptInterface
         fun car(what: String) {
             radioIo.post {

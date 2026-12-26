@@ -30,6 +30,8 @@ A feed that keeps pace (a listen-only CAN adapter, or a way around KSW's slow ha
 - **Which GPS is better** (GPS tab, `GpsScore`): the same scores for the unit's and the car's GPS, per power-on: time to the first fix, gaps,
   distance between fixes against the car's speed, lag, distance beside the route, jitter. List: `files/core/gps-scores.jsonl`; log every 10 min.
   Speed and jitter can't see a steady offset, only the route can. Some chips freeze their position while parked: then parked jitter is 0 and says nothing.
+- **Compare both on a map** (GPS tab → Record, `GpsTrack`): raw positions of both, a dot per change, up to 90 min; the GPS backup is off meanwhile. A tap on
+  a dot shows the other GPS in the same second. `files/core/gps-tracks/<start>.csv` (stays on the unit). The car's path needs a live raw feed.
 - **Car clock** (`A1 18`, `Upkeep.fromCar`): only until GPS or the internet gave the time, only if later than the last good time.
 - **Awake check:** by hand, only in P with the handbrake on and the engine off. Uses the recorder, so readings are late for minutes after.
 

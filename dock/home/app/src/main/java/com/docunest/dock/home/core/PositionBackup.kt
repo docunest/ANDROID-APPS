@@ -42,7 +42,7 @@ object PositionBackup {
         tickAt = now
         GpsWatch.lastFix?.let { learn(it) }
         val asked = stopFor
-        if (asked != null || !enabled(app) || ParkedPosition.holdsGps || GpsDoctor.running) {
+        if (asked != null || !enabled(app) || ParkedPosition.holdsGps || GpsDoctor.running || CarFeed.recording) { // recording: only what the units really say
             stopFor = null
             if (logic.state != BackupLogic.State.REAL) { logic.stop(asked ?: "The unit's GPS"); settle(app) }
             return

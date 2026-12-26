@@ -39,6 +39,8 @@ object CarFeed {
     private var fuel = RefuelDetector()
     private var book = FuelBook(null)
     private lateinit var history: CarHistory
+    private lateinit var track: GpsTrack
+    val recording get() = started && track.on
     private var out = EngineModel.Out(0.0, 0.0)
     private var tickAt = 0L
     private var savedAt = 0L
@@ -71,6 +73,7 @@ object CarFeed {
         started = true
         app = context.applicationContext
         history = CarHistory(File(app.coreFiles, "car"))
+        track = GpsTrack(File(app.coreFiles, "gps-tracks"))
         worker.post {
             val p = sp()
             fuel = RefuelDetector(p.getFloat("fuelBase", -1f).takeIf { it >= 0 }?.toDouble())
@@ -146,6 +149,12 @@ object CarFeed {
         val fix = GpsWatch.lastFix?.takeIf { now - GpsWatch.lastFixAt < 4_000 }
         if (live && fix != null && fix.hasSpeed()) factor.learn(speed, fix.speed * 3.6)
         load(now)
+        if (track.on) {
+            GpsWatch.lastFix?.let { track.add('u', it.elapsedRealtimeNanos / 1_000_000, it.latitude, it.longitude, if (it.hasAccuracy()) it.accuracy else null) }
+            val la = raw["lat"]; val ln = raw["lng"]
+            // Late positions would sit in the wrong second.
+            if (la != null && ln != null && rawClock.live(now)) track.add('c', la.second, la.first, ln.first, null)
+        }
         if (live) scoreGps(now, dt, speed * factor.value)
 
         if (live) {
@@ -263,7 +272,8 @@ object CarFeed {
                 o.put("modes", modes)
             }
             "fuel" -> o.put("fuel", ask { book.newestFirst(30) })
-            "gps" -> o.put("scores", ask { scores() })
+            "gps" -> o.put("scores", ask { scores() }).put("tracks", track.list())
+            "track" -> o.put("track", track.json(p.getOrNull(1)?.toLongOrNull() ?: 0))
             "awake" -> o.put("awake", AwakeCheck.json(app))
             "burn" -> o.put("burn", ask { JSONObject().put("now", burn?.json() ?: JSONObject.NULL).put("runs", burns()) })
         }
@@ -283,7 +293,8 @@ object CarFeed {
             .put("km", kmFill)
         o.put("gps", JSONObject().put("on", PositionBackup.enabled(app)).put("state", PositionBackup.state.name).put("why", PositionBackup.why)
             .put("car", carGps() != null).put("acc", GpsWatch.lastAccuracy ?: JSONObject.NULL).put("age", if (GpsWatch.lastFixAt > 0) (now - GpsWatch.lastFixAt) / 1000 else JSONObject.NULL)
-            .put("problem", PositionBackup.problem))
+            .put("problem", PositionBackup.problem)
+            .put("rec", if (track.on) JSONObject().put("s", (System.currentTimeMillis() - track.startedAt) / 1000).put("unit", track.count['u']).put("car", track.count['c']) else JSONObject.NULL))
         book.asking()?.let { o.put("ask", it) }
         return o
     }
@@ -298,6 +309,14 @@ object CarFeed {
         "fill" -> ask { book.fill(j.optLong("id"), n("litres"), n("price"), n("total")).also { if (it) writeBook() } } ?: false
         "answer" -> ask { book.answer(j.optLong("id"), j.optString("what")).also { if (it) writeBook() } } ?: false
         "burn" -> ask { burnDo(j.optString("what")) } ?: false
+        "track" -> ask {
+            when (j.optString("what")) {
+                "start" -> { track.start(System.currentTimeMillis(), SystemClock.elapsedRealtime()); PositionBackup.stop("Recording both GPS units"); true }
+                "stop" -> { track.stop(); true }
+                "delete" -> track.delete(j.optLong("id"))
+                else -> false
+            }
+        } ?: false
         "backup" -> { PositionBackup.setEnabled(app, j.optBoolean("on")); true }
         "awake" -> AwakeCheck.start(app)
         else -> false
