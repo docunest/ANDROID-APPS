@@ -10,7 +10,7 @@ var CarApp = (function () {
   function small(t) { return '<span class="upnote">' + t + '</span>'; }
   function stat(l, v, c) { return '<div class="stat"><span>' + l + '</span><b' + (c ? ' style="color:' + c + '"' : '') + '>' + v + '</b></div>'; }
   function open() { return S.panel === 'Car'; }
-  function want() { return !open() ? '' : tab === 'Charts' ? 'chart ' + range : tab === 'Refuels' ? 'fuel' : tab === 'Fuel test' ? 'burn' : tab === 'Awake' ? 'awake' : ''; }
+  function want() { return !open() ? '' : tab === 'Charts' ? 'chart ' + range : tab === 'Refuels' ? 'fuel' : tab === 'Fuel test' ? 'burn' : tab === 'Awake' ? 'awake' : tab === 'GPS' ? 'gps' : ''; }
   function poll() {
     clearTimeout(timer);
     if (Host && Host.car) { Host.car(want()); if (open() && tab === 'Charts') Host.car('modes'); }
@@ -130,12 +130,21 @@ var CarApp = (function () {
     return h;
   }
 
+  // ---- Which GPS is better: [name, key, unit, decimals, good enough up to] ----
+  var scores = null, SCORE = [['First position after power-on', 'lockS', ' s', 0, 45], ['No position while driving', 'gapPct', ' %', 1, 2], ['Off the car’s speed', 'speed', ' km/h', 1, 3], ['Behind the car', 'lag', ' s', 1, 1], ['Beside the route', 'road', ' m', 0, 10], ['Jitter, driving', 'side', ' m', 1, 3], ['Jitter, parked', 'rest', ' m', 1, 5]];
+  function scoreTable() {
+    if (!scores) return '';
+    function cell(s, r) { var v = s && s[r[1]]; return '<b style="color:' + (v == null ? '#8D9AAB' : v <= r[4] ? '#3DDC97' : v <= r[4] * 2 ? '#F2C46B' : '#FF6B6B') + '">' + (v == null ? '–' : n(v, r[3]) + r[2]) + '</b>'; }
+    return '<div class="uprow"><b class="cah">Which GPS is better?</b><div class="cascore"><i>Since power-on</i><i>Unit</i><i>Car</i><i>Good</i>' + SCORE.map(function (r) { return '<span>' + r[0] + '</span>' + cell(scores.unit, r) + cell(scores.car, r) + '<i>≤ ' + r[4] + r[2] + '</i>'; }).join('') + '</div>' +
+      small('Lower is better. “Behind the car” matters most at speed: 1 s is 28 m at 100 km/h. “Beside the route” only means something while you follow the route.' + (scores.car && scores.car.fixes ? '' : ' The car’s column fills once its GPS arrives without delay.')) + '</div>';
+  }
+
   // ---- GPS backup, awake ----
   function gps() {
     var g = D.gps || {}, c = g.state === 'REAL' ? 'ok' : 'new';
     return '<div class="uprow"><div class="uphead"><div class="upall"><b class="upst ' + c + '">' + esc(g.why || '–') + '</b>' + small('Unit’s GPS: ' + (g.age == null ? 'no fix yet' : '±' + n(g.acc) + ' m, ' + g.age + ' s ago')) + '</div><button class="chip' + (g.on ? ' sel' : '') + '" data-backup="1">' + (g.on ? 'Backup on' : 'Backup off') + '</button></div>' + (g.problem ? small(esc(g.problem)) : '') + '</div>' +
       '<div class="uprow"><b class="cah">Which position Waze gets</b>' + [['REAL', 'The unit’s GPS', 'when it’s 50 m or better'], ['CAR', 'The car’s own GPS', g.car ? 'arriving' : 'not available: needs a live raw feed'], ['TUNNEL', 'From speed and route', 'tunnels, up to 15 min'], ['', 'Last saved position', 'only after a start without GPS']].map(function (r, i) {
-        return '<div class="camode' + (g.state === r[0] ? ' on' : '') + '"><b>' + (i + 1) + '. ' + r[1] + '</b><span>' + r[2] + '</span></div>'; }).join('') + small('Every 20 s it pauses for 5 s to see whether the real GPS is back. If Waze jumps in a tunnel, switch this off.') + '</div>';
+        return '<div class="camode' + (g.state === r[0] ? ' on' : '') + '"><b>' + (i + 1) + '. ' + r[1] + '</b><span>' + r[2] + '</span></div>'; }).join('') + small('Every 20 s it pauses for 5 s to see whether the real GPS is back. If Waze jumps in a tunnel, switch this off.') + '</div>' + scoreTable();
   }
   var awake = null;
   function awakeTab() {
@@ -198,7 +207,7 @@ var CarApp = (function () {
   return {
     on: function (json) {
       var d = d0(json); if (!d) { if (open()) { D = null; draw(); } return; }
-      D = d; if (d.chart) chart = d.chart; if (d.modes) modes = d.modes; if (d.fuel) fuel = d.fuel; if (d.awake) awake = d.awake; if (d.burn) burn = d.burn;
+      D = d; if (d.chart) chart = d.chart; if (d.modes) modes = d.modes; if (d.fuel) fuel = d.fuel; if (d.awake) awake = d.awake; if (d.burn) burn = d.burn; if (d.scores) scores = d.scores;
       card(); draw();
     }
   };

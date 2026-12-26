@@ -27,6 +27,9 @@ A feed that keeps pace (a listen-only CAN adapter, or a way around KSW's slow ha
 - **History:** a line every 5 s while the engine runs, `files/core/car/<day>.csv`: time, speed, rpm, load, l/h, coolant, oil, measured, score, mode, km. Not deleted.
 - **GPS backup** (switch on the GPS tab): the unit's GPS → the car's → speed along the route (3 s without a fix, moving, at most 15 min or
   ±600 m) → the saved parked position. Android pauses the real chip meanwhile, so every 20 s it gets 5 s. Without a route: straight on.
+- **Which GPS is better** (GPS tab, `GpsScore`): the same scores for the unit's and the car's GPS, per power-on: time to the first fix, gaps,
+  distance between fixes against the car's speed, lag, distance beside the route, jitter. List: `files/core/gps-scores.jsonl`; log every 10 min.
+  Speed and jitter can't see a steady offset, only the route can. Some chips freeze their position while parked: then parked jitter is 0 and says nothing.
 - **Car clock** (`A1 18`, `Upkeep.fromCar`): only until GPS or the internet gave the time, only if later than the last good time.
 - **Awake check:** by hand, only in P with the handbrake on and the engine off. Uses the recorder, so readings are late for minutes after.
 

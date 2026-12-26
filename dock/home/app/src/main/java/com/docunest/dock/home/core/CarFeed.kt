@@ -55,6 +55,14 @@ object CarFeed {
     private var towing = false
     private var mode = "Comfort"
     private var burn: BurnTest? = null
+    // Which GPS is better (owner, 2026-12-26): the same scores for both, from power-on to power-off.
+    private val unitScore = GpsScore()
+    private val carScore = GpsScore()
+    private var unitFix: android.location.Location? = null
+    private var carFixAt = 0L
+    private var scoreAt = 0L
+    /** Started long after power-on (an update): the time to the first fix would be wrong. */
+    private val lateStart = SystemClock.elapsedRealtime() > 3 * 60_000
     private val tank = ArrayDeque<Int>()
     val MODES = listOf("Eco Pro", "Comfort", "Sport")
 
@@ -70,6 +78,8 @@ object CarFeed {
             engine.calibration = p.getFloat("calibration", 1f).toDouble()
             factor.value = p.getFloat("speedFactor", 1f).toDouble()
             stop = p.getInt("stop", 0); mode = p.getString("mode", mode)!!
+            // The last power-on's scores go to the list.
+            p.getString("gpsNow", null)?.let { gpsFile().appendText(it + "\n"); p.edit().remove("gpsNow").apply() }
             burn = runCatching { BurnTest.load(burnFile().readText()) }.getOrNull()
             kmFill = p.getFloat("kmFill", 0f).toDouble(); estFill = p.getFloat("estFill", 0f).toDouble()
         }
@@ -78,6 +88,7 @@ object CarFeed {
         worker.post(object : Runnable { override fun run() { runCatching { tick() }.onFailure { DebugLog.change("CARAPP", "error", "$it") }; worker.postDelayed(this, 1000) } })
     }
 
+    private fun gpsFile() = File(app.coreFiles, "gps-scores.jsonl")
     private fun burnFile() = File(app.coreFiles, "burn.json")
     private fun burnsFile() = File(app.coreFiles, "burns.jsonl")
     private fun bookFile() = File(app.coreFiles, "fuel.json")
@@ -135,6 +146,7 @@ object CarFeed {
         val fix = GpsWatch.lastFix?.takeIf { now - GpsWatch.lastFixAt < 4_000 }
         if (live && fix != null && fix.hasSpeed()) factor.learn(speed, fix.speed * 3.6)
         load(now)
+        if (live) scoreGps(now, dt, speed * factor.value)
 
         if (live) {
             val a = motion.accel(now, speed)
@@ -172,6 +184,28 @@ object CarFeed {
     }
 
     private fun burns() = org.json.JSONArray(runCatching { burnsFile().readLines() }.getOrDefault(emptyList()).takeLast(30).reversed().mapNotNull { runCatching { JSONObject(it) }.getOrNull() })
+
+    private fun scoreGps(now: Long, dt: Double, kmh: Double) {
+        fun road(la: Double, ln: Double) = if (Trip.route?.straight == false) Trip.progress(la, ln)?.offM else null
+        unitScore.tick(now, dt, kmh)
+        GpsWatch.lastFix?.takeIf { it !== unitFix }?.let { unitFix = it; unitScore.fix(it.elapsedRealtimeNanos / 1_000_000, it.latitude, it.longitude, kmh, road(it.latitude, it.longitude)) }
+        // The car's only while its messages are on time: late ones can't be compared with now.
+        if (rawClock.live(now)) {
+            carScore.tick(now, dt, kmh)
+            val la = raw["lat"]; val ln = raw["lng"]
+            if (la != null && ln != null && la.second != carFixAt) { carFixAt = la.second; carScore.fix(carFixAt, la.first, ln.first, kmh, road(la.first, ln.first)) }
+        }
+        if (now - scoreAt < 60_000) return
+        scoreAt = now
+        val j = scores().put("at", System.currentTimeMillis())
+        sp().edit().putString("gpsNow", j.toString()).apply()
+        if (now / 600_000 != (now - 60_000) / 600_000) DebugLog.log("CARAPP", "GPS scores: $j")
+    }
+
+    private fun scores(): JSONObject {
+        fun one(s: GpsScore) = s.json().also { if (lateStart) it.put("lockS", JSONObject.NULL) }
+        return JSONObject().put("unit", one(unitScore)).put("car", one(carScore))
+    }
 
     private fun save(now: Long, outside: Double) {
         savedAt = now
@@ -229,6 +263,7 @@ object CarFeed {
                 o.put("modes", modes)
             }
             "fuel" -> o.put("fuel", ask { book.newestFirst(30) })
+            "gps" -> o.put("scores", ask { scores() })
             "awake" -> o.put("awake", AwakeCheck.json(app))
             "burn" -> o.put("burn", ask { JSONObject().put("now", burn?.json() ?: JSONObject.NULL).put("runs", burns()) })
         }

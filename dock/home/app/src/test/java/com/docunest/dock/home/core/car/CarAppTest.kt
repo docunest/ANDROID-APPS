@@ -2,6 +2,7 @@ package com.docunest.dock.home.core.car
 
 import com.docunest.dock.home.core.RouteGeo
 import com.docunest.dock.home.core.Upkeep
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -165,6 +166,39 @@ class CarAppTest {
         assertEquals(5.0, r.getJSONObject("gauge").getDouble("litres"), 0.01); assertTrue(r.getJSONObject("gauge").getBoolean("ok")); assertEquals(100.0, r.getDouble("climb"), 0.1)
         assertTrue(r.getJSONArray("points").length() in 150..401)
         BurnTest("Eco Pro", 1, null).json() // nothing known yet: no crash
+    }
+
+    // ---- Which GPS is better ----
+    /** North at a changing speed, a fix a second: [late] s behind, [noise] m of scatter, [east] m of steady offset. */
+    private fun drive(late: Int = 0, noise: Double = 0.0, east: Double = 0.0, gap: IntRange = IntRange.EMPTY, seconds: Int = 900): JSONObject {
+        val g = GpsScore(); val rnd = java.util.Random(7); val pos = ArrayList<Double>(); var m = 0.0
+        val k = 111_195 * Math.cos(Math.toRadians(40.0))
+        for (i in 0 until seconds) {
+            val v = if (i < 100) 0.0 else 70 + 30 * Math.sin(i / 25.0)
+            m += v / 3.6; pos += m; val t = 20_000L + i * 1000L
+            g.tick(t, 1.0, v)
+            if (i in gap) continue
+            val e = east + rnd.nextGaussian() * noise
+            g.fix(t, 40 + (pos[maxOf(0, i - late)] + rnd.nextGaussian() * noise) / 111_195, -4 + e / k, v, Math.abs(e))
+        }
+        return g.json()
+    }
+
+    @Test fun `a perfect GPS scores near zero`() {
+        val j = drive(); assertEquals(20.0, j.getDouble("lockS"), 0.1); assertEquals(0.0, j.getDouble("gapPct"), 0.0)
+        assertTrue("$j", j.getDouble("speed") < 1 && j.getDouble("side") < 0.2 && j.getDouble("rest") < 0.2 && j.getDouble("lag") <= 0.5)
+    }
+
+    @Test fun `each fault shows in its own line`() {
+        assertEquals(3.0, drive(late = 3).getDouble("lag"), 0.5)
+        val n = drive(noise = 4.0); assertTrue("$n", n.getDouble("rest") > 6 && n.getDouble("side") > 5 && n.getDouble("speed") > 8)
+        val o = drive(east = 15.0); assertEquals("a steady offset: only the road sees it", 15.0, o.getDouble("road"), 0.5); assertTrue("$o", o.getDouble("side") < 0.5 && o.getDouble("rest") < 0.5)
+        assertEquals(10.0, drive(gap = 300..379).getDouble("gapPct"), 1.0)
+    }
+
+    @Test fun `too little to judge says nothing`() {
+        val j = drive(seconds = 130); for (k in listOf("speed", "side", "road", "lag", "gapPct")) assertTrue(k, j.isNull(k))
+        assertTrue(GpsScore().json().isNull("lockS"))
     }
 
     // ---- History, clock ----
