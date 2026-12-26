@@ -37,7 +37,7 @@ object DockLink {
     fun call(context: Context, method: String, arg: String? = null): Bundle? {
         val to = target(context)
         return try {
-            ask(context, to, method, arg).also { lastError = null }
+            BootTrace.wait("asking the background part: $method${arg?.let { " " + it.take(70) } ?: ""}") { ask(context, to, method, arg) }.also { lastError = null }
         } catch (e: Exception) {
             if (to == core) own = false
             lastError = "${e.javaClass.simpleName}: ${e.message}"

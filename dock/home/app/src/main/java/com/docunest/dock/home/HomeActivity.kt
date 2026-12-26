@@ -67,6 +67,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         HomeLog.context = applicationContext
+        BootTrace.mark("Car home's screen created")
         Weather.dir = java.io.File(cacheDir, "weather")
         com.docunest.dock.home.radio.Radio.init(this)
         Sound.init(this)
@@ -672,7 +673,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
             io.post { DockLink.call(this@HomeActivity, "category", "$id ${if (camp) "camp" else "other"}") }
         }
 
-        @JavascriptInterface fun ready() { resend = true }
+        @JavascriptInterface fun ready() { resend = true; BootTrace.mark("Car home's page drawn") }
         @JavascriptInterface fun tapPrimary() { if (!embed.active) zone.bringToFront() else main.post { embed.reopen() } }
 
         @JavascriptInterface

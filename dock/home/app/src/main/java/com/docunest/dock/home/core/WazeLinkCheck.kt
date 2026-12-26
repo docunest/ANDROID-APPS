@@ -51,6 +51,13 @@ object WazeLinkCheck {
     /** Waze started driving from a link. */
     fun startedNavigation(l: String) = l.contains("startNavigationFlow") && l.contains("caller=DeepLink")
 
+    /** From "<process start in 1/100 s since power-on> <uptime s>" (empty = Waze not running): still starting? */
+    fun coldStart(startAndUptime: String?): Boolean {
+        val p = startAndUptime?.split(' ')?.mapNotNull { it.toDoubleOrNull() } ?: return true
+        if (p.size < 2) return true
+        return p[1] - p[0] / 100.0 < 90
+    }
+
     enum class Verdict { GOT_IT, STUCK, CANT_TELL }
     /** After the wait: Waze's engine logged the link → fine; Waze logged other things but not the link → stuck. */
     fun verdict(gotIt: Boolean, linesSince: Int): Verdict = when {
@@ -65,7 +72,9 @@ object WazeLinkCheck {
         val sentAt = System.currentTimeMillis()
         linesSince = 0
         DebugLog.log("NAV", "sent to Waze: $uri")
-        val cold = Root.output("pidof com.waze")?.trim().isNullOrEmpty()
+        // Starting = not running, or running for under 90 s (2026-12-26: Waze 3 s old got 8 s, was "stuck", was restarted).
+        val age = Root.output("p=\$(pidof com.waze); [ -n \"\$p\" ] && echo \$(cut -d' ' -f22 /proc/\$p/stat) \$(cut -d' ' -f1 /proc/uptime)")?.trim()
+        val cold = coldStart(age)
         val until = sentAt + if (cold) COLD_RECEIPT_MS else RECEIPT_MS
         while (System.currentTimeMillis() < until && gotAt < sentAt && seq == pendingSeq) Thread.sleep(500)
         if (seq != pendingSeq) return Verdict.CANT_TELL

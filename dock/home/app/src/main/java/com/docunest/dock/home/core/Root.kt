@@ -41,7 +41,8 @@ object Root {
         return suOk == true
     }
 
-    fun run(vararg commands: String): Boolean =
+    fun run(vararg commands: String): Boolean = CoreTrace.wait("root: " + commands.joinToString("; ")) { runRaw(*commands) }
+    private fun runRaw(vararg commands: String): Boolean =
         if (suUsable()) runCatching {
             val p = ProcessBuilder("su", "-c", commands.joinToString("; ")).redirectErrorStream(true).start()
             p.inputStream.bufferedReader().readText()
@@ -51,10 +52,11 @@ object Root {
 
     /** [run] for slow commands (pm install): the adb route gets [timeoutMs] instead of 30 s. */
     fun runLong(timeoutMs: Int, vararg commands: String): Boolean =
-        if (suUsable()) run(*commands) else AdbShell.output(*commands, timeoutMs = timeoutMs) != null
+        if (suUsable()) run(*commands) else CoreTrace.wait("root (long): " + commands.joinToString("; ")) { AdbShell.output(*commands, timeoutMs = timeoutMs) != null }
 
     /** Like [run], but returns what the commands printed (null if refused / failed). */
-    fun output(vararg commands: String): String? =
+    fun output(vararg commands: String): String? = CoreTrace.wait("root: " + commands.joinToString("; ")) { outputRaw(*commands) }
+    private fun outputRaw(vararg commands: String): String? =
         if (suUsable()) runCatching {
             val p = ProcessBuilder("su", "-c", commands.joinToString("; ")).redirectErrorStream(true).start()
             val out = p.inputStream.bufferedReader().readText()

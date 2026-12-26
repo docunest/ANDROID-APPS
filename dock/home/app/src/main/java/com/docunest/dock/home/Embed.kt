@@ -105,7 +105,7 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         if (newPkg != pkg || !hosted) {
             val old = pkg
             pkg = newPkg
-            steps.start(SystemClock.elapsedRealtime().takeIf { old == null && it < 3 * 60_000L })
+            steps.start(SystemClock.elapsedRealtime().takeIf { old == null && it < 3 * 60_000L }); BootTrace.watching = true
             covered(true)
             worker.execute { runCatching { host(newPkg, old) }.onFailure { fail("embed error: ${it.message}") } }
         }
@@ -138,7 +138,8 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
     @Synchronized private fun connect(): Boolean {
         link?.let { if (it.alive) return true }
         link = null
-        val until = SystemClock.uptimeMillis() + 120_000; var told = false
+        val until = SystemClock.uptimeMillis() + 120_000; var told = false; val from = SystemClock.uptimeMillis()
+        try {
         while (SystemClock.uptimeMillis() < until) {
             val l = ScreenHost.Link.find()
             if (l != null && l.version == ScreenHost.VERSION) { link = l; l.onDeath { view.postDelayed({ check(true) {} }, 300) }; if (l.displayId >= 0) HomeLog.add("EMBED", "display ${l.displayId} still there"); return true }
@@ -149,6 +150,7 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
             } else { if (!told) { told = true; HomeLog.add("EMBED", "no root via Dock yet — waiting for it") }; Thread.sleep(300) }
         }
         return false
+        } finally { BootTrace.slow("waiting for the screen host (root)", SystemClock.uptimeMillis() - from) }
     }
 
     /** Connected and with a display to put the app on. Blocking. */
@@ -156,8 +158,9 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         steps.step("Waiting for the unit to give Dock control")
         if (!connect()) return -1
         steps.step("Making room for the map")
+        val from = SystemClock.uptimeMillis()
         for (i in 0 until 125) {
-            if (displayId >= 0) return displayId
+            if (displayId >= 0) { BootTrace.slow("waiting for the map area's display ($i × 40 ms)", SystemClock.uptimeMillis() - from); return displayId }
             if (surface != null) pen.execute { draw() }
             else if (i % 38 == 8) front() // covered by the app itself: nothing to draw into until Car home shows again
             Thread.sleep(40)
@@ -169,7 +172,7 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
     fun restart(p: String, done: () -> Unit) {
         hosted = false
         pkg = p
-        steps.start()
+        steps.start(); BootTrace.watching = true
         covered(true)
         worker.execute {
             runCatching { host(p, null) }.onFailure { fail("restart: ${it.message}") }
@@ -281,8 +284,9 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         // where Waze would come up turned; otherwise Waze doesn't wait for them.
         if (bufH > bufW) lockRotation(id) else Thread { lockRotation(id) }.start()
         steps.step("Checking whether $label is already open")
-        var list = stacks()
-        for (i in 0 until 25) { if (list.isNotEmpty()) break; Thread.sleep(200); list = stacks() }
+        var list = stacks(); val listFrom = SystemClock.uptimeMillis(); var tries = 0
+        for (i in 0 until 25) { if (list.isNotEmpty()) break; Thread.sleep(200); tries++; list = stacks() }
+        if (tries > 0) BootTrace.slow("reading the window list ($tries retries × 200 ms)", SystemClock.uptimeMillis() - listFrom)
         if (list.isEmpty()) return fail("Dock can't read the window list (no root?)")
         // The previous app goes back to the main screen; it lands on top of Car home: behind it instead.
         if (old != null && old != p) list.firstOrNull { it.pkg == old && it.displayId == id }?.let { DockLink.root(app, "am display move-stack ${it.stackId} 0"); front() }
@@ -299,7 +303,7 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
             }
         }
         // A cold start (after a restart of Waze or the car) can take seconds; one that lands elsewhere is moved, at most 3 times.
-        val until = SystemClock.uptimeMillis() + 15_000; var moves = 0; var calm = 0
+        val until = SystemClock.uptimeMillis() + 15_000; var moves = 0; var calm = 0; val coldFrom = SystemClock.uptimeMillis()
         while (SystemClock.uptimeMillis() < until && calm < 2) {
             if (here == null) Thread.sleep(200)
             if (displayId != id) { id = ready(); if (id < 0) break; lockRotation(id); moves = 0; calm = 0 } // the display was made anew meanwhile
@@ -314,6 +318,7 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
                 }
             }
         }
+        BootTrace.slow("waiting for $label's window on the map area", SystemClock.uptimeMillis() - coldFrom)
         if (calm > 0) ok(how) else fail("Android didn't put $p on the embedded display")
     }
 
@@ -359,7 +364,8 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
             }
             if (p == pkg && hosted) {
                 covered(false)
-                if (steps.running) { steps.end(); HomeLog.add("ZONE", "start took ${steps.summary()}") }
+                if (steps.running) { steps.end(); HomeLog.add("ZONE", "start took ${steps.summary()} · map shown at ${BootTrace.at()} after power-on") }
+                BootTrace.watching = false
                 HomeLog.add("ZONE", "$p shows after ${SystemClock.uptimeMillis() - from} ms") }
         }.start()
     }
@@ -368,6 +374,7 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
     private fun fail(why: String) {
         failed = why; hosted = false
         if (steps.running) { steps.end(); HomeLog.add("ZONE", "start failed after ${steps.summary()}") }
+        BootTrace.watching = false
         covered(false)
         method = "embedding failed"
         val again = listOf(10, 30, 60, 300).getOrElse(tries++) { 900 }

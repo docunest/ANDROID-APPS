@@ -30,4 +30,10 @@ class WazeLinkCheckTest {
         // Waze's log silent (can't read it): leave Waze alone.
         assertEquals(WazeLinkCheck.Verdict.CANT_TELL, WazeLinkCheck.verdict(false, 0))
     }
+
+    @Test fun aWazeUnder90SecondsOldIsStillStarting() {
+        assertTrue(WazeLinkCheck.coldStart(null)) // not running
+        assertTrue(WazeLinkCheck.coldStart("2100 24.5")) // started at 21 s, now 24.5 s
+        assertFalse(WazeLinkCheck.coldStart("2100 600.0"))
+    }
 }
