@@ -100,6 +100,14 @@ class Dictaphone(private val ctx: Context, cfg: Config) {
     @Volatile private var gainDb = 0.0
     @Volatile private var mic = ""
     @Volatile private var lastExport: String? = null
+    /** Armed mode (security/Security.kt) gets every hop's level; it also keeps the mic open with the dictaphone off. */
+    @Volatile var levelListener: ((tMs: Long, levelDb: Double, floorDb: Double) -> Unit)? = null
+    /** Listen without recording (armed while the dictaphone is switched off). */
+    @Volatile var listenAlways = false
+    /** A live call has the mic: capture stops until it is set back to false. */
+    @Volatile var paused = false
+        set(v) { field = v; if (v) stopCapture() }
+    private val wanted get() = (settings.enabled || listenAlways) && !paused
 
     fun start() {
         listOf(recDir, pendingDir).forEach { it.mkdirs() }
@@ -108,7 +116,7 @@ class Dictaphone(private val ctx: Context, cfg: Config) {
         }
         exec.scheduleWithFixedDelay({ runCatching { tick() }.onFailure { Log.e(TAG, "tick", it); error = "export: ${it.message}" } }, 5, 10, TimeUnit.SECONDS)
         uploader.start()
-        if (settings.enabled) startCapture()
+        if (wanted) startCapture()
     }
 
     fun stop() {
@@ -118,7 +126,7 @@ class Dictaphone(private val ctx: Context, cfg: Config) {
     }
 
     /** Called again when the kiosk comes to the front: on Android 11 the mic only opens from the foreground. */
-    fun ensureCapturing() { if (settings.enabled && capture?.isAlive != true) startCapture() }
+    fun ensureCapturing() { if (wanted && capture?.isAlive != true) startCapture() }
 
     private fun startCapture() {
         if (capture?.isAlive == true) return
@@ -170,7 +178,7 @@ class Dictaphone(private val ctx: Context, cfg: Config) {
         error = null
         Log.i(TAG, "recording ($mic)")
         try {
-            while (running && settings.enabled) {
+            while (running && wanted) {
                 var got = 0
                 while (got < raw.size) {
                     val n = rec.read(raw, got, raw.size - got)
@@ -188,18 +196,20 @@ class Dictaphone(private val ctx: Context, cfg: Config) {
                 enh.denoise = settings.denoise
                 val sp = enh.process(mono, out)
                 for (i in 0 until hop) { bytes[2 * i] = out[i].toInt().toByte(); bytes[2 * i + 1] = (out[i].toInt() shr 8).toByte() }
-                spool.append(bytes, bytes.size, now)
+                val record = settings.enabled
+                if (record) spool.append(bytes, bytes.size, now)
                 enrolling?.let { e ->
                     if (sp && e.result == null) { e.pcm.write(bytes, 0, bytes.size); e.speechMs += hop * 1000L / RATE }
                     if (e.result == null && (e.speechMs >= ENROLL_SPEECH_MS || now - e.started > ENROLL_MAX_MS)) {
                         e.result = "working"; exec.execute { finishEnroll(e) }
                     }
                 }
-                if (sp) {
+                if (sp && record) {
                     if (speechStart < 0) speechStart = now - 500     // the detector needs ~0.3 s to be sure
                     synchronized(lock) { planner.addSpeech(Span(speechStart, now)) }
                 } else speechStart = -1
                 speaking = sp; levelDb = enh.vad.levelDb; floorDb = enh.vad.floorDb; gainDb = enh.gainDb
+                levelListener?.let { l -> runCatching { l(now, levelDb, floorDb) } }
                 if (now - lastSave > 5000) { lastSave = now; saveState() }
             }
         } finally {
@@ -214,8 +224,16 @@ class Dictaphone(private val ctx: Context, cfg: Config) {
 
     private fun freeMb() = runCatching { StatFs(root.path).availableBytes / 1_000_000 }.getOrDefault(-1L)
 
+    @Volatile private var lastMicRetry = 0L
+
     /** Every 10 s: let the planner decide, export finished conversations, drop the rest of the tape. */
     private fun tick() {
+        // The mic can be missing for a while (audio service restarting, kiosk not in front yet): try again every minute.
+        val now = System.currentTimeMillis()
+        if (wanted && capture?.isAlive != true && freeMb() !in 0 until MIN_FREE_MB && now - lastMicRetry > 60_000) {
+            lastMicRetry = now
+            startCapture()
+        }
         if (freeMb() in 0 until MIN_FREE_MB && running) {
             error = "Storage almost full (${freeMb()} MB free): recording paused. Copy recordings off the Z1."
             stopCapture()
@@ -520,7 +538,8 @@ class Dictaphone(private val ctx: Context, cfg: Config) {
         val s = Settings.from(j, settings)
         settings = s
         runCatching { root.mkdirs(); settingsFile.writeText(s.json().toString()) }
-        if (s.enabled) { if (error?.startsWith("Storage") == true) error = null; startCapture() } else stopCapture()
+        if (s.enabled && error?.startsWith("Storage") == true) error = null
+        if (wanted) startCapture() else stopCapture()
         return status()
     }
 

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Camper camera</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #111; color: #eee; font: 16px system-ui, sans-serif; display: flex; flex-direction: column; height: 100vh; }
+  header { display: flex; gap: 8px; padding: 10px; align-items: center; flex-wrap: wrap; }
+  header b { margin-right: auto; }
+  button { font: inherit; padding: 10px 16px; border-radius: 10px; border: 1px solid #444; background: #222; color: #eee; }
+  button.on { background: #2b6cb0; border-color: #2b6cb0; }
+  main { flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  img { max-width: 100%; max-height: 100%; transition: transform .2s; }
+  img.side { max-width: 100vh; max-height: 100vw; }
+  #msg { padding: 10px; color: #aaa; font-size: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <b>Camera test</b>
+  <button id="front">Front</button>
+  <button id="back">Back</button>
+  <button id="rot">Rotate</button>
+  <button id="stop">Stop</button>
+</header>
+<main><img id="view" alt=""></main>
+<div id="msg">Shows the camera only while this page is open. For the remote Live view with talk, use the camper page.</div>
+<script>
+  const view = document.getElementById("view"), msg = document.getElementById("msg");
+  let cam = null, rot = 0;
+  function show() {
+    const r = Number(localStorage.getItem("rot-" + cam) || 0);
+    rot = r;
+    view.style.transform = `rotate(${r}deg)` + (cam === "front" ? " scaleX(-1)" : "");
+    view.className = r % 180 ? "side" : "";
+  }
+  function start(c) {
+    cam = c;
+    for (const id of ["front", "back"]) document.getElementById(id).className = id === c ? "on" : "";
+    view.src = "/api/camera/stream?cam=" + c + "&t=" + Date.now();
+    show();
+  }
+  view.onerror = () => { msg.textContent = "No picture: the camera is busy (a live call?) or not available. Try again in a moment."; };
+  view.onload = () => { msg.textContent = "Live: " + cam + " camera. Rotate is remembered per camera."; };
+  document.getElementById("front").onclick = () => start("front");
+  document.getElementById("back").onclick = () => start("back");
+  document.getElementById("rot").onclick = () => { localStorage.setItem("rot-" + cam, String((rot + 90) % 360)); show(); };
+  document.getElementById("stop").onclick = () => { view.removeAttribute("src"); cam = null; msg.textContent = "Stopped."; };
+  fetch("/api/camera/info").then((r) => r.json()).then((i) => start(i.selected || "front")).catch(() => start("front"));
+</script>
+</body>
+</html>

@@ -34,6 +34,7 @@ class MainActivity : Activity() {
         val perms = if (Build.VERSION.SDK_INT >= 31) arrayOf("android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT")
         else arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION)
         // + the room dictaphone's microphone
+        OwnerGrants.apply(this) // device owner: no Allow dialog for the mic and camera
         val wanted = perms + android.Manifest.permission.RECORD_AUDIO
         if (wanted.any { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }) requestPermissions(wanted, 1)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
