@@ -1,0 +1,176 @@
+package com.docunest.camper.security
+
+import android.content.Context
+import android.media.AudioManager
+import android.util.Log
+import org.webrtc.AudioTrack
+import org.webrtc.Camera2Enumerator
+import org.webrtc.CameraVideoCapturer
+import org.webrtc.DefaultVideoDecoderFactory
+import org.webrtc.DefaultVideoEncoderFactory
+import org.webrtc.EglBase
+import org.webrtc.IceCandidate
+import org.webrtc.MediaConstraints
+import org.webrtc.MediaStream
+import org.webrtc.PeerConnection
+import org.webrtc.PeerConnectionFactory
+import org.webrtc.RtpReceiver
+import org.webrtc.SdpObserver
+import org.webrtc.SessionDescription
+import org.webrtc.SurfaceTextureHelper
+import org.webrtc.VideoSource
+import org.webrtc.VideoTrack
+import org.webrtc.audio.JavaAudioDeviceModule
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/**
+ * Live view from anywhere: the phone's browser (MapPal /camper) sends a WebRTC offer through MapPal, the Z1 answers
+ * with its camera and microphone, and plays the phone's voice on its speaker ("talk to the dog"). Signalling goes
+ * through MapPal; the media goes straight between the two (Starlink gives the Z1 a public IPv6 address), STUN only.
+ * One call at a time; it ends when the phone leaves, the link drops for 20 s, or after [MAX_MS].
+ */
+class LiveCall(private val ctx: Context, private val onState: (String) -> Unit) {
+    companion object {
+        private const val TAG = "camper-live"
+        private const val MAX_MS = 30 * 60_000L
+        private val ICE = listOf(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer(),
+            PeerConnection.IceServer.builder("stun:stun.cloudflare.com:3478").createIceServer())
+    }
+
+    private val exec = Executors.newSingleThreadScheduledExecutor()
+    private val audio = ctx.getSystemService(AudioManager::class.java)
+    private var egl: EglBase? = null
+    private var factory: PeerConnectionFactory? = null
+    private var pc: PeerConnection? = null
+    private var capturer: CameraVideoCapturer? = null
+    private var helper: SurfaceTextureHelper? = null
+    private var videoSource: VideoSource? = null
+    private var videoTrack: VideoTrack? = null
+    private var audioTrack: AudioTrack? = null
+    @Volatile var session: String? = null; private set
+    @Volatile var state = "idle"; private set
+    @Volatile var facing = "front"; private set
+    private var startedAt = 0L
+    private var downSince = 0L
+
+    val active get() = session != null
+
+    private fun ensureFactory(): PeerConnectionFactory = factory ?: run {
+        PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(ctx.applicationContext).createInitializationOptions())
+        val e = EglBase.create(); egl = e
+        val adm = JavaAudioDeviceModule.builder(ctx.applicationContext)
+            .setUseHardwareAcousticEchoCanceler(true).setUseHardwareNoiseSuppressor(true).createAudioDeviceModule()
+        PeerConnectionFactory.builder().setAudioDeviceModule(adm)
+            .setVideoEncoderFactory(DefaultVideoEncoderFactory(e.eglBaseContext, true, true))
+            .setVideoDecoderFactory(DefaultVideoDecoderFactory(e.eglBaseContext))
+            .createPeerConnectionFactory().also { factory = it }
+    }
+
+    private fun set(s: String) { state = s; Log.i(TAG, "call $session: $s"); onState(s) }
+
+    /** Answers the phone's offer; blocks until ICE gathering is done (≤ 6 s) and returns the answer SDP. */
+    fun answer(id: String, offer: String, cam: String): String = exec.submit<String> {
+        endNow("new call")
+        val f = ensureFactory()
+        session = id; facing = cam; startedAt = System.currentTimeMillis(); downSince = 0
+        val gathered = CountDownLatch(1)
+        val cfg = PeerConnection.RTCConfiguration(ICE).apply {
+            sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+            continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_ONCE
+        }
+        val peer = f.createPeerConnection(cfg, object : PeerConnection.Observer {
+            override fun onIceGatheringChange(s: PeerConnection.IceGatheringState) { if (s == PeerConnection.IceGatheringState.COMPLETE) gathered.countDown() }
+            override fun onIceConnectionChange(s: PeerConnection.IceConnectionState) { exec.execute { onIce(id, s) } }
+            override fun onSignalingChange(s: PeerConnection.SignalingState) {}
+            override fun onIceConnectionReceivingChange(b: Boolean) {}
+            override fun onIceCandidate(c: IceCandidate) {}
+            override fun onIceCandidatesRemoved(c: Array<out IceCandidate>) {}
+            override fun onAddStream(s: MediaStream) {}
+            override fun onRemoveStream(s: MediaStream) {}
+            override fun onDataChannel(d: org.webrtc.DataChannel) {}
+            override fun onRenegotiationNeeded() {}
+            override fun onAddTrack(r: RtpReceiver, s: Array<out MediaStream>) {}
+        }) ?: throw IllegalStateException("WebRTC: no peer connection")
+        pc = peer
+        startCamera(f, cam)?.let { peer.addTrack(it, listOf("z1")) }
+        audioTrack = f.createAudioTrack("a", f.createAudioSource(MediaConstraints())).also { peer.addTrack(it, listOf("z1")) }
+        // the phone's voice: loud, on the speaker
+        audio.mode = AudioManager.MODE_IN_COMMUNICATION
+        @Suppress("DEPRECATION") audio.isSpeakerphoneOn = true
+        audio.setStreamVolume(AudioManager.STREAM_VOICE_CALL, audio.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL), 0)
+        await { o -> peer.setRemoteDescription(o, SessionDescription(SessionDescription.Type.OFFER, offer)) }
+        var sdp: SessionDescription? = null
+        await { o -> peer.createAnswer(object : SdpObserver by o { override fun onCreateSuccess(d: SessionDescription) { sdp = d; o.onSetSuccess() } }, MediaConstraints()) }
+        await { o -> peer.setLocalDescription(o, sdp) }
+        gathered.await(6, TimeUnit.SECONDS)
+        set("connecting")
+        exec.schedule({ if (session == id && state == "connecting") endNow("phone never connected") }, 45, TimeUnit.SECONDS)
+        exec.schedule({ if (session == id) endNow("30 min limit") }, MAX_MS, TimeUnit.MILLISECONDS)
+        peer.localDescription.description
+    }.get(20, TimeUnit.SECONDS)
+
+    private fun startCamera(f: PeerConnectionFactory, cam: String): VideoTrack? {
+        val en = Camera2Enumerator(ctx)
+        val name = en.deviceNames.firstOrNull { if (cam == "back") en.isBackFacing(it) else en.isFrontFacing(it) } ?: en.deviceNames.firstOrNull() ?: return null
+        val c = en.createCapturer(name, null) ?: return null
+        val h = SurfaceTextureHelper.create("live-camera", egl!!.eglBaseContext)
+        val src = f.createVideoSource(false)
+        c.initialize(h, ctx, src.capturerObserver)
+        c.startCapture(1280, 720, 30) // hardware H.264/VP8; WebRTC lowers it by itself on a weak link
+        capturer = c; helper = h; videoSource = src
+        return f.createVideoTrack("v", src).also { videoTrack = it }
+    }
+
+    /** Front/back during a call. */
+    fun switchTo(cam: String) = exec.execute {
+        val c = capturer ?: return@execute
+        if (cam == facing) return@execute
+        val en = Camera2Enumerator(ctx)
+        val name = en.deviceNames.firstOrNull { if (cam == "back") en.isBackFacing(it) else en.isFrontFacing(it) } ?: return@execute
+        c.switchCamera(null, name); facing = cam
+    }
+
+    private fun onIce(id: String, s: PeerConnection.IceConnectionState) {
+        if (session != id) return
+        when (s) {
+            PeerConnection.IceConnectionState.CONNECTED, PeerConnection.IceConnectionState.COMPLETED -> { downSince = 0; set("live") }
+            PeerConnection.IceConnectionState.DISCONNECTED -> {
+                downSince = System.currentTimeMillis(); set("reconnecting")
+                exec.schedule({ if (session == id && downSince > 0) endNow("link lost") }, 20, TimeUnit.SECONDS)
+            }
+            PeerConnection.IceConnectionState.FAILED -> endNow("could not connect (network blocks a direct link)")
+            PeerConnection.IceConnectionState.CLOSED -> endNow("closed")
+            else -> {}
+        }
+    }
+
+    fun end(why: String) = exec.execute { endNow(why) }
+
+    private fun endNow(why: String) {
+        val id = session ?: return
+        Log.i(TAG, "call $id ends: $why")
+        runCatching { capturer?.stopCapture() }; runCatching { capturer?.dispose() }
+        runCatching { pc?.dispose() }
+        runCatching { videoSource?.dispose() }; runCatching { helper?.dispose() }
+        capturer = null; pc = null; videoSource = null; helper = null; videoTrack = null; audioTrack = null
+        audio.mode = AudioManager.MODE_NORMAL
+        @Suppress("DEPRECATION") audio.isSpeakerphoneOn = false
+        session = null
+        set("ended: $why")
+    }
+
+    /** Runs one async SDP step and waits for it. */
+    private fun await(step: (SdpObserver) -> Unit) {
+        val done = CountDownLatch(1); var err: String? = null
+        step(object : SdpObserver {
+            override fun onCreateSuccess(d: SessionDescription) { done.countDown() }
+            override fun onSetSuccess() { done.countDown() }
+            override fun onCreateFailure(e: String) { err = e; done.countDown() }
+            override fun onSetFailure(e: String) { err = e; done.countDown() }
+        })
+        if (!done.await(10, TimeUnit.SECONDS)) throw IllegalStateException("WebRTC timed out")
+        err?.let { throw IllegalStateException("WebRTC: $it") }
+    }
+}

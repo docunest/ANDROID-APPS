@@ -30,7 +30,8 @@ import java.util.concurrent.Executors
  * Serves the Z1's own kiosk (127.0.0.1) and phones on the camper Wi-Fi.
  */
 class HttpServer(private val assets: AssetManager, private val controller: Controller,
-                 private val dictaphone: Dictaphone? = null, private val port: Int = 8080) {
+                 private val dictaphone: Dictaphone? = null,
+                 private val security: com.docunest.camper.security.Security? = null, private val port: Int = 8080) {
     private val pool = Executors.newCachedThreadPool()
     private val api = dictaphone?.let { Api(it) }
     private var server: ServerSocket? = null
@@ -90,6 +91,32 @@ class HttpServer(private val assets: AssetManager, private val controller: Contr
                         java.util.UUID.fromString(w.substringBefore(":")) to w.substringAfter(":").chunked(2).map { it.toInt(16).toByte() }.toByteArray()
                     }
                     send(out, 200, "application/json", controller.survey.gatt(query(rawPath, "addr") ?: "", query(rawPath, "s")?.toIntOrNull() ?: 10, writes).toString(1).toByteArray())
+                }
+                // camera test view (camper Wi-Fi only): page, sensor info, MJPEG stream; the stream holds the socket open
+                method == "GET" && path == "/camera" -> send(out, 200, "text/html; charset=utf-8", assets.open("web/camera.html").readBytes())
+                method == "GET" && path == "/api/camera/info" -> send(out, 200, "application/json",
+                    (security?.camera?.info()?.put("selected", security.facing)?.put("live", security.live.state) ?: JSONObject().put("error", "camera not running")).toString().toByteArray())
+                // the page's video: a WebRTC call answered here (no MapPal); body {sdp, camera} -> {sdp} or {error}
+                method == "POST" && path == "/api/live" -> {
+                    val r = runCatching {
+                        val j = JSONObject(String(body, Charsets.UTF_8))
+                        val cam = j.optString("camera").takeIf { it == "front" || it == "back" } ?: security!!.facing
+                        JSONObject().put("sdp", security!!.answerLocal(j.getString("sdp"), cam))
+                    }.getOrElse { JSONObject().put("error", it.message ?: it.toString()) }
+                    send(out, 200, "application/json", r.toString().toByteArray())
+                }
+                method == "POST" && path == "/api/live/end" -> { security?.live?.end("test page closed"); send(out, 200, "application/json", "{\"ok\":true}".toByteArray()) }
+                // photo fallback: the newest JPEG after ?after=<ms>; the page asks again only after showing it
+                method == "GET" && path == "/api/camera/frame" -> {
+                    val cam = security?.camera
+                    val f = if (cam == null || security.live.active) null
+                        else cam.frame(query(rawPath, "cam") ?: security.facing, query(rawPath, "after")?.toLongOrNull() ?: 0)
+                    if (f == null) send(out, 503, "text/plain", "camera busy (live call) or not running".toByteArray())
+                    else {
+                        out.write(("HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: ${f.first.size}\r\nX-Frame-Time: ${f.second}\r\n" +
+                            "Access-Control-Expose-Headers: X-Frame-Time\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n").toByteArray())
+                        out.write(f.first); out.flush()
+                    }
                 }
                 method == "GET" && path == "/api/saved" -> send(out, 200, "application/json", controller.saved().toByteArray())
                 method == "POST" && path == "/api/cmd" -> {

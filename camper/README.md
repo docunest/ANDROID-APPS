@@ -120,6 +120,28 @@ needs a factory reset):
 adb shell dpm set-device-owner com.docunest.camper/.AdminReceiver
 ```
 
+## Camera & away mode (`security/`)
+
+One more self-describing device, `security`, on the Z1 and the remote page:
+
+- **Live view and talk** (`LiveCall.kt`): *Watch live* on MapPal `/camper` makes a WebRTC offer; MapPal passes it to the
+  Z1 as a `live` command and brings back the Z1's answer (`/api/camper/live`). Video and both voices then go straight
+  between phone and Z1 (STUN only: Starlink gives the Z1 a public IPv6). *Talk* plays the phone's voice on the Z1
+  speaker. The dictaphone pauses during a call. Ends when the phone leaves, after 20 s without link, or after 30 min.
+- **Camera**: front (screen side, the Z1 stays a wall screen) or back, a control on the device; switches during a call.
+- **Camera test on the camper Wi-Fi**: `http://<z1-ip>:8080/camera`. Video is the same WebRTC call, answered by the Z1
+  itself (`POST /api/live`, no MapPal): hardware video, 720p 30 fps, late frames dropped; the page shows resolution,
+  fps and buffer. Fallback *Photos* (`CameraStream.kt`, `GET /api/camera/frame`): the newest JPEG, the next asked for
+  only after showing it, so it never falls behind. Only while the page is open.
+- **Armed** (`BarkDetector.kt`): the mic listens (with the dictaphone off it records nothing) and raises an alarm on
+  sustained loud noise: loud = at least *margin* dB over the room's quiet level, and only loud stretches of ≥ 0.25 s
+  count (a footstep is shorter, a bark longer); alarm after *loud for* seconds of that within *within* seconds, then
+  5 min quiet. Defaults 20 dB, 2 s, 10 s; all three are controls. The alarm is a `security / alarm` event, the
+  `alarm` reading (rules can use it) and a notification on every phone that turned on *Phone alerts* on `/camper`
+  (MapPal `/api/camper/alarm`, Web Push).
+- Permissions: as device owner the app grants itself the mic and camera (`OwnerGrants.kt`); the service runs with the
+  microphone and camera types.
+
 ## Remote log
 
 `LogShip.kt` sends the app's own log to MapPal every minute: everything the app logs, Android warnings, web UI console,
