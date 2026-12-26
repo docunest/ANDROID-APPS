@@ -35,8 +35,10 @@ object MockGps {
         lm.setTestProviderEnabled(p, true)
     }
 
-    fun push(c: Context, lat: Double, lng: Double, acc: Float, alt: Double?, bearing: Float?, speedMs: Float) {
+    /** Null = the GPS position was taken; else why not. */
+    fun push(c: Context, lat: Double, lng: Double, acc: Float, alt: Double?, bearing: Float?, speedMs: Float): Throwable? {
         val lm = lm(c)
+        var bad: Throwable? = null
         for (p in providers()) runCatching {
             lm.setTestProviderLocation(p, Location(p).apply {
                 latitude = lat
@@ -48,7 +50,8 @@ object MockGps {
                 time = System.currentTimeMillis()
                 elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
             })
-        }
+        }.onFailure { if (p == LocationManager.GPS_PROVIDER) bad = it }
+        return bad
     }
 
     fun off(c: Context) {

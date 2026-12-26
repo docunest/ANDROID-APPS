@@ -61,10 +61,12 @@ object PositionBackup {
         settle(app)
         if (!mocking) return
         val at = reckon?.now()
-        if (logic.state == BackupLogic.State.CAR && car != null) {
+        val bad = if (logic.state == BackupLogic.State.CAR && car != null) {
             val b = g?.takeIf { goodAge < 5 * 60_000 }?.let { Reckon.bearingOf(it.latitude, it.longitude, car.first, car.second).toFloat() }
             MockGps.push(app, car.first, car.second, 20f, g?.altitude, b, ((speedKmh ?: 0.0) / 3.6).toFloat())
-        } else if (at != null) MockGps.push(app, at.lat, at.lng, at.errorM.toFloat().coerceAtLeast(10f), good?.altitude, at.bearing.toFloat(), ((speedKmh ?: 0.0) / 3.6).toFloat())
+        } else if (at != null) MockGps.push(app, at.lat, at.lng, at.errorM.toFloat().coerceAtLeast(10f), good?.altitude, at.bearing.toFloat(), ((speedKmh ?: 0.0) / 3.6).toFloat()) else null
+        problem = if (bad == null) "" else "Android didn't take the position (${bad.javaClass.simpleName})"
+        DebugLog.change("BACKUP", "position", if (bad == null) "taken" else "$bad")
     }
 
     /** The last good fix with a direction: the chip's own, or from the last fixes when it gives none. */

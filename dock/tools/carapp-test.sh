@@ -24,8 +24,10 @@ done
 LOOPEND
 adb push "$LOOP" /data/local/tmp/carloop.sh >/dev/null
 adb shell 'nohup sh /data/local/tmp/carloop.sh >/dev/null 2>&1 &'
+echo "--- native crashes so far"; adb logcat -b crash -d | grep -E "DEBUG|libc" | cut -c1-200 | head -45; echo ---
 json() { core car --arg "${1:-live}"; } # `content` refuses an empty argument
 pids() { echo "pids: system $(sh_ pidof system_server) · background part $(sh_ pidof $H:core) · screen $(sh_ pidof $H)"; }
+in_log() { sh_ "cat /data/data/$H/files/core/debug/*" | grep -q "$1"; }
 core_pid() { sh_ pidof $H:core; }
 json_has() { json "${2:-live}" | grep -q "$1"; }
 until_ 40 json_has '"live":true'; check "car messages are read" $?
@@ -40,15 +42,16 @@ S=$(sh_ getprop | grep -oE 'init\.svc\.[a-z.]*gnss[^]]*' | sed 's/init.svc.//' |
 A=$(gps | grep -oE '[0-9]+\.[0-9]+,-?[0-9.]+' | head -1)
 pids; P0=$(core_pid)
 # The emulator repeats its last fix by itself, so its GPS service goes off. Android 10 waits for that service and restarted itself
-# after about a minute without it (also when our backup was off): it must be back before that, so nothing below may take long.
+# after about a minute without it (also when our backup was off); while it's away its location thread seems stuck and shows apps no
+# position at all. So the service is back as soon as the backup has taken over (the real GPS stays paused then).
 T0=$SECONDS; sh_ stop "$S"
 until_ 12 json_has '"state":"TUNNEL"'; check "GPS gone at 72 km/h: position from speed" $?
-sleep 8; G=$(gps); B=$(echo "$G" | grep -oE '[0-9]+\.[0-9]+,-?[0-9.]+' | head -1); echo "$A → $B  $G"
+sh_ start "$S"; echo "GPS service was off for $((SECONDS-T0)) s"
+sleep 8; G=$(gps); [ -n "$G" ] || sh_ dumpsys location | grep -iE "Location\[|gps|mock|enabled" | head -40; B=$(echo "$G" | grep -oE '[0-9]+\.[0-9]+,-?[0-9.]+' | head -1); echo "$A → $B  $G"
 echo "$G" | grep -q mock; check "Android gives apps our position" $?
 python3 -c "
 a,b=[list(map(float,x.split(','))) for x in ('$A','$B')]; m=(b[0]-a[0])*111195; print('moved north %.0f m, east %.0f m'%(m,(b[1]-a[1])*85180)); raise SystemExit(not(100<m<800 and abs(b[1]-a[1])*85180<60))"; check "it moved on in the driving direction" $?
-until_ 20 json_has '"state":"LOOKING"'; check "it lets the real GPS look" $?
-sh_ start "$S"; echo "GPS service was off for $((SECONDS-T0)) s"
+until_ 20 in_log 'TUNNEL → LOOKING'; check "it lets the real GPS look" $?
 ok=1; for i in $(seq 100 170); do adb emu geo fix -4.0 "$(lat "$i")" 600 >/dev/null; sleep 1; json_has '"state":"REAL"' && { ok=0; break; }; done; check "handed back to the real GPS" $ok
 sleep 3; json_has '"state":"REAL"'; check "and it stays there" $?; pids
 [ "$(core_pid)" = "$P0" ]; check "the background part ran on through it" $?
