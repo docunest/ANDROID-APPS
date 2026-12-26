@@ -111,10 +111,15 @@ object WifiPrefer {
             .maxWithOrNull(compareBy({ rank(it.key) }, { it.value }))?.key
         if (unmetered(current)) {
             val weak = currentDbm != null && currentDbm < UNMETERED_LEAVE
-            if (currentWorks != false && !weak) return null // a working Starlink: stay
+            // A Starlink that works stays, however weak: in a closed garage the iPhone has no 5G to offer (owner, 2026-12-26).
+            if (currentWorks == true || currentWorks == null && !weak) return null
             return bestMetered(2) // weak or no internet: the iPhone, if it's there
         }
         visible.filter { (s, d) -> unmetered(s) && s !in avoid && d >= UNMETERED_JOIN }.maxByOrNull { it.value }?.let { return it.key }
-        return bestMetered(rank(current) + 1)
+        bestMetered(rank(current) + 1)?.let { return it }
+        // Nothing that works: a weak Starlink is better than none.
+        if (current == null || currentWorks == false)
+            return visible.filter { (s, d) -> unmetered(s) && s !in avoid && d >= MIN_RSSI }.maxByOrNull { it.value }?.key
+        return null
     }
 }

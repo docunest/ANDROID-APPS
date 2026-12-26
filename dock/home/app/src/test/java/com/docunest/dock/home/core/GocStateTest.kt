@@ -80,6 +80,13 @@ class GocStateTest {
         // Hysteresis: a −76 dBm Starlink isn't worth leaving the iPhone for, but isn't left either.
         assertNull(WifiPrefer.switchTo("Lukas’s iPhone", mapOf("StarlinkVilnius" to -76, "Lukas’s iPhone" to -60)))
         assertNull(WifiPrefer.switchTo("StarlinkVilnius", mapOf("StarlinkVilnius" to -76, "Lukas’s iPhone" to -60), currentDbm = -76, currentWorks = true))
+        // Closed garage, no 5G: a weak Starlink that works is kept, and joined when nothing else works.
+        assertNull(WifiPrefer.switchTo("StarlinkVilnius", mapOf("StarlinkVilnius" to -84, "Lukas’s iPhone" to -50), currentDbm = -84, currentWorks = true))
+        assertEquals("StarlinkVilnius", WifiPrefer.switchTo("Lukas’s iPhone", mapOf("StarlinkVilnius" to -82, "Lukas’s iPhone" to -50), currentWorks = false))
+        assertEquals("StarlinkVilnius", WifiPrefer.switchTo(null, mapOf("StarlinkVilnius" to -82)))
+        assertEquals("Lukas’s iPhone", WifiPrefer.switchTo(null, mapOf("StarlinkVilnius" to -82, "Lukas’s iPhone" to -50)))
+        assertEquals("StarlinkVilnius", WifiPrefer.switchTo(null, mapOf("StarlinkVilnius" to -82, "Lukas’s iPhone" to -50), avoid = setOf("Lukas’s iPhone")))
+        assertNull(WifiPrefer.switchTo(null, mapOf("StarlinkVilnius" to -90)))
         // A Starlink that just had no internet isn't switched back to.
         assertNull(WifiPrefer.switchTo("Lukas’s iPhone", visible, avoid = setOf("StarlinkVilnius")))
     }

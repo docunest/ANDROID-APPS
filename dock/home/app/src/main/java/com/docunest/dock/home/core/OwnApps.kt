@@ -86,7 +86,7 @@ object OwnApps {
         if (asks && !UpdateAsk.due(c, app.pkg, rel.build)) return
 
         val file = File(c.coreCache, "${app.asset}-${rel.build}"); var keep = false
-        c.coreCache.listFiles { f -> f.name.startsWith("${app.asset}-") && f.name != file.name }?.forEach { it.delete() }
+        c.coreCache.listFiles { f -> f.name.startsWith("${app.asset}-") && f.name !in setOf(file.name, file.name + ".part", file.name + ".part.url") }?.forEach { it.delete() }
         try {
             if (!file.exists()) { // there already after "In 30 min"
                 DebugLog.log("HOME", "${app.name} ${have?.let { "v$it" } ?: "not installed"} → v${rel.build}: downloading")
@@ -188,16 +188,26 @@ object OwnApps {
     }.getOrNull()
 
     private fun download(url: String, file: File) {
-        val tmp = File(file.path + ".part")
+        val tmp = File(file.path + ".part"); val of = File(file.path + ".part.url")
+        // On a weak link a download breaks off often: go on where it stopped, if it's the same file (owner, 2026-12-26).
+        val have = if (tmp.exists() && of.exists() && of.readText() == url) tmp.length() else 0L
+        if (have == 0L) { tmp.delete(); of.writeText(url) }
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 15_000
         c.readTimeout = 30_000
         c.instanceFollowRedirects = true
         try {
-            if (c.responseCode != 200) throw java.io.IOException("HTTP ${c.responseCode}")
-            val expected = c.contentLengthLong
-            c.inputStream.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+            if (have > 0) c.setRequestProperty("Range", "bytes=$have-")
+            val code = c.responseCode
+            // 416: nothing after what we have. Whole already, or no good: from the start next time.
+            if (code == 416) { of.delete(); throw java.io.IOException("HTTP 416, starting over") }
+            if (code != 200 && code != 206) throw java.io.IOException("HTTP $code")
+            val more = code == 206
+            val expected = c.contentLengthLong.let { if (it > 0 && more) it + have else it }
+            if (more) DebugLog.log("UPDATE", "download goes on at ${have / 1024} KB")
+            c.inputStream.use { input -> java.io.FileOutputStream(tmp, more).use { input.copyTo(it) } }
             if (expected > 0 && tmp.length() != expected) throw java.io.IOException("got ${tmp.length()} of $expected bytes")
+            of.delete()
         } finally {
             c.disconnect()
         }
