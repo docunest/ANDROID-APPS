@@ -26,7 +26,7 @@ import android.view.Surface
 @SuppressLint("PrivateApi", "DiscouragedPrivateApi", "BlockedPrivateApi")
 object ScreenHost {
     const val NAME = "docunest.screen"
-    const val ATTACH = 1; const val SCREEN = 2; const val TOUCH = 3; const val QUIT = 4
+    const val ATTACH = 1; const val SCREEN = 2; const val TOUCH = 3; const val QUIT = 4; const val START = 5
     private const val ALONE_MS = 60_000L
     /** Raise it when this file changes: only then is a running one replaced (Waze jumps to the main screen for a moment). */
     const val VERSION = 1
@@ -55,7 +55,7 @@ object ScreenHost {
         private fun id() = display?.display?.displayId ?: -1
 
         override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
-            if (code < ATTACH || code > QUIT) return super.onTransact(code, data, reply, flags)
+            if (code < ATTACH || code > START) return super.onTransact(code, data, reply, flags)
             if (getCallingUid() != owner) throw SecurityException("not Car home")
             val me = clearCallingIdentity() // from here on the system user acts, not Car home
             try {
@@ -78,6 +78,16 @@ object ScreenHost {
                         }
                         TOUCH -> { val e = MotionEvent.CREATOR.createFromParcel(data); onDisplay.invoke(e, id()); inject.invoke(input, e, 0); e.recycle() }
                         QUIT -> main.post { quit() }
+                        // Start an app on this display, as the system (owner, 2026-12-26): no root queue to wait in at power-on.
+                        START -> {
+                            val comp = android.content.ComponentName.unflattenFromString(data.readString().orEmpty())
+                            val ok = comp != null && id() >= 0 && runCatching {
+                                val i = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+                                    .setComponent(comp).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                context.startActivity(i, android.app.ActivityOptions.makeBasic().setLaunchDisplayId(id()).toBundle())
+                            }.isSuccess
+                            reply?.writeInt(if (ok) 1 else 0)
+                        }
                     }
                 }
             } finally { restoreCallingIdentity(me) }
@@ -98,6 +108,8 @@ object ScreenHost {
             p.writeInt(w); p.writeInt(h); p.writeInt(dpi)
             if (s != null && s.isValid) { p.writeInt(1); s.writeToParcel(p, 0) } else p.writeInt(0)
         }) { it.readInt() }?.also { displayId = it } ?: -1
+        /** Starts [component] ("pkg/.Activity") on the display, as the system. False when this screen host is older or it failed. */
+        fun start(component: String): Boolean = call(b, START, 0, { it.writeString(component) }) { it.readInt() == 1 } == true
         fun touch(e: MotionEvent): Boolean = call(b, TOUCH, IBinder.FLAG_ONEWAY, { e.writeToParcel(it, 0) }) { true } == true
         fun quit() { call(b, QUIT, IBinder.FLAG_ONEWAY, {}) { } }
 
