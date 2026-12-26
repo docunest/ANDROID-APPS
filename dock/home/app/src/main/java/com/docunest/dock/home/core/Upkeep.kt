@@ -20,6 +20,34 @@ object Upkeep {
     /** The time to set, or null when the clock is believable or there's nothing better. */
     fun clockToSet(now: Long, saved: Long): Long? = if (now < FLOOR && saved >= FLOOR) saved else null
 
+    /**
+     * The exact time from a web answer's Date header (owner, 2026-12-26: "do the Wi-Fi clock check"): in a closed garage there's
+     * no GPS, and after hours off the restored time is hours behind. Whole seconds, so +0.5 s, plus half the round trip.
+     * Corrects only when the clock is more than [OFF_MS] out and the answer came back fast enough to trust. Pure.
+     */
+    fun webTime(now: Long, header: Long, roundTripMs: Long): Long? {
+        if (header < FLOOR || roundTripMs !in 0..MAX_TRIP_MS) return null
+        val t = header + 500 + roundTripMs / 2
+        return t.takeIf { Math.abs(t - now) > OFF_MS }
+    }
+    const val OFF_MS = 30_000L
+    const val MAX_TRIP_MS = 5_000L
+    @Volatile private var webSetAt = -10 * 60_000L
+
+    /** Every connection check (Wi-Fi doctor, worker thread). Plain HTTP works too, so a clock years out is fixed as well. */
+    fun fromWeb(context: Context, header: Long, roundTripMs: Long) {
+        val now = System.currentTimeMillis()
+        val t = webTime(now, header, roundTripMs) ?: return
+        val up = SystemClock.elapsedRealtime()
+        if (up - webSetAt < 60_000) return // at most once a minute
+        webSetAt = up
+        Thread {
+            val ok = Root.run("date @${t / 1000}")
+            DebugLog.log("APP", "clock was ${(now - t) / 1000} s ${if (now < t) "behind" else "ahead"} → set from the web's time ${if (ok) "✓" else "✗ (no root)"} (${up / 1000} s after the start)")
+            if (ok) save(context.getSharedPreferences("core_dock", Context.MODE_PRIVATE))
+        }.start()
+    }
+
     fun start(context: Context) {
         if (started) return
         started = true

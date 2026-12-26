@@ -18,4 +18,13 @@ class UpkeepTest {
     }
 
     @Test fun `nothing remembered, nothing set`() = assertNull(Upkeep.clockToSet(0, 0))
+
+    @Test fun webTimeCorrectsOnlyARealDifference() {
+        val real = Upkeep.FLOOR + 400_000_000L
+        assertEquals(real + 500 + 100, Upkeep.webTime(real - 3 * 3_600_000L, real, 200)) // hours behind after a night off
+        assertEquals(real + 500 + 100, Upkeep.webTime(1_703_495_244_000L, real, 200)) // December 2023 at power-on
+        assertNull(Upkeep.webTime(real + 10_000, real, 200)) // a few seconds: leave it
+        assertNull(Upkeep.webTime(real - 3_600_000L, real, 9_000)) // too slow an answer to trust
+        assertNull(Upkeep.webTime(real, 1_703_495_244_000L, 200)) // a server saying 2023
+    }
 }

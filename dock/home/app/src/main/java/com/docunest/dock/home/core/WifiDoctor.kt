@@ -227,8 +227,9 @@ object WifiDoctor {
         c.readTimeout = 6_000
         c.instanceFollowRedirects = false
         c.useCaches = false
+        val t = SystemClock.elapsedRealtime()
         try {
-            c.responseCode
+            c.responseCode.also { val d = c.date; if (d > 0) Upkeep.fromWeb(app, d, SystemClock.elapsedRealtime() - t) }
         } finally {
             c.disconnect()
         }
