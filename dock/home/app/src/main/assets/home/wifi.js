@@ -26,6 +26,41 @@ var WifiUI = (function () {
     if (D.state !== 'busy') send('join ' + b.getAttribute('data-n'));
   });
 
+  /* Wi-Fi region (owner, 2026-12-26): Auto follows the country the car is in; a country stays until changed. */
+  var REG = null, regKey = '', QUICK = ['ES', 'PT', 'FR', 'AD', 'MA', 'LT'];
+  function regions() { if (!REG) { try { REG = JSON.parse(Host && Host.wifiRegions ? Host.wifiRegions() : '{}'); } catch (e) { REG = {}; } } return REG; }
+  function mw(v) { return v >= 1000 ? (v / 1000) + ' W' : v + ' mW'; }
+  function regBtn(code, label, sel) { return '<button class="chip' + (sel ? ' sel' : '') + '" data-r="' + code + '">' + esc(label) + '</button>'; }
+  function region() {
+    var r = D.region; if (!r) return;
+    var all = regions(), auto = r.choice === 'auto';
+    var head = 'Wi-Fi region: ' + (r.name || 'not known yet') + (auto ? ' (auto)' : '');
+    var t = r.mw24 != null ? 'Allowed: 2.4 GHz ' + mw(r.mw24) + ' · 5 GHz up to ' + mw(r.mw5) : (auto ? "Waiting for the car's position." : '');
+    var tell = [];
+    if (!auto && r.gps && r.gps !== r.choice) tell.push('The car is in ' + ((all[r.gps] || [])[0] || r.gps) + '. Tap Auto to follow it.');
+    if (r.reported && r.target && r.reported.toUpperCase() !== r.target) tell.push('The unit still reports ' + r.reported + '.');
+    else if (r.result && !r.reported) tell.push("The unit doesn't report its region, so I can't confirm it.");
+    set('wfRegHead', head); set('wfRegText', [t].concat(tell).join('\n'));
+    var key = r.choice + '|' + r.gps;
+    if (key === regKey) return; regKey = key;
+    var quick = QUICK.slice(); if (r.gps && quick.indexOf(r.gps) < 0) quick.unshift(r.gps);
+    if (!auto && quick.indexOf(r.choice) < 0) quick.unshift(r.choice);
+    $('wfRegBtns').innerHTML = regBtn('auto', 'Auto', auto) + quick.filter(function (c) { return all[c]; }).map(function (c) { return regBtn(c, all[c][0], !auto && r.choice === c); }).join('') +
+      '<button class="chip" id="wfRegMore">All countries</button>';
+  }
+  $('wfRegBtns').addEventListener('click', function (e) {
+    if (e.target.id === 'wfRegMore') {
+      var box = $('wfRegAll'), all = regions();
+      if (box.hidden && !box.innerHTML) box.innerHTML = Object.keys(all).map(function (c) { return regBtn(c, all[c][0] + ' · ' + mw(all[c][1]), false); }).join('');
+      box.hidden = !box.hidden; return;
+    }
+    var b = e.target.closest('[data-r]'); if (b) { regKey = ''; send('region ' + b.getAttribute('data-r')); }
+  });
+  $('wfRegAll').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-r]'); if (!b) return;
+    $('wfRegAll').hidden = true; regKey = ''; send('region ' + b.getAttribute('data-r'));
+  });
+
   /** The rows are rebuilt only when the list changes; numbers change in place (a rebuild would eat a tap or the knob's focus). */
   function nets() {
     // The connected one is the headline above; these are the ones to change to.
@@ -76,6 +111,7 @@ var WifiUI = (function () {
     var off = D.btOff != null; $('wfBt').hidden = !D.btCan; $('wfOff5').hidden = off; if (off) $('wfKick').disabled = true;
     set('wfOff3', off ? 'Bluetooth on now \u00b7 ' + Math.floor(D.btOff / 60) + ':' + ('0' + D.btOff % 60).slice(-2) : 'Bluetooth off 3 min');
     nets();
+    region();
   }
 
   return {

@@ -14,6 +14,8 @@ import android.os.IBinder
  *   status <ssid-hex>   prints "<netId> <selection status> <disable reason>"
  *   enable <ssid-hex>   join while Wi-Fi is down: nothing if Android is already joining / connected
  *   switch <ssid-hex>   enable + connect even when connected (only after the owner said yes)
+ *   country <CC>        Wi-Fi region (owner, 2026-12-26): Android's own setter where it has one; prints what Android reports after
+ *   getcountry          prints the region Android reports
  *
  * The SSID is hex so names like "Lukas’s iPhone" survive the shell.
  */
@@ -32,6 +34,20 @@ object RootWifi {
             return "list " + configured(service()).mapNotNull { c ->
                 c.SSID?.trim('"')?.takeIf { it.isNotEmpty() }?.toByteArray(Charsets.UTF_8)?.joinToString("") { "%02x".format(it) }
             }.joinToString(",")
+        }
+        if (op == "getcountry") return "country ${country(service()) ?: "?"}"
+        if (op == "country") {
+            val cc = args.getOrNull(1)?.uppercase()?.takeIf { Regex("[A-Z]{2}").matches(it) } ?: return "error no country"
+            val wifi = service()
+            val set = wifi.javaClass.methods.firstOrNull { it.name == "setCountryCode" }
+            val how = runCatching {
+                when (set?.parameterTypes?.size) {
+                    1 -> { set.invoke(wifi, cc); "setter" }
+                    2 -> { set.invoke(wifi, cc, true); "setter" }
+                    else -> "no setter"
+                }
+            }.getOrElse { "setter refused (${(it.cause ?: it).javaClass.simpleName})" }
+            return "$how country ${country(wifi) ?: "?"}"
         }
         val ssid = args.getOrNull(1)?.let { String(it.chunked(2).map { b -> b.toInt(16).toByte() }.toByteArray(), Charsets.UTF_8) }
             ?: return "error no ssid"
@@ -61,6 +77,10 @@ object RootWifi {
             else -> "error unknown command $op"
         }
     }
+
+    private fun country(wifi: Any): String? = runCatching {
+        wifi.javaClass.methods.first { it.name == "getCountryCode" && it.parameterTypes.isEmpty() }.invoke(wifi) as String?
+    }.getOrNull()
 
     private val BUSY = setOf("AUTHENTICATING", "ASSOCIATING", "ASSOCIATED", "FOUR_WAY_HANDSHAKE", "GROUP_HANDSHAKE", "COMPLETED")
     private val IDLE = setOf("DISCONNECTED", "INACTIVE", "SCANNING", "DORMANT", "UNINITIALIZED", "INTERFACE_DISABLED")

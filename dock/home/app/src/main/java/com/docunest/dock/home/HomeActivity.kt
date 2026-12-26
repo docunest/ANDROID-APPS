@@ -923,6 +923,8 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         @JavascriptInterface fun videoPick(mode: String) { main.post { getSharedPreferences("video", MODE_PRIVATE).edit().putString("pick", mode).apply(); video?.pick(mode) } }
 
         /** The channels by topic, for the Video page. */
+        /** The Wi-Fi region list: code → [name, 2.4 GHz mW, 5 GHz max mW] (Linux's rules database). */
+        @JavascriptInterface fun wifiRegions(): String = runCatching { assets.open("home/wifiregions.json").bufferedReader().use { it.readText() } }.getOrDefault("{}")
         @JavascriptInterface fun channels(): String = runCatching { JSONObject(assets.open("home/channels.json").bufferedReader().use { it.readText() }).also { it.remove("known") }.toString() }.getOrDefault("{}")
 
         /** YouTube's site without the clutter, or whole. */

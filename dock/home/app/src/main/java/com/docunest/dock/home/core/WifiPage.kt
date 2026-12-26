@@ -64,6 +64,7 @@ object WifiPage {
             .put("phone", BtKick.phone ?: "").put("btKnown", BtKick.usable).put("btOff", if (BtPause.on) BtPause.leftS() else JSONObject.NULL).put("btCan", GocBt.present())
             .put("kicks", BtKick.summary(context) ?: "")
             .put("nets", nets)
+            .put("region", WifiRegion.json())
             .put("state", p.state).put("text", p.text).put("next", p.next ?: "").put("inS", p.inS ?: JSONObject.NULL)
             .put("note", w.note?.text ?: "").put("noteAgoS", ago(w.note?.at ?: 0L))
             .toString()
@@ -78,6 +79,7 @@ object WifiPage {
             arg == "bton" -> BtPause.end()
             arg.startsWith("btoff ") -> BtPause.start(context, arg.removePrefix("btoff ").toIntOrNull() ?: 0)
             arg == "auto" -> WifiDoctor.autoNow()
+            arg.startsWith("region ") -> WifiRegion.choose(arg.removePrefix("region "))
             arg.startsWith("join ") -> WifiDoctor.joinNow(arg.removePrefix("join "))
             else -> return false
         }
