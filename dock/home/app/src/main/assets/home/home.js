@@ -217,7 +217,7 @@ function markStatus() {
 $('sunBtn').onclick = function () { toggle(3); };
 $('wxBtn').onclick = function () { toggle(4); };
 $('wifiBtn').onclick = function () { toggle(5); };
-$('gpsBtn').onclick = function () { var go = S.page !== 6; toggle(6); if (go && Host) Host.fix('gps'); };
+$('gpsBtn').onclick = function () { var go = S.page !== 6; toggle(6); if (go && Host && !(window.GpsPick && GpsPick.holds())) Host.fix('gps'); };
 $('sndBtn').onclick = function () { toggle(7); };
 Array.prototype.forEach.call(document.querySelectorAll('.close'), function (b) { b.onclick = function () { scrollToPage(S.back || 0); }; });
 $('radioTop').onclick = function () { scrollToPage(1); onPage(1); };

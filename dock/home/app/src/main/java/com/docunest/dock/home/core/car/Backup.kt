@@ -11,7 +11,7 @@ import kotlin.math.sin
  * While we give a position Android pauses the real chip, so every [HOLD_MS] it gets [LOOK_MS] to show itself. Pure, once a second.
  */
 class BackupLogic {
-    /** Chosen on the GPS tab (owner, 2026-12-26): only the unit's, the order above, or the car's whenever it arrives (else the unit's). */
+    /** Chosen on the GPS page (owner, 2026-12-26): only the unit's, the order above, or the car's whenever it arrives (else the unit's). */
     enum class Source { KSW, AUTO, BMW }
 
     enum class State { REAL, CAR, TUNNEL, LOOKING }

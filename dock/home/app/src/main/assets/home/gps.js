@@ -10,7 +10,7 @@ var GpsUI = (function () {
     var b = e.target.closest('[data-p]'); if (!b || !Host) return; Host.dockDo(b.getAttribute('data-p')); asked = 0;
   });
 
-  function poll() { var now = Date.now(); if (Host && now - asked > 900) { asked = now; Host.dockLoad('gps'); } }
+  function poll() { var now = Date.now(); if (Host && now - asked > 900) { asked = now; Host.dockLoad('gps'); if (window.GpsPick && !S.panel) GpsPick.ask(); } }
 
   /** Centre = straight up, rim = horizon, north up; filled = used in the fix, ring only = heard. */
   function sky(sats) {

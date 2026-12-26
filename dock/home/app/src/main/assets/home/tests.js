@@ -8,7 +8,7 @@ var TestsUI = (function () {
     ['gps', 'GPS doctor'], ['fix', 'GPS fix report'], ['wifi', 'Wi-Fi doctor'], ['net', 'Network dashboard'],
     ['offline', 'Offline map data'], ['idrive', 'iDrive test'], ['log', 'Debug log'], ['settings', 'Background part'],
     ['@CarModes', 'Car modes'], ['@Tasks', 'Running apps'], ['@Updates', 'Updates and restart'],
-    ['@Car', 'Car: GPS choice and comparison']
+    ['@GpsCompare', 'Compare GPS (unit and BMW)']
   ];
   function load() { try { T = JSON.parse(Host ? Host.tests() : '{}'); } catch (e) { T = null; } }
   function poll() { clearTimeout(timer); if (S.panel !== 'Tests') return; load(); renderPanel(); timer = setTimeout(poll, busy() ? 1500 : 5000); }

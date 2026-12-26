@@ -321,7 +321,7 @@ object GpsDoctor {
         if (!locationOn(context)) return "off" to "Location is switched off on this device."
         if (!gpsEnabled(lm)) return "off" to "GPS is switched off (only Wi-Fi / mobile location is on)."
         if (ParkedPosition.mocking) return "parked" to "Showing the parked position — the real GPS is paused until the van moves (or press Fix GPS)."
-        if (PositionBackup.mocking) return "parked" to "${PositionBackup.why}." + if (PositionBackup.source(context) == com.docunest.dock.home.core.car.BackupLogic.Source.BMW) " Chosen in the Car app, GPS tab." else " The real GPS is looked for every ${com.docunest.dock.home.core.car.BackupLogic.HOLD_MS / 1000} s."
+        if (PositionBackup.mocking) return "parked" to "${PositionBackup.why}." + if (PositionBackup.source(context) == com.docunest.dock.home.core.car.BackupLogic.Source.BMW) " Chosen on the GPS page." else " The real GPS is looked for every ${com.docunest.dock.home.core.car.BackupLogic.HOLD_MS / 1000} s."
         if (hasFix()) return "ok" to "GPS works: ±${fix!!.accuracy.toInt()} m${satellitesInUse()}."
         val t = now()
         if (!chipTalks()) {

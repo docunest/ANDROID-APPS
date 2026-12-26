@@ -25,14 +25,14 @@ A feed that keeps pace (a listen-only CAN adapter, or a way around KSW's slow ha
   per litre or total; only while standing. `files/core/fuel.json`.
 - **Fuel test:** Start/Stop, to compare driving modes on cruise control. The mode is chosen by hand (the car's message for it isn't known).
 - **History:** a line every 5 s while the engine runs, `files/core/car/<day>.csv`: time, speed, rpm, load, l/h, coolant, oil, measured, score, mode, km. Not deleted.
-- **GPS choice** (GPS tab): *KSW only* = the unit's, no help, no parked position; *Auto* = the order below; *BMW* = the car's whenever it arrives,
+- **GPS choice** (setting on the GPS page, `gpspick.js`): *KSW only* = the unit's, no help, no parked position; *Auto* = the order below; *BMW* = the car's whenever it arrives,
   no pauses, else the unit's. While recording a comparison apps always get the unit's.
 - **GPS backup** (Auto): the unit's GPS → the car's → speed along the route (3 s without a fix, moving, at most 15 min or
   ±600 m) → the saved parked position. Android pauses the real chip meanwhile, so every 20 s it gets 5 s. Without a route: straight on.
-- **Which GPS is better** (GPS tab, `GpsScore`): the same scores for the unit's and the car's GPS, per power-on: time to the first fix, gaps,
+- **Which GPS is better** (GPS page → Compare, `GpsScore`): the same scores for the unit's and the car's GPS, per power-on: time to the first fix, gaps,
   distance between fixes against the car's speed, lag, distance beside the route, jitter. List: `files/core/gps-scores.jsonl`; log every 10 min.
   Speed and jitter can't see a steady offset, only the route can. Some chips freeze their position while parked: then parked jitter is 0 and says nothing.
-- **Compare both on a map** (GPS tab → Record, `GpsTrack`): raw positions of both, a dot per change, up to 90 min; the GPS backup is off meanwhile. A tap on
+- **Compare both on a map** (GPS page → Compare → Record, `GpsTrack`): raw positions of both, a dot per change, up to 90 min; the GPS backup is off meanwhile. A tap on
   a dot shows the other GPS in the same second. `files/core/gps-tracks/<start>.csv` (stays on the unit). The car's path needs a live raw feed.
 - **Car clock** (`A1 18`, `Upkeep.fromCar`): only until GPS or the internet gave the time, only if later than the last good time.
 - **Awake check:** by hand, only in P with the handbrake on and the engine off. Uses the recorder, so readings are late for minutes after.

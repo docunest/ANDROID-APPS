@@ -158,6 +158,7 @@
     <!-- 6 GPS: Dock's GPS doctor, here -->
     <div class="page tile vg10 rx scrolly" id="gpsPage">
       <div class="headrow"><span style="font-size:24px;font-weight:600">GPS</span><div class="hg8"><button class="chip" id="gpsFixBtn">Fix GPS</button><button class="chip" id="gpsDoctor">Doctor</button><button class="chip close">Close</button></div></div>
+      <div id="gpsPick" class="fixbox"></div>
       <div id="gpsPark" class="fixbox" style="display:none;border-color:rgba(236,72,153,0.6)"></div>
       <div class="hg12" style="align-items:flex-start;flex:none">
         <svg id="gpsSky" width="230" height="230" viewBox="-115 -115 230 230" style="flex:none" role="img" aria-label="Satellites in the sky"></svg>
@@ -233,6 +234,7 @@
 <script src="claude.js"></script>
 <script src="tests.js"></script>
 <script src="gps.js"></script>
+<script src="gpspick.js"></script>
 <script src="wifi.js"></script>
 <script src="clock.js"></script>
 <script src="weather.js"></script>

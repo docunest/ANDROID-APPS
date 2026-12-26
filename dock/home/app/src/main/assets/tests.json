@@ -23,7 +23,7 @@
     },
     {
       "id": "gpsvs", "name": "Unit's GPS or the BMW's", "group": "Position", "minutes": 3, "every": 30,
-      "about": "Scores of both GPS receivers. Choose the GPS and record both paths in Apps → Car → GPS",
+      "about": "Scores of both GPS receivers. Choose the GPS on the GPS page; Compare there records both paths",
       "ask": "Which GPS is better: time to the first position, gaps, match with the car's speed, delay, distance beside the route, jitter? Does the BMW's arrive at all, and what did the backup do (takeovers, how far off at the end)?",
       "tags": ["BACKUP", "CARAPP"],
       "once": ["tail -n 10 /data/data/com.docunest.dock.home/files/core/gps-scores.jsonl", "grep -E 'gpsNow|gpsSource' /data/data/com.docunest.dock.home/shared_prefs/*.xml"]
