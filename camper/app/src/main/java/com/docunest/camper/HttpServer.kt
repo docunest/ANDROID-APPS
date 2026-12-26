@@ -95,7 +95,7 @@ class HttpServer(private val assets: AssetManager, private val controller: Contr
                 // camera test view (camper Wi-Fi only): page, sensor info, MJPEG stream; the stream holds the socket open
                 method == "GET" && path == "/camera" -> send(out, 200, "text/html; charset=utf-8", assets.open("web/camera.html").readBytes())
                 method == "GET" && path == "/api/camera/info" -> send(out, 200, "application/json",
-                    (security?.camera?.info()?.put("selected", security.facing)?.put("live", security.live.state) ?: JSONObject().put("error", "camera not running")).toString().toByteArray())
+                    (security?.camera?.info()?.put("selected", security.facing)?.put("rotate", security.rotate)?.put("live", security.live.state) ?: JSONObject().put("error", "camera not running")).toString().toByteArray())
                 // the page's video: a WebRTC call answered here (no MapPal); body {sdp, camera} -> {sdp} or {error}
                 method == "POST" && path == "/api/live" -> {
                     val r = runCatching {

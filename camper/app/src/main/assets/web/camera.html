@@ -35,13 +35,13 @@ const $ = (id) => document.getElementById(id);
 const video = $("video"), photo = $("photo"), msg = $("msg");
 let cam = "front", mode = "video", pc = null, session = null, statsTimer = null, run = 0;
 
+// The turn is a Z1 setting (security / rotate), so the remote page sees it the same way. Video arrives turned
+// already; photos are raw camera frames and get turned here.
+let rot = 0;
 function rotation() {
-  const r = Number(localStorage.getItem("rot-" + cam) || 0);
-  for (const el of [video, photo]) {
-    el.style.transform = `rotate(${r}deg)` + (cam === "front" ? " scaleX(-1)" : "");
-    el.classList.toggle("side", r % 180 !== 0);
-  }
-  return r;
+  photo.style.transform = `rotate(${rot}deg)`;
+  photo.classList.toggle("side", rot % 180 !== 0);
+  return rot;
 }
 
 function buttons() {
@@ -125,12 +125,15 @@ function restart() { buttons(); mode === "video" ? startVideo() : startPhotos();
 $("front").onclick = () => { cam = "front"; restart(); };
 $("back").onclick = () => { cam = "back"; restart(); };
 $("mode").onclick = () => { mode = mode === "video" ? "photo" : "video"; restart(); };
-$("rot").onclick = () => { localStorage.setItem("rot-" + cam, String((rotation() + 90) % 360)); rotation(); };
+$("rot").onclick = async () => {
+  rot = (rot + 90) % 360; rotation();
+  await fetch("/api/cmd", { method: "POST", body: JSON.stringify({ action: "set", device: "security", control: "rotate", value: String(rot) }) }).catch(() => {});
+};
 $("sound").onclick = () => { video.muted = !video.muted; video.play().catch(() => {}); $("sound").textContent = video.muted ? "Sound off" : "Sound on"; };
 addEventListener("pagehide", () => { run++; stopVideo(); });
 document.addEventListener("visibilitychange", () => { if (document.hidden) { run++; stopVideo(); } else if (!pc) restart(); });
 
-fetch("/api/camera/info").then((r) => r.json()).then((i) => { cam = i.selected || "front"; }).catch(() => {}).finally(restart);
+fetch("/api/camera/info").then((r) => r.json()).then((i) => { cam = i.selected || "front"; rot = Number(i.rotate) || 0; }).catch(() => {}).finally(restart);
 </script>
 </body>
 </html>

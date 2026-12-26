@@ -31,7 +31,7 @@ import java.util.concurrent.TimeUnit
  * through MapPal; the media goes straight between the two (Starlink gives the Z1 a public IPv6 address), STUN only.
  * One call at a time; it ends when the phone leaves, the link drops for 20 s, or after [MAX_MS].
  */
-class LiveCall(private val ctx: Context, private val onState: (String) -> Unit) {
+class LiveCall(private val ctx: Context, private val rotation: () -> Int, private val onState: (String) -> Unit) {
     companion object {
         private const val TAG = "camper-live"
         private const val MAX_MS = 30 * 60_000L
@@ -104,7 +104,16 @@ class LiveCall(private val ctx: Context, private val onState: (String) -> Unit) 
             override fun onAddTrack(r: RtpReceiver, s: Array<out MediaStream>) {}
         }) ?: throw IllegalStateException("WebRTC: no peer connection")
         pc = peer
-        startCamera(f, cam)?.let { peer.addTrack(it, listOf("z1")) }
+        val video = startCamera(f, cam)?.let { peer.addTrack(it, listOf("z1")) }
+        // Start sharp: WebRTC otherwise begins at 300 kbit/s and a tiny picture, and climbs slowly.
+        // Same Wi-Fi: 2 Mbit/s (at least 0.8); from anywhere: 1 Mbit/s (at least 0.3), it adapts down on a weak link.
+        peer.setBitrate(if (stun) 300_000 else 800_000, if (stun) 1_000_000 else 2_000_000, 4_000_000)
+        video?.let { s ->
+            val p = s.parameters
+            p.encodings.forEach { e -> e.maxBitrateBps = 4_000_000; e.minBitrateBps = if (stun) 300_000 else 800_000; e.maxFramerate = 30 }
+            p.degradationPreference = org.webrtc.RtpParameters.DegradationPreference.BALANCED
+            s.parameters = p
+        }
         audioTrack = f.createAudioTrack("a", f.createAudioSource(MediaConstraints())).also { peer.addTrack(it, listOf("z1")) }
         // the phone's voice: loud, on the speaker
         audio.mode = AudioManager.MODE_IN_COMMUNICATION
@@ -130,7 +139,13 @@ class LiveCall(private val ctx: Context, private val onState: (String) -> Unit) 
         val c = en.createCapturer(name, null) ?: return null
         val h = SurfaceTextureHelper.create("live-camera", egl!!.eglBaseContext)
         val src = f.createVideoSource(false)
-        c.initialize(h, ctx, src.capturerObserver)
+        // The picture's rotation is a setting (how the Z1 hangs), not the screen's: the screen turns portrait when it sleeps.
+        val obs = src.capturerObserver
+        c.initialize(h, ctx, object : org.webrtc.CapturerObserver by obs {
+            override fun onFrameCaptured(frame: org.webrtc.VideoFrame) {
+                obs.onFrameCaptured(org.webrtc.VideoFrame(frame.buffer, rotation(), frame.timestampNs))
+            }
+        })
         c.startCapture(1280, 720, 30) // hardware H.264/VP8; WebRTC lowers it by itself on a weak link
         capturer = c; helper = h; videoSource = src
         return f.createVideoTrack("v", src).also { videoTrack = it }
