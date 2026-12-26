@@ -45,4 +45,10 @@ class BootReportTest {
         val d = "$e[32m[    1.000000] $e[0mmmc0: ready\n$e[32m[    4.000000] $e[33minit$e[0m: second stage\n[    6.000000] audit: audit_lost=5\n[    6.500000] x\n"
         assertEquals(listOf("3.0 s before 4.0 s: init: second stage", "2.5 s before 6.5 s: x"), BootTrace.gaps(d))
     }
+
+    @Test fun androidsTopEvery3s() {
+        val frame = { a: String -> "Tasks: 400 total,   2 running\n  Mem:  3.6G total\n800%cpu 600%user\n  PID %CPU NAME\n$a\n" }
+        val top = frame("1347 50.0 system_server") + frame("1347 180 system_server\n 4769 95.5 com.waze\n 22 3.0 kworker/0:1") + frame(" 4769 120 com.waze")
+        assertEquals(listOf("top at ~24 s: system_server 180 %, com.waze 96 %", "top at ~27 s: com.waze 120 %"), BootTrace.topFrames(top, 27.0))
+    }
 }

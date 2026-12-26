@@ -111,4 +111,26 @@ object BootTrace {
         }.sortedByDescending { it.second }.take(n).filter { it.second > 0 }
             .map { "%s %.1f s CPU (started %.1f s)".format(java.util.Locale.US, it.first, it.second.toDouble() / hz, it.third.toDouble() / hz) }
     }
+
+    /**
+     * Android's `top -b -d 3 … -o PID,%CPU,NAME` frames (started at the background part's start, [endS] = when read): one line
+     * per 3 s, "top at ~24 s: system_server 180 %, com.waze 95 %…" (% of one core; 8 cores = 800 %).
+     */
+    fun topFrames(top: String, endS: Double, n: Int = 4): List<String> {
+        val frames = ArrayList<List<Pair<String, Double>>>(); var cur: ArrayList<Pair<String, Double>>? = null
+        for (l in top.lineSequence()) {
+            val t = l.trim()
+            if (t.startsWith("Tasks:")) { cur?.let { frames += it }; cur = ArrayList(); continue }
+            val f = t.split(Regex("\\s+"))
+            if (cur != null && f.size >= 3 && f[0].toIntOrNull() != null) f[1].toDoubleOrNull()?.let { cur!!.add(f.drop(2).joinToString(" ").substringAfterLast('/') to it) }
+        }
+        cur?.let { frames += it }
+        if (frames.isEmpty()) return emptyList()
+        // The first frame counts since the process started: skip it. Times from the end backwards, 3 s apart.
+        val use = frames.drop(1); val first = endS - 3.0 * (frames.size - 1)
+        return use.mapIndexed { i, fr ->
+            "top at ~%.0f s: ".format(java.util.Locale.US, first + 3.0 * (i + 1)) + fr.filter { it.second >= 5 }.sortedByDescending { it.second }.take(n)
+                .joinToString(", ") { "${it.first} %.0f %%".format(java.util.Locale.US, it.second) }.ifEmpty { "nothing over 5 %" }
+        }
+    }
 }

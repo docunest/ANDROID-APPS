@@ -74,7 +74,9 @@ object WazeLinkCheck {
         DebugLog.log("NAV", "sent to Waze: $uri")
         // Starting = not running, or running for under 90 s (2026-12-26: Waze 3 s old got 8 s, was "stuck", was restarted).
         val age = Root.output("p=\$(pidof com.waze); [ -n \"\$p\" ] && echo \$(cut -d' ' -f22 /proc/\$p/stat) \$(cut -d' ' -f1 /proc/uptime)")?.trim()
-        val cold = coldStart(age)
+        // And the first 3 min after power-on: Waze is starting then, whatever its process says (2026-12-26: "stuck" at 58 s again).
+        val cold = coldStart(age) || android.os.SystemClock.elapsedRealtime() < 180_000
+        DebugLog.log("NAV", "Waze ${if (cold) "is starting" else "was running"} (${age ?: "no process"}): waiting up to ${(if (cold) COLD_RECEIPT_MS else RECEIPT_MS) / 1000} s for it to take the link")
         val until = sentAt + if (cold) COLD_RECEIPT_MS else RECEIPT_MS
         while (System.currentTimeMillis() < until && gotAt < sentAt && seq == pendingSeq) Thread.sleep(500)
         if (seq != pendingSeq) return Verdict.CANT_TELL

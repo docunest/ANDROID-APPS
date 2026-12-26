@@ -10,6 +10,7 @@ import com.docunest.dock.home.BootTrace
 object CoreTrace {
     @Volatile private var told = 0
     private const val EARLY = "/data/local/tmp/carhome-dmesg-early"
+    private const val TOP = "/data/local/tmp/carhome-top"
 
     inline fun <T> wait(what: String, block: () -> T): T {
         val t = SystemClock.uptimeMillis()
@@ -32,7 +33,8 @@ object CoreTrace {
         DebugLog.log("BOOT", "Car home's background part started at ${BootTrace.at()}")
         val app = context.applicationContext
         // The kernel keeps only 128 KB of its log (CONFIG_LOG_BUF_SHIFT=17): copy it right now, before the boot's lines are gone.
-        Thread { Root.run("(dmesg > $EARLY 2>&1) </dev/null >/dev/null 2>&1 &") }.start()
+        // Who uses the CPU every 3 s for the first 2 min: Android's own `top` as root (an app sees only itself).
+        Thread { bg("dmesg", EARLY); bg("top -b -d 3 -n 34 -m 6 -s 2 -o PID,%CPU,NAME", TOP) }.start()
         ready("Car home's background part")
         Thread({ runCatching { timeline() } }, "boot-timeline").apply { priority = Thread.MIN_PRIORITY }.start()
         Thread { runCatching { report(app) }.onFailure { DebugLog.log("BOOT", "report failed: ${it.javaClass.simpleName} ${it.message}") } }.start()
@@ -43,10 +45,16 @@ object CoreTrace {
      * file; only the cheap "is it done, give me the file" calls go through the channel, so nothing else waits behind it.
      */
     private var n = 0
+
+    /** Starts [cmd] detached from the root session (HUP ignored, own session): a plain `&` job died with the session (2026-12-26). */
+    fun bg(cmd: String, file: String) {
+        val q = "'" + "$cmd > $file 2>&1; touch $file.done".replace("'", "'\\''") + "'"
+        Root.run("rm -f $file $file.done", "trap '' HUP; (setsid sh -c $q </dev/null >/dev/null 2>&1 &); sleep 0.3")
+    }
     private fun sh(cmd: String): String {
         val f = "/data/local/tmp/carhome-boot-${++n}"
         val quoted = "'" + cmd.replace("'", "'\\''") + "'"
-        Root.run("rm -f $f $f.done", "(nice -n 19 sh -c $quoted > $f 2>&1; touch $f.done) </dev/null >/dev/null 2>&1 &")
+        bg("nice -n 19 sh -c $quoted", f)
         val until = SystemClock.elapsedRealtime() + 90_000
         while (SystemClock.elapsedRealtime() < until) {
             Thread.sleep(1_000)
@@ -62,7 +70,9 @@ object CoreTrace {
         val events = sh("logcat -b events -v monotonic -d | grep -E 'boot_progress|sf_stop_bootanim|wm_boot_animation_done|am_proc_start' | head -400")
         val init = Root.output("getprop ro.boottime.init")?.trim()?.toLongOrNull()
         val props = sh("getprop | grep 'ro.boottime[.]'")
-        val early = sh("cat $EARLY; rm -f $EARLY")
+        val early = Root.output("cat $EARLY; rm -f $EARLY $EARLY.done; true").orEmpty()
+        val top = Root.output("cat $TOP; rm -f $TOP $TOP.done; true").orEmpty()
+        BootTrace.topFrames(top, SystemClock.elapsedRealtime() / 1000.0).forEach { DebugLog.log("BOOT", it) }
         val dmesg = early.lineSequence().filter { Regex("took [0-9]+ms|init second stage|init first stage|Run /init|Freeing unused kernel").containsMatchIn(it) }.joinToString("\n")
             .ifEmpty { "" } + "\n" + sh("dmesg 2>/dev/null | grep -E 'took [0-9]+ms|init second stage|init first stage|Run /init|Freeing unused kernel' | head -300")
         val sys = sh("logcat -b main,system -v monotonic -d | grep -E 'SystemServerTiming|Zygote *: (Preloading|end preload)|BootAnimation|PackageManager: (Finished scanning|Time to scan)|System now ready|Boot completed' | head -400")
@@ -167,7 +177,7 @@ object CoreTrace {
                 val top = ticks.mapNotNull { (p, t) -> prevTicks[p]?.let { p to t - it } }.filter { it.second > 0 }.sortedByDescending { it.second }.take(3)
                     .joinToString(", ") { (p, t) -> "${names[p] ?: p} %.1f s".format(java.util.Locale.US, t / 100.0) }
                 val dr = if (pd != null && disk != null) "disk read %.1f MB/s, write %.1f MB/s".format(java.util.Locale.US, (disk[0] - pd[0]) * 512 / 3e6, (disk[1] - pd[1]) * 512 / 3e6) else "disk ?"
-                DebugLog.log("BOOT", "at ${BootTrace.at()}: CPU ${100 - 100 * (idle + io) / total} % (waiting for the disk ${100 * io / total} %) · $dr · ${free ?: "?"} MB free · top: ${top.ifEmpty { "?" }}")
+                DebugLog.log("BOOT", "at ${BootTrace.at()}: CPU ${100 - 100 * (idle + io) / total} % (waiting for the disk ${100 * io / total} %) · $dr · ${free ?: "?"} MB free · Car home: ${top.ifEmpty { "–" }}")
             }
             prevCpu = cpu; prevDisk = disk; prevTicks = ticks
             Thread.sleep(3_000)
