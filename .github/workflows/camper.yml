@@ -38,11 +38,14 @@ jobs:
         working-directory: camper
         run: ./gradlew assembleRelease --no-daemon -PbuildNumber=${{ github.run_number }}
 
+      - run: cp camper/app/build/outputs/apk/release/app-release.apk camper.apk
+
+      # Only main: the wall screen installs every release by itself.
       - name: Publish release
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp camper/app/build/outputs/apk/release/app-release.apk camper.apk
           gh release create "camper-v${{ github.run_number }}" camper.apk \
             --target "${{ github.sha }}" \
             --title "Camper build ${{ github.run_number }}" \

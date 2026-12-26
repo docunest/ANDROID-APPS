@@ -102,15 +102,22 @@ To leave the kiosk: Settings → Apps → Default apps → Home app.
 
 ## Build
 
-Every push to `camper/` runs the protocol tests and publishes release `camper-vN` (`.github/workflows/camper.yml`).
+Every push to `camper/` runs the protocol tests and builds; pushes to `main` publish release `camper-vN` (`.github/workflows/camper.yml`).
 The signing key `camper.keystore` is committed on purpose, so builds install over each other.
 Locally: `./gradlew testDebugUnitTest assembleRelease`.
 
 ## Self-update
 
-The app checks GitHub releases (`camper-vN`) an hour after start and then every 6 h; *App vX · check*
-on the Dictaphone screen (or `POST http://<z1-ip>:8080/api/update`) checks now. With root it installs
-silently; without root Android 11 shows one *Update* tap on the wall screen (the very first time also
+The app checks GitHub releases (`camper-vN`, from `main` only) 2 minutes after start and then every 6 h; *App vX · check*
+on the Dictaphone screen (or `POST http://<z1-ip>:8080/api/update`) checks now, and so does the MapPal connector tool `camper_update`
+(`camper_status` shows the installed version). With root it installs silently; without root Android 11 shows one *Update* tap on the wall screen (the very first time also
 *Allow from this source*). The version is on the Dictaphone screen and at `GET /api/update`.
+
+No tap without root: make the app device owner, once, over adb (no Google account may be on the phone; undoing it
+needs a factory reset):
+
+```sh
+adb shell dpm set-device-owner com.docunest.camper/.AdminReceiver
+```
 
 Planned: Victron over Bluetooth, the diesel heater.
