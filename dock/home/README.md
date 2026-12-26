@@ -153,6 +153,7 @@ To remove Dock for good: uninstall it; nothing else to do.
   picking a place) freezes list and map while you explore.
 - Weather page lays itself out: in a wide secondary zone the day cards go to a passenger-side column.
 
+- The travel map shows the bookmarks (`marks.js`): a tap drives there with Waze; with a route on it asks first; several close together zoom in.
 - Sent links that aren't places (MapPal stores YouTube links without geocoding them): YouTube
   videos and playlists show in Radio → Videos and in Video → "Sent to the car"; they play in the
   YouTube browser, the radio pauses, and the steering wheel's play/pause, previous and next go to

@@ -430,7 +430,7 @@ function drawSegs(ctx, segs, m, w, h, color, width) {
 }
 // The owner's own view (dragged or pinched), kept until "Center": {z, cx, cy} in world pixels; null = framed by itself.
 var TV = null, travelView = null;
-mapGestures($('travelMap'), function () { return travelView; }, function (v) { if (LM) { LM.v = v; drawTravel(true); return; } TV = v; $('travelCenter').style.display = 'flex'; drawTravel(true); }, 4, 18);
+mapGestures($('travelMap'), function () { return travelView; }, function (v) { if (LM) { LM.v = v; drawTravel(true); return; } TV = v; $('travelCenter').style.display = 'flex'; drawTravel(true); }, 4, 18, { tap: function (x, y) { if (window.Marks) Marks.tap(x, y); } });
 $('travelCenter').addEventListener('click', function () { TV = null; $('travelCenter').style.display = 'none'; drawTravel(true); });
 
 // ---- Last 5 km (owner, 2026-12-22: "to show a kid how we drive there"): the map stands still, only the car
@@ -466,7 +466,7 @@ function lmDraw(el, m, z) {
   var full = route.length > 1 ? route : LM.line; // Waze forgets the route on arrival: the last stretch stays then
   m.svg.innerHTML = (full.length > 1 ? '<path d="' + P(full) + '" fill="none" stroke="#2E8BFF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"></path>' : '') + riskPaths(m) +
     (LM.trail.length > 1 ? '<path d="' + P(LM.trail) + '" fill="none" stroke="#39FF6E" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"></path>' : '') +
-    lastBit(m, full, lmDest(), 9) + (lmDest() ? destMark(m.p(lmDest().lat, lmDest().lng)[0], m.p(lmDest().lat, lmDest().lng)[1]) : e ? destMark(e[0], e[1]) : '');
+    (window.Marks ? Marks.svg(m, w, h) : '') + lastBit(m, full, lmDest(), 9) + (lmDest() ? destMark(m.p(lmDest().lat, lmDest().lng)[0], m.p(lmDest().lat, lmDest().lng)[1]) : e ? destMark(e[0], e[1]) : '');
   // The car; still outside the picture = at its edge, on the side it will come from.
   var c = m.p(H.pos[0], H.pos[1]), x = Math.max(44, Math.min(w - 44, c[0])), y = Math.max(60, Math.min(h - 90, c[1])), out = Math.abs(x - c[0]) + Math.abs(y - c[1]) > 60, car = $('lmCar');
   if (!out) { x = c[0]; y = c[1]; }
@@ -596,7 +596,7 @@ function drawTravel(force) {
   m.svg.innerHTML = (rd ? '<path d="' + rd + '" fill="none" stroke="#2E8BFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"></path>' + lastBit(m, ahead, H.trip && H.trip.dest, 6) : '') + riskPaths(m) +
     // The last few seconds since the history was fetched: bright green up to the car.
     (tail && Math.abs(tail[0] - c[0]) + Math.abs(tail[1] - c[1]) < 400 ? '<path d="M' + tail[0].toFixed(1) + ' ' + tail[1].toFixed(1) + ' L' + c[0].toFixed(1) + ' ' + c[1].toFixed(1) + '" stroke="#39FF6E" stroke-width="7" stroke-linecap="round"></path>' : '') +
-    (fq ? startMark(fq[0], fq[1]) : '') + (dq ? destMark(dq[0], dq[1]) : '') +
+    (window.Marks ? Marks.svg(m, w, h) : '') + (fq ? startMark(fq[0], fq[1]) : '') + (dq ? destMark(dq[0], dq[1]) : '') +
     (hm ? heightMark(hm[0], hm[1], H.height) : '') +
     carMark(c[0], c[1], H.pos[2]);
 }

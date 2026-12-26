@@ -602,6 +602,7 @@ var Panels = (function () {
   };
 
   return {
+    bmIcon: bmIcon, where: where,
     placeOpen: function () { return !!PV.p; },
     sentLinks: sentLinks, fitView: fitView, packsView: packsView, askPacks: askPacks, packs: function () { return packs; },
     packsInstall: function (cc) { Host.dockDo('packsInstall' + (cc ? ':' + cc : '')); packs = null; packsAsked = 0; askPacks(); },
@@ -620,6 +621,7 @@ var Panels = (function () {
       if (S.panel === 'Explore') Explore.onPacks(!!was && !!p && !p.busy && !p.progressCc);
     },
     onData: function (name, json) {
+      if (name === 'mapmarks') { if (window.Marks) Marks.onData(json); return; }
       loading[name] = 0;
       // The list read again in the background: drawn only when something changed, and where it was scrolled to stays.
       if (name === 'bookmarks') {

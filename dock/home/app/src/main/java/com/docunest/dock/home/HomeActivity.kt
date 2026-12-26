@@ -743,7 +743,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
                     when (name) {
                         // Everything sent, for Video's list of links.
                         "sent" -> DockLink.call(this@HomeActivity, "places")?.getString("json") ?: "null"
-                        "bookmarks" -> DockLink.call(this@HomeActivity, "places")?.getString("json")?.let { raw ->
+                        "bookmarks", "mapmarks" -> DockLink.call(this@HomeActivity, "places")?.getString("json")?.let { raw ->
                             BookmarkList.json(raw, loc?.latitude, loc?.longitude, System.currentTimeMillis(), campHere(raw, loc))
                         } ?: "null"
                         // What's here: the "cool stuff" kinds from Dock's offline index, 10 km around.
