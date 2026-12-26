@@ -61,5 +61,5 @@ var Marks = (function () {
   function hide() { clearTimeout(tipT); if (tip) tip.style.display = 'none'; }
   setTimeout(load, 3000);
   setInterval(function () { if (!S.page && !S.panel && Date.now() - asked > 25000) load(); }, 30000); // sent from a phone: here within half a minute
-  return { svg: svg, tap: tap, onData: onData, load: load };
+  return { svg: svg, tap: tap, onData: onData, load: load, hide: hide };
 })();

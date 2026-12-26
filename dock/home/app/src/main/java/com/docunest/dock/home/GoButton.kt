@@ -19,6 +19,16 @@ object GoButton {
         return all > 0 && black * 10 < all * 4
     }
 
+    /**
+     * Press [box] now? It must hold still (same place as the picture before: still sliding in otherwise). The same spot as the last
+     * press only after 4 s: the first touch didn't take, or Waze asks a second time at that spot.
+     */
+    fun pressNow(before: Box?, box: Box?, lastPressed: Box?, sincePressMs: Long): Boolean {
+        if (box == null || before == null || Math.abs(before.x - box.x) + Math.abs(before.y - box.y) > 8) return false
+        if (lastPressed != null && Math.abs(lastPressed.x - box.x) + Math.abs(lastPressed.y - box.y) <= 8 && sincePressMs < 4_000) return false
+        return true
+    }
+
     private fun blue(c: Int) = (c shr 16 and 255) < 45 && (c shr 8 and 255) in 125..180 && (c and 255) > 225
 
     class Box(val l: Int, val t: Int, val r: Int, val b: Int) { val x get() = (l + r) / 2; val y get() = (t + b) / 2 }

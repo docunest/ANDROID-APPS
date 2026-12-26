@@ -80,9 +80,9 @@ class Nav(private val context: Context, private val offline: OfflineMaps) {
     fun resend() { sent = -1 }
 
     /** Every second with the newest position. */
-    fun tick(loc: Location?, speedKmh: Double, online: Boolean): JSONObject {
+    fun tick(loc: Location?, speedKmh: Double, online: Boolean, wazeGuiding: Boolean = false): JSONObject {
         val o = JSONObject(); val at = now(); val d = dest
-        val ask = offer.tick(online, d != null, at).let { if (hand && it == BackupOffer.Ask.WAZE) BackupOffer.Ask.NONE else it }
+        val ask = offer.tick(online, d != null, at, wazeGuiding).let { if (hand && it == BackupOffer.Ask.WAZE) BackupOffer.Ask.NONE else it }
         o.put("ask", ask.name.lowercase())
         if (ask == BackupOffer.Ask.BACKUP) wanted?.let { w -> o.put("to", w.title).put("ready", loc == null || offline.roadsFor(loc.latitude to loc.longitude, w.lat to w.lng)) }
         if (d == null) return o.put("on", false)

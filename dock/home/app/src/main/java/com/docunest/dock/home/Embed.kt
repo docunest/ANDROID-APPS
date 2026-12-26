@@ -214,31 +214,54 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         }
     }
     /**
-     * A destination was sent: Waze shows the trip and waits for its blue button. Press it, once, while exactly that page is
-     * on top; never on Waze's own "Driving to …?" guesses. Gives up after 45 s.
+     * A destination was sent: Waze asks before it drives off, sometimes twice ("change destination?", then the trip with its blue
+     * "Go now"). Press Waze's blue button each time it holds still, at most twice, while the destination is fresh: 45 s, plus 20 s
+     * after each press. Android 10 shows accessibility services nothing on the map area's own display, so the button is found in a
+     * picture ([GoButton]) and pressed with a touch, as before; it no longer waits for a "TripOverview" screen, which Waze never
+     * named on the car (owner, 2026-12-26: "make sure you check both popups"). Each press keeps its picture (files/wazetap/).
      */
     fun startDrive() {
         val run = ++drive
         Thread {
-            var last: GoButton.Box? = null; val until = SystemClock.uptimeMillis() + 45_000
-            while (run == drive && SystemClock.uptimeMillis() < until) {
+            var last: GoButton.Box? = null; var until = SystemClock.uptimeMillis() + 45_000
+            var presses = 0; var pressedAt = 0L; var pressed: GoButton.Box? = null; var tops = ""
+            HomeLog.add("ZONE", "waiting for Waze's start button")
+            while (run == drive && presses < 2 && SystemClock.uptimeMillis() < until) {
                 Thread.sleep(300)
                 val here = stacks().firstOrNull { it.pkg == pkg && it.displayId == displayId }
-                if (here == null || !here.top.contains("TripOverview")) { last = null; continue }
+                if (here == null) { last = null; continue }
+                if (here.top !in tops) tops += " " + here.top
                 val w = bufW; val h = bufH; val b = if (w > 0 && surface != null) picture(w, h) else null
                 val box = b?.let { p -> GoButton.find(p, w, h, dpi / 160f) }
                 val was = last; last = box
-                if (box == null || was == null || Math.abs(was.x - box.x) + Math.abs(was.y - box.y) > 8) continue // it's still sliding in
+                val now = SystemClock.uptimeMillis()
+                if (!GoButton.pressNow(was, box, pressed, now - pressedAt)) continue
+                box!!
+                keep(b, w, h, "press${presses + 1}")
                 val t = SystemClock.uptimeMillis()
                 for ((a, dt) in listOf(MotionEvent.ACTION_DOWN to 0L, MotionEvent.ACTION_UP to 60L)) {
                     if (dt > 0) Thread.sleep(dt)
                     val e = MotionEvent.obtain(t, t + dt, a, box.x.toFloat(), box.y.toFloat(), 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
                     link?.touch(e); e.recycle()
                 }
-                HomeLog.add("ZONE", "Waze's start button pressed at ${box.x},${box.y}")
-                return@Thread
+                presses++; pressed = box; pressedAt = SystemClock.uptimeMillis(); last = null
+                until = maxOf(until, pressedAt + 20_000)
+                HomeLog.add("ZONE", "Waze's blue button pressed (${presses}) at ${box.x},${box.y} of ${w}x$h · screen ${here.top}")
+                Thread.sleep(1200) // the next page slides in
+            }
+            if (run == drive && presses == 0) {
+                val w = bufW; val h = bufH; (if (w > 0 && surface != null) picture(w, h) else null)?.let { keep(it, w, h, "none") }
+                HomeLog.add("ZONE", "no blue button in Waze to press (screens:${tops.ifEmpty { " none" }})")
             }
         }.start()
+    }
+    /** The picture at a press, for checking what was pressed; the last 12 kept. */
+    private fun keep(px: IntArray, w: Int, h: Int, what: String) = runCatching {
+        val dir = java.io.File(app.filesDir, "wazetap").apply { mkdirs() }
+        dir.listFiles()?.sortedBy { it.name }?.dropLast(11)?.forEach { it.delete() }
+        val bmp = android.graphics.Bitmap.createBitmap(px, w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        java.io.File(dir, "${System.currentTimeMillis()}-$what.jpg").outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, it) }
+        bmp.recycle()
     }
     @Volatile private var drive = 0
     private fun picture(w: Int, h: Int): IntArray? {

@@ -102,9 +102,11 @@ class BackupOffer {
     fun stay() { stay = true }
 
     enum class Ask { NONE, BACKUP, WAZE }
-    fun tick(online: Boolean, navigating: Boolean, at: Long): Ask {
+    /** [wazeGuiding]: Waze already has a route (its own, kept without internet): never offer the backup then (owner, 2026-12-26). */
+    fun tick(online: Boolean, navigating: Boolean, at: Long, wazeGuiding: Boolean = false): Ask {
         if (!online) { onlineSince = 0L; wasOffline = true; stay = false } else if (onlineSince == 0L) onlineSince = at
         if (navigating) return if (online && !stay && at - onlineSince >= 20_000) Ask.WAZE else Ask.NONE
+        if (wazeGuiding) return Ask.NONE
         return if (!online && asked.isNotEmpty() && asked != refused && at - askedAt < 10 * 60_000L) Ask.BACKUP else Ask.NONE
     }
 }

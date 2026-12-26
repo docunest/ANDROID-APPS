@@ -55,6 +55,7 @@ class GuideTest {
         val o = BackupOffer(); fun t(s: Int) = s * 1000L
         assertEquals(Ask.NONE, o.tick(false, false, t(0))) // no internet, nobody wants to go anywhere
         o.chosen("a", t(1)); assertEquals(Ask.BACKUP, o.tick(false, false, t(2)))
+        assertEquals(Ask.NONE, o.tick(false, false, t(2), wazeGuiding = true)) // Waze has its route already: no question
         o.refuse(); assertEquals(Ask.NONE, o.tick(false, false, t(3)))
         o.chosen("b", t(4)); assertEquals(Ask.BACKUP, o.tick(false, false, t(5)))
         o.started(); assertEquals(Ask.NONE, o.tick(false, true, t(6)))

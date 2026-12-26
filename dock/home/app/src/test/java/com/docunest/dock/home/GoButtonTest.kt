@@ -42,4 +42,14 @@ class GoButtonTest {
         org.junit.Assert.assertTrue("sea", GoButton.drawn(flat(0xFFAADAFF), w, h))
         org.junit.Assert.assertTrue("night", GoButton.drawn(flat(0xFF1E2A3C), w, h))
     }
+
+    @Test fun pressesWhenStillAndNotTheSameSpotAgainAtOnce() {
+        val a = GoButton.Box(100, 500, 400, 560); val moved = GoButton.Box(100, 540, 400, 600)
+        assertFalse(GoButton.pressNow(null, a, null, 0)) // first sight
+        assertFalse(GoButton.pressNow(moved, a, null, 0)) // still sliding in
+        assertTrue(GoButton.pressNow(a, a, null, 0))
+        assertFalse(GoButton.pressNow(a, a, a, 1_500)) // just pressed there
+        assertTrue(GoButton.pressNow(a, a, a, 4_500)) // Waze asks again at the same spot
+        assertTrue(GoButton.pressNow(moved, moved, a, 500)) // the second question, elsewhere
+    }
 }

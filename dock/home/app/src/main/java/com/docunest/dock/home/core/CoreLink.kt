@@ -60,6 +60,7 @@ class CoreLink : ContentProvider() {
                 out.putString("gpsSummary", GpsDoctor.summary)
                 out.putString("rootVia", Root.via())
                 out.putInt("dockVersion", BuildConfig.VERSION_CODE)
+                out.putBoolean("wazeGuiding", WazeRoute.guiding())
             }
             "fixGps" -> main.post {
                 DebugLog.log("HOME", "Car home asked: fix GPS")

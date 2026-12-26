@@ -134,7 +134,10 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
     /** "Drive" on the card of a place sent from a phone (core/CoreService). */
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); driveFrom(intent)
         // The home button: the first page, whatever was open here.
-        if (intent.action == com.docunest.dock.home.core.HomeButton.ACTION) web.evaluateJavascript("window.pickRail && pickRail('Home')", null)
+        // Also Android's own Home key (Car home is the launcher): the car's button arrives as that when the unit passes it on.
+        val home = intent.action == com.docunest.dock.home.core.HomeButton.ACTION ||
+            (intent.action == Intent.ACTION_MAIN && (intent.hasCategory(Intent.CATEGORY_HOME) || intent.hasCategory(Intent.CATEGORY_LAUNCHER)))
+        if (home) { HomeLog.add("KEY", "home button: back to the first page"); web.evaluateJavascript("window.homeKey && homeKey()", null) }
     }
     private fun driveFrom(i: Intent?) {
         if (i?.action == ACTION_PLAY) {
@@ -460,7 +463,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
             offline.tick(ends, way, online, ssid)
         }
         s.put("online", online).put("offline", offline.state)
-        s.put("nav", navi.tick(loc, trip.speedKmh, online))
+        s.put("nav", navi.tick(loc, trip.speedKmh, online, st?.getBoolean("wazeGuiding") == true))
         // Explore: checked places in, position and missing hours out.
         if (loc != null) {
             val line = if (dest != null) dt?.optJSONArray("route")?.let { r -> (0 until r.length()).map { r.getJSONArray(it).let { p -> p.getDouble(0) to p.getDouble(1) } } }.orEmpty() else emptyList()
@@ -793,7 +796,9 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
                     .recoverCatching { if (opts != null) startActivity(i) else throw it }
                     .onFailure { HomeLog.add("NAV", "Waze: ${it.message}") }
                 // Whatever Android did with it: Waze back into the map area.
-                if (inZone) { main.postDelayed({ embed.check(true) {} }, 2500); embed.startDrive() }
+                if (inZone) main.postDelayed({ embed.check(true) {} }, 2500)
+                // Also when Waze is only coming back into the map area (restarted for a swallowed link): it waits for it.
+                if (embed.pkg == Zone.WAZE) embed.startDrive()
             }
             // A running Waze sometimes swallows a link; only a restart helps (core/WazeLinkCheck). Once per place.
             if (!again) Thread {

@@ -11,8 +11,13 @@ object WazeRoute {
     @Volatile private var length = 0
     @Volatile private var at = 0L
 
+    /** Waze is guiding a route: it writes "distance_to_next_turn" every few seconds while it has one, also without internet. */
+    @Volatile private var guidingAt = 0L
+    fun guiding(now: Long = System.currentTimeMillis()) = guidingAt > 0 && now - guidingAt in 0..60_000
+
     /** Every line of Waze's log (Police reads it, every 2 s). */
     fun line(l: String, now: Long = System.currentTimeMillis()) {
+        if (l.contains("distance_to_next_turn=")) { guidingAt = now; return }
         if (!l.contains("OnlineRoute(route=Route(")) return
         val i = ID.find(l)?.groupValues?.get(1) ?: return
         val m = LENGTH.find(l)?.groupValues?.get(1)?.toIntOrNull() ?: return

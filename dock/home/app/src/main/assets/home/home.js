@@ -681,6 +681,14 @@ function closePanel() {
 $('panelClose').onclick = closePanel;
 $('panelTools').addEventListener('click', function (e) { var p = PANELS[S.panel]; if (p && p.onTool) p.onTool(e); });
 $('panelBody').addEventListener('click', function (e) { var p = PANELS[S.panel]; if (p && p.onClick) p.onClick(e); });
+/** The car's home button (owner, 2026-12-26): every extra view closes — a place card, a panel, the Home menu, a map pin's
+    card, a status page like Wi-Fi — and the second screen shows its map again. */
+window.homeKey = function () {
+  try { if (window.Panels && Panels.closePlace) Panels.closePlace(); } catch (e) {}
+  try { if (window.HomeMenu && HomeMenu.open()) HomeMenu.close(); } catch (e) {}
+  try { if (window.Marks && Marks.hide) Marks.hide(); } catch (e) {}
+  pickRail('Home'); if (S.page !== 0) scrollToPage(0);
+};
 window.hostBack = function () { if (window.Panels && Panels.closePlace && Panels.closePlace()) return true; if (S.panel) closePanel(); else if (S.page) scrollToPage(S.back && S.back !== S.page ? S.back : 0); return true; };
 
 // Apps: every app on the unit, with an edit mode to hide and reorder (SPEC §2, §4).
