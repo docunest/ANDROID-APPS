@@ -81,7 +81,7 @@ class CamperService : Service() {
         val url = cfg["CAMPER_REMOTE_URL"]; val token = cfg["CAMPER_REMOTE_TOKEN"]
         // first, so a failure further down is logged too
         if (url != null && token != null) runCatching {
-            logs = LogShip(applicationContext, url, token, cfg.filterKeys { Regex("KEY|TOKEN|SECRET|_ID").containsMatchIn(it) }.values).also { it.start() }
+            logs = LogShip(applicationContext, url, token, cfg.secrets()).also { it.start() }
         }
         val c = Controller(applicationContext)
         controller = c

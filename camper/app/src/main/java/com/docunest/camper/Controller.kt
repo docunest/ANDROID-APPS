@@ -22,6 +22,9 @@ import kotlin.math.roundToInt
 
 /** Device keys and location, pushed to the phone as camper.env (never in the repo or the APK). */
 class Config(private val values: Map<String, String>) {
+    /** Device keys, tokens and ids: never written to the uploaded log. */
+    fun secrets(): Collection<String> = values.filterKeys { Regex("KEY|TOKEN|SECRET|_ID").containsMatchIn(it) }.values
+
     operator fun get(k: String): String? = values[k]?.takeIf { it.isNotBlank() }
 
     /** VICTRON_MPPT=F0:93:..,<key> -> {"mppt": (mac, key)} */
