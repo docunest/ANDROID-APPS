@@ -16,9 +16,11 @@ on:
 permissions:
   contents: write
 
+# One queue per branch: the release on main no longer waits behind the same commit's build on the work branch (2026-12-26:
+# that doubled the wait to ~10 min). A newer push to the work branch replaces its older build there.
 concurrency:
-  group: dock-home
-  cancel-in-progress: false
+  group: dock-home-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   build:
