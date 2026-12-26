@@ -35,7 +35,7 @@ object CoreTrace {
         val app = context.applicationContext
         // The kernel keeps only 128 KB of its log (CONFIG_LOG_BUF_SHIFT=17): copy it right now, before the boot's lines are gone.
         // Who uses the CPU every 3 s for the first 2 min: Android's own `top` as root (an app sees only itself).
-        Thread { bg("dmesg", EARLY); topFrom = SystemClock.elapsedRealtime() / 1000.0; bg("top -b -d 3 -n 34 -m 6 -s 2 -o PID,%CPU,NAME", TOP) }.start()
+        Thread { bg("dmesg", EARLY); topFrom = SystemClock.elapsedRealtime() / 1000.0; bg("top -b -d 3 -n 16 -m 6 -s 2 -o PID,%CPU,NAME", TOP) }.start()
         ready("Car home's background part")
         Thread({ runCatching { timeline() } }, "boot-timeline").apply { priority = Thread.MIN_PRIORITY }.start()
         Thread { runCatching { report(app) }.onFailure { DebugLog.log("BOOT", "report failed: ${it.javaClass.simpleName} ${it.message}") } }.start()
@@ -67,12 +67,16 @@ object CoreTrace {
     private fun report(app: android.content.Context) {
         // 3 min after power-on, at the lowest priority: at 50 s its log read took 14.8 s and every root command waited behind it
         // (2026-12-26: Waze's window check 6 s, the unit's own service 13 s). The boot's lines are still in the 4 MB buffer then.
-        Thread.sleep((180_000 - SystemClock.elapsedRealtime()).coerceIn(0, 180_000))
+        // 15 s after Car home has loaded (Waze's map is shown), at the latest 90 s after power-on (owner, 2026-12-26: faster
+        // feedback). A toast says it's running. Its reads are in the background at the lowest priority.
+        while (SystemClock.elapsedRealtime() < 90_000 && ready["Waze's map"] == null) Thread.sleep(500)
+        Thread.sleep(15_000)
+        toast(app, "Car home: collecting boot logs…")
         val events = sh("logcat -b events -v monotonic -d | grep -E 'boot_progress|sf_stop_bootanim|wm_boot_animation_done|am_proc_start' | head -400")
         val init = Root.output("getprop ro.boottime.init")?.trim()?.toLongOrNull()
         val props = sh("getprop | grep 'ro.boottime[.]'")
         val early = Root.output("cat $EARLY; rm -f $EARLY $EARLY.done; true").orEmpty()
-        val top = Root.output("cat $TOP; rm -f $TOP $TOP.done; true").orEmpty()
+        val top = Root.output("cat $TOP; true").orEmpty()
         BootTrace.topFrames(top, topFrom).forEach { DebugLog.log("BOOT", it) }
         val dmesg = early.lineSequence().filter { Regex("took [0-9]+ms|init second stage|init first stage|Run /init|Freeing unused kernel").containsMatchIn(it) }.joinToString("\n")
             .ifEmpty { "" } + "\n" + sh("dmesg 2>/dev/null | grep -E 'took [0-9]+ms|init second stage|init first stage|Run /init|Freeing unused kernel' | head -300")
@@ -120,6 +124,11 @@ object CoreTrace {
         if (charts < 3) { Root.run("mkdir -p /data/bootchart", "touch /data/bootchart/enabled", "setprop persist.logd.size 4M"); sp.edit().putInt("bootcharts", charts + 1).apply()
             DebugLog.log("BOOT", "bootchart on for the next power-on (${charts + 1} of 3), log buffer 4 MB") }
         else Root.run("rm -f /data/bootchart/enabled")
+        toast(app, "Car home: boot logs done")
+    }
+
+    private fun toast(app: android.content.Context, text: String) = android.os.Handler(android.os.Looper.getMainLooper()).post {
+        runCatching { android.widget.Toast.makeText(app, text, android.widget.Toast.LENGTH_SHORT).show() }
     }
 
     /** One of Car home's own start steps: logged when it took over 50 ms during the start. */

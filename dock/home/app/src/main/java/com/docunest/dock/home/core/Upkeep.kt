@@ -88,7 +88,8 @@ object Upkeep {
                 }
             }
             val up = SystemClock.elapsedRealtime()
-            if (up - fpAt >= 60_000) {
+            // FindPenguins not before 2 min after power-on: at 24 s it took half a core while Waze was starting (2026-12-26).
+            if (up >= 120_000 && up - fpAt >= 60_000) {
                 fpAt = up
                 save(sp)
                 val on = runCatching { app.packageManager.getApplicationInfo(FP, 0).enabled }.getOrDefault(false)
