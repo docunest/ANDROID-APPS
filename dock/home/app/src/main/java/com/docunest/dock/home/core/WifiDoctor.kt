@@ -351,7 +351,10 @@ object WifiDoctor {
         if (hasRoot == was) return
         DebugLog.log("WIFI", "root: ${if (hasRoot == true) "yes, via ${Root.via()}" else "NO (${Root.via()}) — forced rejoin, Wi-Fi restart and Bluetooth kick won't work"}")
         if (hasRoot == true) {
-            Diagnostics.runAsync(app) // once root works: the full scan into the debug log
+            // Once root works: the full scan into the debug log — but not while Waze starts after power-on: its dozens of root
+            // commands competed with Waze for the disk (2026-12-26, Waze waiting on it at 39 s). 3 min after power-on at the earliest.
+            val wait = (3 * 60_000L - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0)
+            Thread { Thread.sleep(wait); Diagnostics.runAsync(app) }.start()
             // Scans more often than 4 per 2 min (Android's default throttle).
             val ok = Root.run(
                 "settings put global wifi_scan_throttle_enabled 0",

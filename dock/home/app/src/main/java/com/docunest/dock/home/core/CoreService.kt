@@ -88,7 +88,7 @@ class CoreService : Service() {
         Upkeep.start(this)
         DebugRemote.start(this)
         // No root yet? Still scan what an app may read, a minute after start.
-        main.postDelayed({ if (Diagnostics.lastRun == "never") Diagnostics.runAsync(this) }, 60_000)
+        main.postDelayed({ if (Diagnostics.lastRun == "never" && !Diagnostics.running) Diagnostics.runAsync(this) }, maxOf(60_000L, 3 * 60_000L + 30_000L - android.os.SystemClock.elapsedRealtime()))
         Sync.init(this)
         Sync.onNewLinks = { if (Settings.canDrawOverlays(this)) showCard(it) else notifyNew(it) }
         Sync.start(this)
