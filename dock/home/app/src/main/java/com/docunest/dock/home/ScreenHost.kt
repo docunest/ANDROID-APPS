@@ -26,7 +26,9 @@ import android.view.Surface
 @SuppressLint("PrivateApi", "DiscouragedPrivateApi", "BlockedPrivateApi")
 object ScreenHost {
     const val NAME = "docunest.screen"
-    const val ATTACH = 1; const val SCREEN = 2; const val TOUCH = 3; const val QUIT = 4; const val START = 5
+    const val ATTACH = 1; const val SCREEN = 2; const val TOUCH = 3; const val QUIT = 4; const val START = 5; const val APPS = 6
+    /** Screen host → Car home (one way): the app on top of the display changed. */
+    const val EVENT_TOP = 1
     private const val ALONE_MS = 60_000L
     /** Raise it when this file changes: only then is a running one replaced (Waze jumps to the main screen for a moment). */
     const val VERSION = 1
@@ -55,14 +57,14 @@ object ScreenHost {
         private fun id() = display?.display?.displayId ?: -1
 
         override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
-            if (code < ATTACH || code > START) return super.onTransact(code, data, reply, flags)
+            if (code < ATTACH || code > APPS) return super.onTransact(code, data, reply, flags)
             if (getCallingUid() != owner) throw SecurityException("not Car home")
             val me = clearCallingIdentity() // from here on the system user acts, not Car home
             try {
                 synchronized(this) {
                     when (code) {
                         ATTACH -> {
-                            val c = data.readStrongBinder(); client = c; main.removeCallbacks(end)
+                            val c = data.readStrongBinder(); client = c; main.removeCallbacks(end); lastTop = ""; watch()
                             runCatching { c.linkToDeath({ gone(c) }, 0) }.onFailure { gone(c) }
                             reply?.writeInt(VERSION); reply?.writeInt(id())
                         }
@@ -78,6 +80,8 @@ object ScreenHost {
                         }
                         TOUCH -> { val e = MotionEvent.CREATOR.createFromParcel(data); onDisplay.invoke(e, id()); inject.invoke(input, e, 0); e.recycle() }
                         QUIT -> main.post { quit() }
+                        // Android's window list, read here in the system (milliseconds) instead of `am stack list` through root (~230 ms).
+                        APPS -> reply?.writeString(runCatching { tasks() }.getOrElse { "error ${it.javaClass.simpleName}" })
                         // Start an app on this display, as the system (owner, 2026-12-26): no root queue to wait in at power-on.
                         START -> {
                             val comp = android.content.ComponentName.unflattenFromString(data.readString().orEmpty())
@@ -92,6 +96,48 @@ object ScreenHost {
                 }
             } finally { restoreCallingIdentity(me) }
             return true
+        }
+
+        // ---- Who is on the display: asked by Car home (APPS), and told to it when it changes (EVENT_TOP) ----
+        private val atm by lazy { Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null) }
+        private fun stackInfos(): List<Any> = @Suppress("UNCHECKED_CAST") (atm.javaClass.getMethod("getAllStackInfos").invoke(atm) as List<Any>)
+        private fun <T> f(o: Any, name: String): T? = @Suppress("UNCHECKED_CAST") runCatching { o.javaClass.getField(name).get(o) as T }.getOrNull()
+
+        /** One line per task: "taskId|pkg|mode|l,t,r,b|visible|stackId|displayId|topActivityClass" (StackList.parseHost reads it). */
+        fun tasks(): String = buildString {
+            for (s in stackInfos()) {
+                val ids = f<IntArray>(s, "taskIds") ?: continue; val names = f<Array<String>>(s, "taskNames") ?: continue
+                val bounds = f<Array<android.graphics.Rect>>(s, "taskBounds")
+                val wc = runCatching { val cfg = f<Any>(s, "configuration")!!; val w = cfg.javaClass.getField("windowConfiguration").get(cfg)!!; w.javaClass.getMethod("getWindowingMode").invoke(w) as Int }.getOrDefault(0)
+                val mode = when (wc) { 1 -> "fullscreen"; 2 -> "pinned"; 3 -> "split-screen-primary"; 4 -> "split-screen-secondary"; 5 -> "freeform"; else -> "undefined" }
+                val top = f<android.content.ComponentName>(s, "topActivity")?.className ?: ""
+                for (i in ids.indices) {
+                    val r = bounds?.getOrNull(i) ?: android.graphics.Rect()
+                    append("${ids[i]}|${names.getOrNull(i)?.substringBefore('/') ?: ""}|$mode|${r.left},${r.top},${r.right},${r.bottom}|${f<Boolean>(s, "visible") ?: false}|${f<Int>(s, "stackId") ?: -1}|${f<Int>(s, "displayId") ?: -1}|$top\n")
+                }
+            }
+        }
+
+        @Volatile private var lastTop = ""
+        private val watcher by lazy { Handler(android.os.HandlerThread("top-watch").apply { start() }.looper) }
+        /** Every 150 ms while Car home is attached: the app on top of this display; a change is sent to Car home at once. */
+        private fun watch() {
+            watcher.removeCallbacksAndMessages(null)
+            watcher.post(object : Runnable {
+                override fun run() {
+                    val c = client ?: return
+                    val id = id()
+                    val top = if (id < 0) "" else runCatching {
+                        stackInfos().filter { f<Int>(it, "displayId") == id && f<Boolean>(it, "visible") != false }
+                            .mapNotNull { f<android.content.ComponentName>(it, "topActivity")?.flattenToShortString() }.firstOrNull().orEmpty()
+                    }.getOrDefault("")
+                    if (top != lastTop) {
+                        lastTop = top
+                        val d = Parcel.obtain(); try { d.writeString(top); c.transact(EVENT_TOP, d, null, IBinder.FLAG_ONEWAY) } catch (e: Exception) {} finally { d.recycle() }
+                    }
+                    watcher.postDelayed(this, 150)
+                }
+            })
         }
 
         /** Car home closed or crashed: nothing to draw into, but Waze stays for its return. */
@@ -110,11 +156,20 @@ object ScreenHost {
         }) { it.readInt() }?.also { displayId = it } ?: -1
         /** Starts [component] ("pkg/.Activity") on the display, as the system. False when this screen host is older or it failed. */
         fun start(component: String): Boolean = call(b, START, 0, { it.writeString(component) }) { it.readInt() == 1 } == true
+        /** Android's window list from the screen host (system, milliseconds); null when this host is older or it failed. */
+        fun apps(): List<StackList.Task>? = call(b, APPS, 0, {}) { it.readString() }?.takeIf { !it.startsWith("error") }?.let { StackList.parseHost(it) }
         fun touch(e: MotionEvent): Boolean = call(b, TOUCH, IBinder.FLAG_ONEWAY, { e.writeToParcel(it, 0) }) { true } == true
         fun quit() { call(b, QUIT, IBinder.FLAG_ONEWAY, {}) { } }
 
         companion object {
-            private val me = Binder()
+            /** What the screen host tells Car home: the app on top of the display ("pkg/.Activity", "" = none). */
+            @Volatile var onTop: ((String) -> Unit)? = null
+            private val me = object : Binder() {
+                override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+                    if (code != EVENT_TOP) return super.onTransact(code, data, reply, flags)
+                    runCatching { onTop?.invoke(data.readString().orEmpty()) }; return true
+                }
+            }
             /** The running one, or null. */
             fun find(): Link? {
                 val b = runCatching { Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, NAME) as IBinder? }.getOrNull() ?: return null

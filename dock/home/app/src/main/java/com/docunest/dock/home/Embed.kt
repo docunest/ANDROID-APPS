@@ -184,7 +184,16 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         }
     }
 
-    private fun stacks() = DockLink.call(app, "stacks")?.getString("out")?.let { StackList.parse(it) }.orEmpty()
+    /** Android's window list: from the screen host (milliseconds, no root); through root only if this host can't. */
+    private fun stacks(): List<StackList.Task> = link?.takeIf { it.alive }?.apps()
+        ?: DockLink.call(app, "stacks")?.getString("out")?.let { StackList.parse(it) }.orEmpty()
+
+    /** The screen host says when the app on top of the display changes (owner, 2026-12-26: "never wait for Waze, listen"). */
+    private val topEvent = Object()
+    @Volatile private var top = ""
+    init { ScreenHost.Link.onTop = { t -> top = t; synchronized(topEvent) { topEvent.notifyAll() } } }
+    /** Up to [ms], woken early by the screen host's news. */
+    private fun listen(ms: Long) { synchronized(topEvent) { topEvent.wait(ms) } }
     private fun front() { runCatching { (activity.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).moveTaskToFront(activity.taskId, 0) } }
 
     private var gone = 0
@@ -292,7 +301,7 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         if (p == pkg && EarlyZone.peek(app) && link?.displayId == id) { HomeLog.add("ZONE", "$label already started on display $id at power-on"); ok("embedded (already)"); return }
         steps.step("Checking whether $label is already open")
         var list = stacks(); val listFrom = SystemClock.uptimeMillis(); var tries = 0
-        for (i in 0 until 25) { if (list.isNotEmpty()) break; Thread.sleep(200); tries++; list = stacks() }
+        for (i in 0 until 25) { if (list.isNotEmpty()) break; listen(200); tries++; list = stacks() }
         if (tries > 0) BootTrace.slow("reading the window list ($tries retries × 200 ms)", SystemClock.uptimeMillis() - listFrom)
         if (list.isEmpty()) return fail("Dock can't read the window list (no root?)")
         // The previous app goes back to the main screen; it lands on top of Car home: behind it instead.
@@ -312,7 +321,7 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
         // A cold start (after a restart of Waze or the car) can take seconds; one that lands elsewhere is moved, at most 3 times.
         val until = SystemClock.uptimeMillis() + 15_000; var moves = 0; var calm = 0; val coldFrom = SystemClock.uptimeMillis()
         while (SystemClock.uptimeMillis() < until && calm < 2) {
-            if (here == null) Thread.sleep(200)
+            if (here == null) listen(1_000) // woken when the app shows up on the display
             if (displayId != id) { id = ready(); if (id < 0) break; lockRotation(id); moves = 0; calm = 0 } // the display was made anew meanwhile
             val now = stacks().firstOrNull { it.pkg == p }
             when {

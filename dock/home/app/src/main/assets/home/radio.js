@@ -42,7 +42,7 @@ var RadioUI = (function () {
     // Bars only while sound really leaves the unit; grey = off, yellow = on its way, red = this station can't play here.
     var st = R.status || 'off', eq = st === 'playing' || st === 'saved';
     setT('stSong', R.say ? ' · ' + R.say : R.title ? ' · ' + R.title : (R.mode === 'offline' ? ' · offline' : (R.station ? '' : ' · tap play: stations from Vilnius')));
-    $('liveDot').classList.toggle('eq', eq);
+    $('liveDot').classList.toggle('eq', eq); eqRun(eq);
     setS('liveDot', 'color', st === 'saved' ? '#FFB27F' : '#3DDC97');
     setS('liveDot', 'background', st === 'off' ? '#8D9AAB' : st === 'unplayable' ? '#FF6B6B' : '#F2C46B');
     setA('playPath', 'd', playing ? PAUSE : PLAY);
@@ -133,3 +133,17 @@ var RadioUI = (function () {
   };
 })();
 window.Radio = RadioUI;
+
+/* Dancing bars (owner, 2026-12-26): one timer moves all four together, exactly 5 times a second. A CSS animation per bar
+   made the page redraw far more often (four rhythms out of step), which costs a car unit for nothing. */
+var eqTimer = 0;
+function eqRun(on) {
+  if (!!eqTimer === on) return;
+  clearInterval(eqTimer); eqTimer = 0;
+  var bars = $('liveDot').querySelectorAll('i');
+  if (!on) { Array.prototype.forEach.call(bars, function (b) { b.style.transform = ''; }); return; }
+  eqTimer = setInterval(function () {
+    if (document.hidden) return;
+    Array.prototype.forEach.call(bars, function (b) { b.style.transform = 'scaleY(' + (0.2 + Math.random() * 0.8).toFixed(2) + ')'; });
+  }, 200);
+}
