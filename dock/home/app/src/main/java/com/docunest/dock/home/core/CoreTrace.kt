@@ -9,6 +9,7 @@ import com.docunest.dock.home.BootTrace
  */
 object CoreTrace {
     @Volatile private var told = 0
+    private const val EARLY = "/data/local/tmp/carhome-dmesg-early"
 
     inline fun <T> wait(what: String, block: () -> T): T {
         val t = SystemClock.uptimeMillis()
@@ -30,6 +31,8 @@ object CoreTrace {
         if (SystemClock.elapsedRealtime() > BootTrace.WINDOW_MS) return
         DebugLog.log("BOOT", "Car home's background part started at ${BootTrace.at()}")
         val app = context.applicationContext
+        // The kernel keeps only 128 KB of its log (CONFIG_LOG_BUF_SHIFT=17): copy it right now, before the boot's lines are gone.
+        Thread { Root.run("(dmesg > $EARLY 2>&1) </dev/null >/dev/null 2>&1 &") }.start()
         Thread { runCatching { report(app) }.onFailure { DebugLog.log("BOOT", "report failed: ${it.javaClass.simpleName} ${it.message}") } }.start()
     }
 
@@ -57,7 +60,9 @@ object CoreTrace {
         val events = sh("logcat -b events -v uptime -d | grep -E 'boot_progress|sf_stop_bootanim|wm_boot_animation_done|am_proc_start' | head -400")
         val init = Root.output("getprop ro.boottime.init")?.trim()?.toLongOrNull()
         val props = sh("getprop | grep 'ro.boottime[.]'")
-        val dmesg = sh("dmesg 2>/dev/null | grep -E 'took [0-9]+ms|init second stage|init first stage|Run /init|Freeing unused kernel' | head -300")
+        val early = sh("cat $EARLY; rm -f $EARLY")
+        val dmesg = early.lineSequence().filter { Regex("took [0-9]+ms|init second stage|init first stage|Run /init|Freeing unused kernel").containsMatchIn(it) }.joinToString("\n")
+            .ifEmpty { "" } + "\n" + sh("dmesg 2>/dev/null | grep -E 'took [0-9]+ms|init second stage|init first stage|Run /init|Freeing unused kernel' | head -300")
         val sys = sh("logcat -b main,system -v uptime -d | grep -E 'SystemServerTiming|Zygote *: (Preloading|end preload)|BootAnimation|PackageManager: (Finished scanning|Time to scan)|System now ready|Boot completed' | head -400")
         val scripts = sh("ps -A -o PID,TIME,ARGS | grep -E '[.]sh|wits|ksw|txz' | grep -v grep | head -40; getprop | grep -E 'init[.]svc[.].*(wits|ksw|txz|factory|ota)' | head -40")
         runCatching {
@@ -74,7 +79,7 @@ object CoreTrace {
         if (scripts.isNotBlank()) DebugLog.log("BOOT", "the unit's own scripts and services: " + scripts.lines().filter { it.isNotBlank() }.joinToString(" ⏎ ") { it.trim() }.take(2000))
         // Kernel level (owner, 2026-12-26: "debug level logging on kernel level"): the whole kernel log with its silences; Android's
         // bootchart for the next 3 power-ons; a bigger log buffer so the boot isn't overwritten; what the kernel can do about sleep.
-        val kernel = sh("dmesg 2>/dev/null")
+        val kernel = early.ifBlank { sh("dmesg 2>/dev/null") }
         val chart = sh("cat /data/bootchart/proc_ps.log 2>/dev/null")
         val power = sh("echo state: \$(cat /sys/power/state); echo mem_sleep: \$(cat /sys/power/mem_sleep 2>/dev/null); echo rtc: \$(cat /sys/class/rtc/rtc0/since_epoch 2>/dev/null) \$(cat /sys/class/rtc/rtc0/name 2>/dev/null); zcat /proc/config.gz 2>/dev/null | grep -E '^CONFIG_(HIBERNATION|SUSPEND|PM_AUTOSLEEP|PM_WAKELOCKS|RTC_HCTOSYS|LOG_BUF_SHIFT|PRINTK_TIME|INITCALL)='; uname -r; echo first kernel line: \$(dmesg 2>/dev/null | head -1 | cut -c1-80)")
         runCatching {
