@@ -168,6 +168,18 @@ class CarAppTest {
         BurnTest("Eco Pro", 1, null).json() // nothing known yet: no crash
     }
 
+    @Test fun `the chosen GPS - only the unit's, or the BMW's without pauses`() {
+        val l = BackupLogic(); var t = 100_000L; val seen = mutableSetOf<BackupLogic.State>()
+        fun run(s: Int, src: BackupLogic.Source, real: Boolean, car: Boolean) = repeat(s) { t += 1000; seen += l.tick(t, if (real) t else 50_000L, 5f, car, true, 20.0, src) }
+        run(60, BackupLogic.Source.KSW, false, true); assertEquals(setOf(BackupLogic.State.REAL), seen)
+        run(2, BackupLogic.Source.BMW, true, true); assertEquals("a moment first", BackupLogic.State.REAL, l.state)
+        run(3, BackupLogic.Source.BMW, true, true); seen.clear()
+        run(300, BackupLogic.Source.BMW, false, true); assertEquals("never pauses", setOf(BackupLogic.State.CAR), seen)
+        run(1, BackupLogic.Source.BMW, true, false); assertEquals(BackupLogic.State.REAL, l.state); assertEquals(BackupLogic.NO_BMW, l.why)
+        run(9, BackupLogic.Source.BMW, false, true); run(2, BackupLogic.Source.AUTO, false, true); assertEquals(BackupLogic.State.CAR, l.state)
+        run(1, BackupLogic.Source.KSW, false, true); assertEquals(BackupLogic.State.REAL, l.state)
+    }
+
     // ---- Which GPS is better ----
     /** North at a changing speed, a fix a second: [late] s behind, [noise] m of scatter, [east] m of steady offset. */
     private fun drive(late: Int = 0, noise: Double = 0.0, east: Double = 0.0, gap: IntRange = IntRange.EMPTY, seconds: Int = 900): JSONObject {

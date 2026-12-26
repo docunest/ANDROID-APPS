@@ -291,7 +291,7 @@ object CarFeed {
         o.put("load", out.loadPct).put("lph", out.lph).put("coolant", heat.coolant).put("oil", heat.oil).put("measured", heat.measured)
             .put("ready", heat.ready).put("hot", heat.hot.name).put("cooldown", heat.cooldownS()).put("score", score.now).put("trip", score.trip ?: JSONObject.NULL)
             .put("km", kmFill)
-        o.put("gps", JSONObject().put("on", PositionBackup.enabled(app)).put("state", PositionBackup.state.name).put("why", PositionBackup.why)
+        o.put("gps", JSONObject().put("source", PositionBackup.source(app).name).put("state", PositionBackup.state.name).put("why", PositionBackup.why)
             .put("car", carGps() != null).put("acc", GpsWatch.lastAccuracy ?: JSONObject.NULL).put("age", if (GpsWatch.lastFixAt > 0) (now - GpsWatch.lastFixAt) / 1000 else JSONObject.NULL)
             .put("problem", PositionBackup.problem)
             .put("rec", if (track.on) JSONObject().put("s", (System.currentTimeMillis() - track.startedAt) / 1000).put("unit", track.count['u']).put("car", track.count['c']) else JSONObject.NULL))
@@ -317,7 +317,7 @@ object CarFeed {
                 else -> false
             }
         } ?: false
-        "backup" -> { PositionBackup.setEnabled(app, j.optBoolean("on")); true }
+        "source" -> PositionBackup.setSource(app, j.optString("source"))
         "awake" -> AwakeCheck.start(app)
         else -> false
     }

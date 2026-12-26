@@ -24,7 +24,6 @@ done
 LOOPEND
 adb push "$LOOP" /data/local/tmp/carloop.sh >/dev/null
 adb shell 'nohup sh /data/local/tmp/carloop.sh >/dev/null 2>&1 &'
-echo "--- native crashes so far"; adb logcat -b crash -d | grep -E "DEBUG|libc" | cut -c1-200 | head -45; echo ---
 json() { core car --arg "${1:-live}"; } # `content` refuses an empty argument
 pids() { echo "pids: system $(sh_ pidof system_server) · background part $(sh_ pidof $H:core) · screen $(sh_ pidof $H)"; }
 in_log() { sh_ "cat /data/data/$H/files/core/debug/*" | grep -q "$1"; }
@@ -55,7 +54,9 @@ until_ 20 in_log 'TUNNEL → LOOKING'; check "it lets the real GPS look" $?
 ok=1; for i in $(seq 100 170); do adb emu geo fix -4.0 "$(lat "$i")" 600 >/dev/null; sleep 1; json_has '"state":"REAL"' && { ok=0; break; }; done; check "handed back to the real GPS" $ok
 sleep 3; json_has '"state":"REAL"'; check "and it stays there" $?; pids
 [ "$(core_pid)" = "$P0" ]; check "the background part ran on through it" $?
-adb logcat -d | grep -E "am_proc_died|WATCHDOG|Watchdog:|Fatal signal" | tail -8
+adb logcat -d | grep -E "am_proc_died|WATCHDOG KILLING|Fatal signal" | tail -8
+
+for m in KSW BMW AUTO; do core carDo --arg "'{\"do\":\"source\",\"source\":\"$m\"}'" >/dev/null; sleep 2; json_has "\"source\":\"$m\",\"state\":\"REAL\""; check "GPS choice $m (no car GPS here: the unit's)" $?; done
 
 car 0 0 45; sleep 3; json_has '"fuelL":45'; check "the values change" $?
 until_ 60 json_has '"ask":{'; check "25 l more after a stop: asks" $?
@@ -71,6 +72,8 @@ adb logcat -d | grep -cE "car clock|car's clock" | sed 's/^/clock lines in the l
 
 adb logcat -d | grep -E "CARAPP|BACKUP|AndroidRuntime" | tail -60 > carapp.txt
 sh_ "tail -c 200000 /data/data/$H/files/core/debug/* 2>/dev/null | grep -E 'CARAPP|BACKUP|car clock|car.s clock'" | tail -60 | tee -a carapp.txt
+echo "--- native crashes of Car home"; adb logcat -b crash -d | grep -A40 ">>> $H" | grep -E "Abort message|name:|#[0-9]" | cut -c1-220 | head -40
+adb logcat -d | grep -E " (E|F|W) .*(chromium|cr_|EGL|GLES|emuglGL|OpenGLRenderer|Gralloc)" | grep -v "CONSOLE" | tail -25 | cut -c1-220; echo ---
 adb logcat -b crash -d | grep -q "Process: $H"; [ $? != 0 ]; check "no crashes" $?
 kill $FAKE
 echo; [ $fails = 0 ] && echo "CAR APP GOOD" || echo "$fails FAILED"; exit $((fails>0))

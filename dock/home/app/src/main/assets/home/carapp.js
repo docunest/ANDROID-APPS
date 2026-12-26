@@ -209,10 +209,13 @@ var CarApp = (function () {
 
   // ---- GPS backup, awake ----
   function gps() {
-    var g = D.gps || {}, c = g.state === 'REAL' ? 'ok' : 'new';
-    return '<div class="uprow"><div class="uphead"><div class="upall"><b class="upst ' + c + '">' + esc(g.why || '–') + '</b>' + small('Unit’s GPS: ' + (g.age == null ? 'no fix yet' : '±' + n(g.acc) + ' m, ' + g.age + ' s ago')) + '</div><button class="chip' + (g.on ? ' sel' : '') + '" data-backup="1">' + (g.on ? 'Backup on' : 'Backup off') + '</button></div>' + (g.problem ? small(esc(g.problem)) : '') + '</div>' +
-      '<div class="uprow"><b class="cah">Which position Waze gets</b>' + [['REAL', 'The unit’s GPS', 'when it’s 50 m or better'], ['CAR', 'The car’s own GPS', g.car ? 'arriving' : 'not available: needs a live raw feed'], ['TUNNEL', 'From speed and route', 'tunnels, up to 15 min'], ['', 'Last saved position', 'only after a start without GPS']].map(function (r, i) {
-        return '<div class="camode' + (g.state === r[0] ? ' on' : '') + '"><b>' + (i + 1) + '. ' + r[1] + '</b><span>' + r[2] + '</span></div>'; }).join('') + small('Every 20 s it pauses for 5 s to see whether the real GPS is back. If Waze jumps in a tunnel, switch this off.') + '</div>' + trackList() + scoreTable();
+    var g = D.gps || {}, c = g.state === 'REAL' && (g.source !== 'BMW' || g.car) || g.source === 'BMW' && g.state === 'CAR' ? 'ok' : 'new';
+    var src = g.source || 'AUTO', rec = g.rec, SRC = [['KSW', 'KSW only', 'Only what the unit’s GPS says. No help in tunnels.'], ['AUTO', 'Auto', 'The unit’s GPS, and help when it’s missing or worse than 50 m. Then it pauses every 20 s for 5 s to look for the unit’s GPS again.'], ['BMW', 'BMW', 'The car’s own GPS whenever it arrives, without pauses. Otherwise the unit’s.']];
+    return '<div class="uprow"><b class="cah">GPS for Waze and all apps</b><div class="hg8 upbtns">' + SRC.map(function (s) { return '<button class="chip' + (s[0] === src ? ' sel' : '') + '" data-src="' + s[0] + '">' + s[1] + '</button>'; }).join('') + '</div>' +
+      small(SRC.filter(function (s) { return s[0] === src; })[0][2]) + '<div class="camode on"><b>Now</b><span class="upst ' + c + '">' + esc(g.why || '–') + '</span></div>' +
+      small('Unit’s GPS: ' + (g.age == null ? 'no fix yet' : '±' + n(g.acc) + ' m, ' + g.age + ' s ago') + ' · BMW’s GPS: ' + (g.car ? 'arriving' : 'not arriving, needs a live raw feed')) + (rec ? small('While recording, apps get the unit’s GPS.') : '') + (g.problem ? small(esc(g.problem)) : '') + '</div>' + trackList() +
+      (src === 'AUTO' ? '<div class="uprow"><b class="cah">Auto takes the first that works</b>' + [['REAL', 'The unit’s GPS', '50 m or better'], ['CAR', 'The BMW’s GPS', g.car ? 'arriving' : 'not arriving'], ['TUNNEL', 'From speed and route', 'tunnels, up to 15 min'], ['', 'Last saved position', 'only after a start without GPS']].map(function (r, i) {
+        return '<div class="camode' + (g.state === r[0] ? ' on' : '') + '"><b>' + (i + 1) + '. ' + r[1] + '</b><span>' + r[2] + '</span></div>'; }).join('') + '</div>' : '') + scoreTable();
   }
   var awake = null;
   function awakeTab() {
@@ -242,7 +245,7 @@ var CarApp = (function () {
       if (g('tab')) { tab = g('tab'); form = null; $('panelBody').scrollTop = 0; poll(); }
       else if (g('range')) { range = +g('range'); poll(); }
       else if (g('mode')) { D.mode = g('mode'); act({ do: 'mode', mode: D.mode }); }
-      else if (g('backup')) { D.gps.on = !D.gps.on; act({ do: 'backup', on: D.gps.on }); }
+      else if (g('src')) { D.gps.source = g('src'); act({ do: 'source', source: g('src') }); }
       else if (g('awake')) { if (Date.now() - armed < 5000) { armed = 0; act({ do: 'awake' }); } else armed = Date.now(); }
       else if (g('edit')) { fuel.forEach(function (x) { if (String(x.id) === g('edit')) edit(x); }); $('panelBody').scrollTop = 0; }
       else if (g('no')) act({ do: 'answer', id: +g('no'), what: 'no' });

@@ -11,6 +11,9 @@ import kotlin.math.sin
  * While we give a position Android pauses the real chip, so every [HOLD_MS] it gets [LOOK_MS] to show itself. Pure, once a second.
  */
 class BackupLogic {
+    /** Chosen on the GPS tab (owner, 2026-12-26): only the unit's, the order above, or the car's whenever it arrives (else the unit's). */
+    enum class Source { KSW, AUTO, BMW }
+
     enum class State { REAL, CAR, TUNNEL, LOOKING }
 
     var state = State.REAL; private set
@@ -21,9 +24,18 @@ class BackupLogic {
     private var before = State.REAL
     /** Gave up: wait for one good real fix before helping again. */
     private var tired = false
+    private var carSince = -1L
 
     /** [realAt]: when the last real fix came (same clock as [t]); [canReckon]: known start, direction and speed, moving. */
-    fun tick(t: Long, realAt: Long, realAcc: Float?, carGps: Boolean, canReckon: Boolean, errorM: Double): State {
+    fun tick(t: Long, realAt: Long, realAcc: Float?, carGps: Boolean, canReckon: Boolean, errorM: Double, source: Source = Source.AUTO): State {
+        if (source == Source.KSW) { if (state != State.REAL) stop("Only the unit's GPS"); why = "Only the unit's GPS"; return state }
+        // The car's receiver is a separate one: no pauses to look for the unit's.
+        if (source == Source.BMW) {
+            if (!carGps) { carSince = -1; if (state != State.REAL) stop(NO_BMW); why = NO_BMW; return state }
+            if (carSince < 0) carSince = t
+            if (state != State.CAR && t - carSince >= WAIT_MS) begin(State.CAR, t, "The BMW's GPS")
+            return state
+        }
         val good = realAt > 0 && t - realAt <= FRESH_MS && (realAcc ?: 999f) <= GOOD_M
         when (state) {
             State.REAL -> {
@@ -52,6 +64,7 @@ class BackupLogic {
     fun stop(w: String): State { state = State.REAL; badSince = -1; why = w; return state }
 
     companion object {
+        const val NO_BMW = "The BMW's GPS isn't arriving: using the unit's"
         const val GOOD_M = 50f
         const val FRESH_MS = 3_500L
         const val WAIT_MS = 3_000L

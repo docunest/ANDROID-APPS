@@ -75,6 +75,7 @@ object ParkedPosition {
         // Boot = elapsedRealtime 0: the logic refuses unless the dock started within minutes of boot.
         logic = ParkedLogic(hasSaved = saved(app) != null, bootAt = 0L)
         if (!enabled(app)) logic?.stop("Switched off in settings")
+        else if (PositionBackup.source(app) == com.docunest.dock.home.core.car.BackupLogic.Source.KSW) logic?.stop("Only the unit's GPS is chosen")
         // The real GPS must be asked during the first look, auto doctor or not.
         GpsDoctor.watch(app, "parked")
         Sensors.start(app, "parked")
