@@ -168,7 +168,7 @@ var CarApp = (function () {
         // Zoomed out, dots on top of each other are drawn once; zoom in and every one is there.
         if (Math.abs(q[0] - px) + Math.abs(q[1] - py) < 4) return; px = q[0]; py = q[1];
         on.push({ who: g[0], i: i, x: q[0], y: q[1] });
-        s += '<circle cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="5.5" fill="' + g[1] + '" stroke="#04060A" stroke-width="1.5"></circle>';
+        s += '<circle cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="' + (g[0] === 'unit' ? 8 : 4.5) + '" fill="' + g[1] + '" stroke="#04060A" stroke-width="1.5"></circle>';
       });
     });
     var a = trk.sel, at = function (k) { var p = trk.d[k.who][k.i]; return m.p(p[1] / 1e6, p[2] / 1e6); }, ring = function (k, r) { var q = at(k); return '<circle cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="' + r + '" fill="' + (k.who === 'unit' ? UCOL : CCOL) + '" stroke="#FFFFFF" stroke-width="4"></circle>'; };
