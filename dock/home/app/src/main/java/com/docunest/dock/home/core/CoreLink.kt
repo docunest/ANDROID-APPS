@@ -280,6 +280,7 @@ class CoreLink : ContentProvider() {
             // Claude on the unit (ClaudeCar): ask, listen / stop, the panel's state.
             "claudeAsk" -> { AdbShell.init(app); val j = org.json.JSONObject(arg ?: "{}"); ClaudeCar.ask(app, j.optString("prompt"), j.optJSONObject("context") ?: org.json.JSONObject()); out.putBoolean("ok", true) }
             "claudeListen" -> { AdbShell.init(app); ClaudeCar.listen(app, runCatching { org.json.JSONObject(arg ?: "{}") }.getOrDefault(org.json.JSONObject())); out.putBoolean("ok", true) }
+            "claudeWarm" -> { AdbShell.init(app); ClaudeCar.warm(app); out.putBoolean("ok", true) }
             "claudeStop" -> { ClaudeCar.stopListening(app); out.putBoolean("ok", true) }
             "claudeCancel" -> { ClaudeCar.cancel(); out.putBoolean("ok", true) }
             "claudeState" -> out.putString("json", ClaudeCar.json())

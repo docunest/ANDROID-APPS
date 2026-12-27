@@ -682,6 +682,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         private fun claudeContext(page: String) = JSONObject().put("screen", page).put("camper", runCatching { navi.menu(null) }.getOrNull() ?: JSONObject())
         @JavascriptInterface fun claudeAsk(prompt: String, page: String) { io.post { DockLink.call(this@HomeActivity, "claudeAsk", JSONObject().put("prompt", prompt).put("context", claudeContext(page)).toString()) } }
         @JavascriptInterface fun claudeListen(page: String) { io.post { DockLink.call(this@HomeActivity, "claudeListen", claudeContext(page).toString()) } }
+        @JavascriptInterface fun claudeWarm() { io.post { DockLink.call(this@HomeActivity, "claudeWarm") } }
         @JavascriptInterface fun claudeStop() { io.post { DockLink.call(this@HomeActivity, "claudeStop") } }
         @JavascriptInterface fun claudeCancel() { io.post { DockLink.call(this@HomeActivity, "claudeCancel") } }
         @JavascriptInterface fun tests(): String = DockLink.call(this@HomeActivity, "tests")?.getString("json") ?: "{}"

@@ -41,7 +41,7 @@ object ClaudeCar {
     private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
 
     fun json(): String = JSONObject().put("state", state).put("heard", heard).put("say", say).put("places", places).put("error", error)
-        .put("secs", if (since > 0) (SystemClock.elapsedRealtime() - since) / 1000 else 0).put("tookMs", tookMs).put("ready", up)
+        .put("secs", if (since > 0) (SystemClock.elapsedRealtime() - since) / 1000 else 0).put("tookMs", tookMs).put("ready", talkedAt > 0).put("warming", warming)
         .put("index", index).put("activity", stream.activity).put("found", stream.found()).toString()
 
     private fun set(s: String) { state = s; since = SystemClock.elapsedRealtime() }
@@ -63,7 +63,7 @@ object ClaudeCar {
         ?.let { p -> p[0].toIntOrNull()?.let { it to p.getOrElse(1) { "" } } }
 
     /** Ends every Claude this app started (its script and the script's child), nothing else of Termux. */
-    private fun stopAll() { up = false; Root.run("for p in \$(pgrep -f '[c]laude/bridge.sh'); do k=\$(pgrep -P \$p); kill \$p \$k; done; sleep 0.5; true") }
+    private fun stopAll() { up = false; talkedAt = 0; Root.run("for p in \$(pgrep -f '[c]laude/bridge.sh'); do k=\$(pgrep -P \$p); kill \$p \$k; done; sleep 0.5; true") }
 
     /** Starts the resident Claude (detached, as Termux's user), unless exactly one with today's start files runs. Background thread. */
     @Synchronized fun start(c: Context): Boolean {
@@ -91,6 +91,29 @@ object ClaudeCar {
     fun startLate(c: Context) = runCatching { if (installed(c)) start(c) else DebugLog.log("CLAUDE", "not installed on the unit: not started") }
         .onFailure { DebugLog.log("CLAUDE", "start failed: ${it.javaClass.simpleName} ${it.message}") }
 
+    // ---------- Warming up ----------
+    /** One message at a time: a question asked during the warm-up waits for its answer. */
+    private val talk = Any()
+    @Volatile private var talkedAt = 0L
+    @Volatile private var warming = false
+    private const val WARM_MS = 4 * 60_000L
+
+    /**
+     * The Claude tab was opened (owner, 2026-12-27): a tiny question without the car's context, so that Claude is started, connected and
+     * has its instructions at hand before the first real one, which brings the context. Not again within 4 min of the last answer.
+     */
+    fun warm(c: Context) {
+        if (busy.get() || warming || talkedAt > 0 && SystemClock.elapsedRealtime() - talkedAt < WARM_MS) return
+        warming = true
+        Thread({
+            try {
+                val t0 = SystemClock.elapsedRealtime()
+                val (r, err) = exchange(c, "What is 1+1? Use no tools. Reply only: {\"say\":\"2\",\"places\":[]}", 45_000L, 60_000L, ClaudeStream())
+                DebugLog.log("CLAUDE", if (r != null) "warmed up in ${(SystemClock.elapsedRealtime() - t0) / 1000} s" else "warm-up: $err")
+            } catch (e: Exception) { DebugLog.log("CLAUDE", "warm-up: ${e.javaClass.simpleName} ${e.message}") } finally { warming = false }
+        }, "claude-warm").start()
+    }
+
     // ---------- Asking ----------
     /** A typed or ready-made prompt ("index now", …). [ctx]: what the page knows (rig, page). Returns at once; the panel polls. */
     fun ask(c: Context, prompt: String, ctx: JSONObject) {
@@ -114,7 +137,7 @@ object ClaudeCar {
         }.getOrElse { fail("The microphone didn't start: ${it.message}"); return }
         recorder = r; file = f; set("listening")
         // The answer comes faster when Claude is already up: start it now if it isn't.
-        Thread { start(c) }.start()
+        warm(c)
     }
 
     fun stopListening(c: Context) {
@@ -157,7 +180,7 @@ object ClaudeCar {
         fresh(longJob); set("thinking")
         val t0 = SystemClock.elapsedRealtime()
         DebugLog.log("CLAUDE", "asked: ${request.take(200)}")
-        val (r, err) = exchange(c, prompt(request, fullContext(c)), if (longJob) 5 * 60_000L else 180_000L, if (longJob) 60 * 60_000L else 10 * 60_000L)
+        val (r, err) = exchange(c, prompt(request, fullContext(c)), if (longJob) 5 * 60_000L else 180_000L, if (longJob) 60 * 60_000L else 10 * 60_000L, stream)
         if (r == null) return fail(err ?: "no answer")
         tookMs = SystemClock.elapsedRealtime() - t0
         val a = Answer.parse(r.optString("result"))
@@ -169,7 +192,9 @@ object ClaudeCar {
      * Sends one user message to the resident Claude and follows its stream until the result line. It may take long while something
      * keeps coming (an area index: up to an hour); only silence ends it early.
      */
-    private fun exchange(c: Context, content: String, silenceMs: Long, maxMs: Long): Pair<JSONObject?, String?> {
+    private fun exchange(c: Context, content: String, silenceMs: Long, maxMs: Long, stream: ClaudeStream): Pair<JSONObject?, String?> = synchronized(talk) { converse(c, content, silenceMs, maxMs, stream) }
+
+    private fun converse(c: Context, content: String, silenceMs: Long, maxMs: Long, stream: ClaudeStream): Pair<JSONObject?, String?> {
         val t0 = SystemClock.elapsedRealtime()
         if (!start(c)) return null to "Claude didn't start on the unit. Try again in a moment."
         val out = File("$DIR/out")
@@ -189,7 +214,7 @@ object ClaudeCar {
             for (i in chunk.indices) if (chunk[i] == '\n'.code.toByte()) {
                 part.write(chunk, from, i - from); from = i + 1
                 val r = stream.line(part.toString("UTF-8")); part.reset()
-                if (r != null) return if (r.optBoolean("is_error")) null to "Claude: ${r.optString("result").take(300)}" else r to null
+                if (r != null) return if (r.optBoolean("is_error").also { if (!it) talkedAt = SystemClock.elapsedRealtime() }) null to "Claude: ${r.optString("result").take(300)}" else r to null
             }
             part.write(chunk, from, chunk.size - from)
         }

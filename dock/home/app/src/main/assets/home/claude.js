@@ -55,7 +55,7 @@ var ClaudeUI = (function () {
       : map ? [hours + ' with opening hours', saved ? (saved === L.length ? 'all' : saved) + ' saved in Explore' : '', s === 'done' && st.tookMs ? 'took ' + time(st.tookMs / 1000) : ''].filter(Boolean).join(' · ')
       : st.tookMs && s === 'done' ? 'answered in ' + Math.round(st.tookMs / 1000) + ' s' : '');
     setT('clHeard', saidShort()); setS('clRun', 'display', s === 'thinking' ? 'block' : 'none');
-    var note = st.ready === false && s === 'idle' ? 'Claude is starting on the unit: the first answer takes about 15 s.' : '';
+    var note = st.warming && s === 'idle' ? 'Getting Claude ready… You can ask already.' : '';
     // The list is built again only when something in it changed: it keeps its place and doesn't blink.
     var said = s === 'error' ? st.error : s === 'done' ? st.say : '', key = [s, cat, sel, said, note, L.map(function (p) { return p.id + p.open; }).join()].join('|');
     if (key !== shown) {
@@ -103,7 +103,7 @@ var ClaudeUI = (function () {
   }
   PANELS.Claude = {
     title: 'Claude',
-    enter: function () { V = null; loop(true); },
+    enter: function () { V = null; if (window.Host && Host.claudeWarm) Host.claudeWarm(); loop(true); },
     leave: function () { loop(false); if (st.state === 'listening' && Host) Host.claudeCancel(); },
     render: render,
     onClick: function (e) {
