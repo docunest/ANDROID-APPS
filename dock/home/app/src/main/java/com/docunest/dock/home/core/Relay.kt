@@ -7,7 +7,7 @@ import android.os.SystemClock
 import java.util.zip.ZipFile
 
 /**
- * The raw car messages without KSW's delay (owner, 2026-12-27: "read the data before KSW's slow part"). `canrelay` (dock/canrelay)
+ * The raw car messages without KSW's delay (owner, 2026-12-27: "read the data before KSW's slow part"). `canrelay` (dock/home/canrelay)
  * runs as root between the controller's port and KSW's service; here its lines are read and given to [CarFeed]. Starting it restarts
  * KSW's service, so only standing with the handbrake on; it gives the port back by itself after its time or when it dies.
  */
