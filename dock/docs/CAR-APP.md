@@ -34,6 +34,8 @@ A feed that keeps pace (a listen-only CAN adapter, or a way around KSW's slow ha
   Speed and jitter can't see a steady offset, only the route can. Some chips freeze their position while parked: then parked jitter is 0 and says nothing.
 - **Compare both on a map** (GPS page → Compare → Record, `GpsTrack`): raw positions of both, a dot per change, up to 90 min; the GPS backup is off meanwhile. A tap on
   a dot shows the other GPS in the same second. `files/core/gps-tracks/<start>.csv` (stays on the unit). The car's path needs a live raw feed.
+- **Drive recorder** (`DriveLog`, switch on the Tests page, on by default): every controller message and the unit's real fixes, `files/core/drives/<ms>.log`.
+  Only listens; KSW's raw recorder stays off. Holds positions: keep it off the repo and out of uploads. Not deleted; stops below 500 MB free.
 - **Car clock** (`A1 18`, `Upkeep.fromCar`): only until GPS or the internet gave the time, only if later than the last good time.
 - **Awake check:** by hand, only in P with the handbrake on and the engine off. Uses the recorder, so readings are late for minutes after.
 

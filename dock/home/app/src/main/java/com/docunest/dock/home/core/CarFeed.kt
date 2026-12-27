@@ -40,6 +40,7 @@ object CarFeed {
     private var book = FuelBook(null)
     private lateinit var history: CarHistory
     private lateinit var track: GpsTrack
+    private lateinit var log: DriveLog
     val recording get() = started && track.on
     private var out = EngineModel.Out(0.0, 0.0)
     private var tickAt = 0L
@@ -74,6 +75,7 @@ object CarFeed {
         app = context.applicationContext
         history = CarHistory(File(app.coreFiles, "car"))
         track = GpsTrack(File(app.coreFiles, "gps-tracks"))
+        log = DriveLog(File(app.coreFiles, "drives")) { app.coreFiles.usableSpace }
         worker.post {
             val p = sp()
             fuel = RefuelDetector(p.getFloat("fuelBase", -1f).takeIf { it >= 0 }?.toDouble())
@@ -102,6 +104,7 @@ object CarFeed {
     private fun frame(type: String, data: String, loggedAt: Long) {
         val now = SystemClock.elapsedRealtime()
         anyAt = now
+        if (Switches.on("drive.recorder")) log.frame(loggedAt, type, data)
         if (type != "A1") return
         val b = CarCodes.bytes(data) ?: return
         when (b[0]) {
@@ -149,6 +152,11 @@ object CarFeed {
         val fix = GpsWatch.lastFix?.takeIf { now - GpsWatch.lastFixAt < 4_000 }
         if (live && fix != null && fix.hasSpeed()) factor.learn(speed, fix.speed * 3.6)
         load(now)
+        if (Switches.on("drive.recorder")) GpsWatch.lastFix?.let { f ->
+            if (live || f.hasSpeed() && f.speed > 1) log.gps(System.currentTimeMillis() - (now - f.elapsedRealtimeNanos / 1_000_000), f.latitude, f.longitude,
+                if (f.hasAccuracy()) f.accuracy else null, if (f.hasSpeed()) f.speed * 3.6 else null, if (f.hasBearing()) f.bearing else null, if (f.hasAltitude()) f.altitude else null)
+        }
+        log.flush(System.currentTimeMillis())
         if (track.on) {
             GpsWatch.lastFix?.let { track.add('u', it.elapsedRealtimeNanos / 1_000_000, it.latitude, it.longitude, if (it.hasAccuracy()) it.accuracy else null) }
             val la = raw["lat"]; val ln = raw["lng"]

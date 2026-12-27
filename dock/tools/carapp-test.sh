@@ -63,6 +63,7 @@ until_ 60 json_has '"ask":{'; check "25 l more after a stop: asks" $?
 json | grep -o '"ask":{[^}]*}'; ID=$(json | grep -o '"ask":{[^}]*}' | grep -oE '"id":[0-9]+' | cut -d: -f2)
 core carDo --arg "'{\"do\":\"fill\",\"id\":$ID,\"price\":1.5,\"total\":36}'" | grep -q "ok=true"; check "price and total go in" $?
 json_has '"litres":24' fuel; check "litres worked out" $?
+sh_ "cat /data/data/$H/files/core/drives/*.log" > drive.log; wc -l < drive.log; [ "$(grep -c ",GPS," drive.log)" -gt 40 ] && grep -q ",A1,19-" drive.log; check "drive recorder: messages and positions" $?
 sh_ "wc -l /data/data/$H/files/core/car/*.csv"; json_has '"speed":\[' "'chart 30'"; check "history and chart" $?
 car 40 1500 45; sleep 3; core carDo --arg "'{\"do\":\"awake\"}'" | grep -q "ok=false"; check "awake check refused in D" $?
 

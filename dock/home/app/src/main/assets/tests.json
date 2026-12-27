@@ -29,6 +29,13 @@
       "once": ["tail -n 10 /data/data/com.docunest.dock.home/files/core/gps-scores.jsonl", "grep -E 'gpsNow|gpsSource' /data/data/com.docunest.dock.home/shared_prefs/*.xml"]
     },
     {
+      "id": "drives", "name": "Drive recorder", "group": "Position", "minutes": 0,
+      "about": "Sizes of the recorded drives and what the car sent in the last one (positions stay on the unit)",
+      "ask": "Is the drive recorder writing? Which message types and values came in the last drive, and which codes in CarCodes.kt do they confirm or correct?",
+      "tags": ["CARAPP"],
+      "once": ["ls -la /data/data/com.docunest.dock.home/files/core/drives | tail -n 20", "F=$(ls -t /data/data/com.docunest.dock.home/files/core/drives/* | head -1); grep -v GPS $F | cut -d, -f2,3 | cut -c1-5 | sort | uniq -c; grep -v GPS $F | tail -n 150"]
+    },
+    {
       "id": "wifi", "name": "Wi-Fi and internet", "group": "Connection", "minutes": 3, "every": 15,
       "about": "Signal, speed, drops and how long pages take",
       "ask": "Is the Wi-Fi and internet good enough for Waze and radio? Signal (dBm), link speed, ping, failed checks and drops, with numbers.",

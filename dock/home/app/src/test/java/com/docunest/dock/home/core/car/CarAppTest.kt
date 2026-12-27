@@ -180,6 +180,18 @@ class CarAppTest {
         run(1, BackupLogic.Source.KSW, false, true); assertEquals(BackupLogic.State.REAL, l.state)
     }
 
+    @Test fun `drive recorder - as it came, repeats thinned, stops when the disk is nearly full`() {
+        val dir = java.nio.file.Files.createTempDirectory("drv").toFile(); var free = 9_000_000_000L; val d = DriveLog(dir) { free }
+        for (i in 0..24) { d.frame(1000L + i * 1000, "1C", "01"); d.frame(1000L + i * 1000, "A1", "19-0$i"); d.frame(1000L + i * 1000, "A1", "10-08-00") }
+        d.frame(1500, "A1", "1D-00-00-03-4A-01"); d.frame(1501, "A1", "1D-00-00-03-28-01"); d.frame(1502, "A1", "1D-00-00-03-4A-01")
+        d.gps(5000, 40.1234567, -4.0, 3f, 72.04, null, 600.0); d.gps(5000, 40.1234567, -4.0, 3f, 72.0, null, 600.0)
+        d.flush(100_000); val f = dir.listFiles()!!.single(); val l = f.readLines()
+        assertEquals("25 changing, 3 of each repeat, 2 raw, 1 position", 25 + 3 + 3 + 2 + 1, l.size)
+        assertTrue("5000,GPS,40.1234567,-4.0000000,3.0,72.0,,600.0" in l); assertEquals("1000,1C,01", l[0])
+        d.frame(200_000, "A1", "12-00"); d.flush(101_000); assertEquals("every 5 s", l.size, f.readLines().size); d.flush(105_000); assertEquals(l.size + 1, f.readLines().size)
+        free = 1; d.frame(300_000, "A1", "12-01"); d.flush(200_000); free = 9_000_000_000L; d.flush(300_000); assertEquals(l.size + 1, f.readLines().size)
+    }
+
     // ---- Which GPS is better ----
     /** North at a changing speed, a fix a second: [late] s behind, [noise] m of scatter, [east] m of steady offset. */
     private fun drive(late: Int = 0, noise: Double = 0.0, east: Double = 0.0, gap: IntRange = IntRange.EMPTY, seconds: Int = 900): JSONObject {
