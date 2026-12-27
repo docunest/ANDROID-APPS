@@ -73,9 +73,16 @@ async function startVideo() {
   const stream = new MediaStream();
   video.srcObject = stream;
   p.ontrack = (e) => { stream.addTrack(e.track); video.play().catch(() => {}); };
+  let connected = false;
   p.onconnectionstatechange = () => {
     if (p !== pc) return;
-    if (p.connectionState === "failed") { msg.textContent = "Video couldn't connect: showing photos instead."; mode = "photo"; buttons(); startPhotos(); }
+    if (p.connectionState === "connected") connected = true;
+    if (p.connectionState === "failed" || p.connectionState === "disconnected" || p.connectionState === "closed") {
+      if (!connected) { msg.textContent = "Video couldn't connect: showing photos instead."; mode = "photo"; buttons(); startPhotos(); return; }
+      // a dropped call (or another phone took the camera): video again, not photos
+      msg.textContent = "Video dropped (another viewer, or Wi-Fi). Reconnecting…";
+      session = null; setTimeout(() => { if (p === pc && !document.hidden) startVideo(); }, 3000);
+    }
   };
   await p.setLocalDescription(await p.createOffer());
   await new Promise((done) => { if (p.iceGatheringState === "complete") return done(); const t = setTimeout(done, 1500);
