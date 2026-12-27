@@ -53,16 +53,23 @@ object ClaudeCar {
         if (running()) return true
         val uid = termuxUid(c) ?: return false.also { DebugLog.log("CLAUDE", "Termux isn't installed") }
         Root.run("mkdir -p $DIR", "chmod 777 $DIR", "rm -f $DIR/in", "mkfifo $DIR/in", "chmod 666 $DIR/in", ": > $DIR/out", "chmod 666 $DIR/out")
+        // Old copies may belong to root (written by hand, 2026-12-27): the app couldn't overwrite them, and Claude never started.
+        Root.run("rm -f $DIR/system.txt $DIR/bridge.sh")
         runCatching { File("$DIR/system.txt").writeText(SYSTEM); File("$DIR/bridge.sh").writeText(BRIDGE) }
-            .onFailure { Root.run("chmod 777 $DIR"); File("$DIR/system.txt").writeText(SYSTEM); File("$DIR/bridge.sh").writeText(BRIDGE) }
+            .onFailure { return false.also { _ -> DebugLog.log("CLAUDE", "couldn't write its start files: ${it.message}") } }
+        // Claude runs as Termux's user: it must be able to read them (the app writes them private, 2026-12-27).
+        Root.run("chmod 644 $DIR/system.txt $DIR/bridge.sh")
         val env = "HOME=$TX/home PREFIX=$TX/usr PATH=$TX/usr/bin TMPDIR=$TX/usr/tmp LANG=en_US.UTF-8 LD_PRELOAD=$TX/usr/lib/libtermux-exec.so DISABLE_AUTOUPDATER=1"
         val ok = Root.run("trap '' HUP; (setsid su $uid /system/bin/env -i $env $TX/usr/bin/bash $DIR/bridge.sh </dev/null >/dev/null 2>&1 &); sleep 0.3")
-        DebugLog.log("CLAUDE", "resident Claude ${if (ok) "started" else "couldn't start"} (${SystemClock.elapsedRealtime() / 1000} s after power-on)")
-        return ok
+        // Really up? (Before, "started" was logged while bash couldn't even read its script.)
+        val up = ok && (1..10).any { Thread.sleep(500); running() }
+        DebugLog.log("CLAUDE", "resident Claude ${if (up) "started" else "couldn't start" + (Root.output("tail -c 300 $DIR/err; true")?.trim()?.takeIf { it.isNotEmpty() }?.let { ": $it" } ?: "")} (${SystemClock.elapsedRealtime() / 1000} s after power-on)")
+        return up
     }
 
     /** 1 min after power-on (Upkeep), if Claude is installed. */
-    fun startLate(c: Context) { if (installed(c)) start(c) else DebugLog.log("CLAUDE", "not installed on the unit: not started") }
+    fun startLate(c: Context) = runCatching { if (installed(c)) start(c) else DebugLog.log("CLAUDE", "not installed on the unit: not started") }
+        .onFailure { DebugLog.log("CLAUDE", "start failed: ${it.javaClass.simpleName} ${it.message}") }
 
     // ---------- Asking ----------
     /** A typed or ready-made prompt ("index now", …). [ctx]: what the page knows (rig, page). Returns at once; the panel polls. */
