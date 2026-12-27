@@ -2,125 +2,302 @@
   "_readme": "The Tests page's list (Tests.kt, dock/home/TESTS.md). Chats add or change tests here instead of one-off remote commands. Fields: id, name, group, about, ask (the question the Claude session reading the data answers), minutes, every (s between samples), tags (Car home log tags; screen-side tags like RADIO work too), sinceBoot, once/sample/end (root shell commands), logcat (grep -iE pattern), action (btkick | reboot), active (changes something: not in Run all).",
   "tests": [
     {
-      "id": "boot", "name": "Last boot", "group": "Start", "minutes": 0, "sinceBoot": true,
+      "id": "boot",
+      "name": "Last boot",
+      "group": "Start",
+      "minutes": 0,
+      "sinceBoot": true,
       "about": "Reads this power-on's boot report: no waiting",
       "ask": "How long did this power-on take until Waze's map showed, which steps were slowest, and did anything wait over 200 ms or fail? Compare with the targets: Android ready ~17 s, Waze map ~28-30 s.",
-      "tags": ["BOOT", "WAIT", "ZONE", "EMBED", "LOAD", "CRASH"],
-      "once": ["cat /proc/uptime", "getprop persist.sys.boot.reason.history | head -3"]
+      "tags": [
+        "BOOT",
+        "WAIT",
+        "ZONE",
+        "EMBED",
+        "LOAD",
+        "CRASH"
+      ],
+      "once": [
+        "cat /proc/uptime",
+        "getprop persist.sys.boot.reason.history | head -3"
+      ]
     },
     {
-      "id": "reboot", "name": "Boot test (reboots)", "group": "Start", "minutes": 0, "action": "reboot", "active": true,
+      "id": "reboot",
+      "name": "Boot test (reboots)",
+      "group": "Start",
+      "minutes": 0,
+      "action": "reboot",
+      "active": true,
       "about": "Restarts the unit (only when parked) and writes up the boot when it's back. Needs the Boot report switch on",
       "ask": "Did the reboot happen?"
     },
     {
-      "id": "gps", "name": "GPS", "group": "Position", "minutes": 3, "every": 10,
-      "about": "Fix, satellites, accuracy and jumps for 3 minutes",
+      "id": "gps",
+      "name": "GPS",
+      "group": "Position",
+      "minutes": 3,
+      "every": 10,
+      "about": "Accuracy, satellites and signal (C/N0) of every fix for 3 minutes",
       "ask": "Does the GPS have a steady fix? How many satellites, what accuracy, any drops or jumps, and how old is the last fix?",
-      "tags": ["GPS", "AUTO", "PARK"],
-      "sample": ["dumpsys location | grep -iE 'gps|last location|satell' | head -12"],
-      "logcat": "GnssLocationProvider|LocSvc|gnss"
+      "tags": [
+        "GPS",
+        "AUTO",
+        "PARK"
+      ],
+      "sample": [
+        "dumpsys location | grep -iE 'last location' | grep -i gps | head -2 | cut -c1-200"
+      ],
+      "logcat": "fang,REPORT_LOCATION"
     },
     {
-      "id": "gpsvs", "name": "Unit's GPS or the BMW's", "group": "Position", "minutes": 3, "every": 30,
+      "id": "gpsvs",
+      "name": "Unit's GPS or the BMW's",
+      "group": "Position",
+      "minutes": 3,
+      "every": 30,
       "about": "Scores of both GPS receivers. Choose the GPS on the GPS page; Compare there records both paths",
       "ask": "Which GPS is better: time to the first position, gaps, match with the car's speed, delay, distance beside the route, jitter? Does the BMW's arrive at all, and what did the backup do (takeovers, how far off at the end)?",
-      "tags": ["BACKUP", "CARAPP"],
-      "once": ["tail -n 10 /data/data/com.docunest.dock.home/files/core/gps-scores.jsonl", "grep -E 'gpsNow|gpsSource' /data/data/com.docunest.dock.home/shared_prefs/*.xml"]
+      "tags": [
+        "BACKUP",
+        "CARAPP"
+      ],
+      "once": [
+        "tail -n 10 /data/data/com.docunest.dock.home/files/core/gps-scores.jsonl",
+        "grep -E 'gpsNow|gpsSource' /data/data/com.docunest.dock.home/shared_prefs/*.xml"
+      ]
     },
     {
-      "id": "relay", "name": "Raw car data without delay", "group": "Position", "minutes": 2, "every": 10, "action": "relay", "active": true,
+      "id": "relay",
+      "name": "Raw car data without delay",
+      "group": "Position",
+      "minutes": 2,
+      "every": 10,
+      "action": "relay",
+      "active": true,
       "about": "Only parked, handbrake on, engine running. Takes KSW's place at the car's port for 1 minute; wheel buttons and car readings stop for some seconds. Don't drive off before it says recorded",
       "ask": "How many raw messages a second came (the car sends about 430; KSW's own way gives 50)? Does 328 keep pace with real time, did A1 10/12/19 go on meanwhile and afterwards, how long after the stop did raw end, was the port given back (worker ended with 0)? If so the relay can run on every drive: BMW GPS, real temperatures.",
-      "tags": ["CARAPP", "BACKUP", "KEY"],
-      "sample": ["tail -n 4 /data/local/tmp/canrelay.log", "content call --uri content://com.docunest.dock.home.core --method car --arg live | grep -oE '\"(live|late|speed|rpm|coolant|oil|measured|handbrake|car)\":[^,}]*' | tr '\\n' ' '"],
-      "end": ["cat /data/local/tmp/canrelay.log", "mount | grep -c /dev/tty", "pidof com.wits.pms", "F=$(ls -t /data/data/com.docunest.dock.home/files/core/drives/* | head -1); grep -c A1,1D- $F; grep A1,1D-00-00-03-28 $F | tail -n 5; grep -oE 'A1,1D-00-00-.{5}' $F | sort | uniq -c | wc -l; grep -E 'A1,(10|12|19)' $F | tail -n 5"]
+      "tags": [
+        "CARAPP",
+        "BACKUP",
+        "KEY"
+      ],
+      "sample": [
+        "tail -n 4 /data/local/tmp/canrelay.log",
+        "content call --uri content://com.docunest.dock.home.core --method car --arg live | grep -oE '\"(live|late|speed|rpm|coolant|oil|measured|handbrake|car)\":[^,}]*' | tr '\\n' ' '"
+      ],
+      "end": [
+        "cat /data/local/tmp/canrelay.log",
+        "mount | grep -c /dev/tty",
+        "pidof com.wits.pms",
+        "F=$(ls -t /data/data/com.docunest.dock.home/files/core/drives/* | head -1); grep -c A1,1D- $F; grep A1,1D-00-00-03-28 $F | tail -n 5; grep -oE 'A1,1D-00-00-.{5}' $F | sort | uniq -c | wc -l; grep -E 'A1,(10|12|19)' $F | tail -n 5"
+      ]
     },
     {
-      "id": "drives", "name": "Drive recorder", "group": "Position", "minutes": 0,
+      "id": "drives",
+      "name": "Drive recorder",
+      "group": "Position",
+      "minutes": 0,
       "about": "Sizes of the recorded drives and what the car sent in the last one (positions stay on the unit)",
       "ask": "Is the drive recorder writing? Which message types and values came in the last drive, and which codes in CarCodes.kt do they confirm or correct?",
-      "tags": ["CARAPP"],
-      "once": ["ls -la /data/data/com.docunest.dock.home/files/core/drives | tail -n 20", "F=$(ls -t /data/data/com.docunest.dock.home/files/core/drives/* | head -1); grep -v GPS $F | cut -d, -f2,3 | cut -c1-5 | sort | uniq -c; grep -v GPS $F | tail -n 150"]
+      "tags": [
+        "CARAPP"
+      ],
+      "once": [
+        "ls -la /data/data/com.docunest.dock.home/files/core/drives | tail -n 20",
+        "F=$(ls -t /data/data/com.docunest.dock.home/files/core/drives/* | head -1); grep -v GPS $F | cut -d, -f2,3 | cut -c1-5 | sort | uniq -c; grep -v GPS $F | tail -n 150"
+      ]
     },
     {
-      "id": "wifi", "name": "Wi-Fi and internet", "group": "Connection", "minutes": 3, "every": 15,
+      "id": "wifi",
+      "name": "Wi-Fi and internet",
+      "group": "Connection",
+      "minutes": 3,
+      "every": 15,
       "about": "Signal, speed, drops and how long pages take",
       "ask": "Is the Wi-Fi and internet good enough for Waze and radio? Signal (dBm), link speed, ping, failed checks and drops, with numbers.",
-      "tags": ["WIFI", "NET"],
-      "sample": ["dumpsys wifi | grep -m1 mWifiInfo | cut -c1-300", "ping -c 3 -W 2 8.8.8.8 | tail -2", "/system/bin/curl -s -o /dev/null -m 6 --capath /system/etc/security/cacerts -w 'http %{http_code} in %{time_total} s' https://www.google.com/generate_204"]
+      "tags": [
+        "WIFI",
+        "NET"
+      ],
+      "sample": [
+        "dumpsys wifi | grep -m1 mWifiInfo | cut -c1-300",
+        "ping -c 3 -W 2 8.8.8.8 | tail -2",
+        "/system/bin/curl -s -o /dev/null -m 6 --capath /system/etc/security/cacerts -w 'http %{http_code} in %{time_total} s' https://www.google.com/generate_204"
+      ]
     },
     {
-      "id": "bt", "name": "Bluetooth and phone", "group": "Connection", "minutes": 2, "every": 20,
-      "about": "Is the phone on Bluetooth (it wakes the hotspot)?",
+      "id": "bt",
+      "name": "Bluetooth and phone",
+      "group": "Connection",
+      "minutes": 2,
+      "every": 20,
+      "about": "Is the phone on Bluetooth (the Goodocom module: it wakes the hotspot)?",
       "ask": "Is the phone connected over Bluetooth, does it stay connected, and would the hotspot wake-up work right now?",
-      "tags": ["BT"],
-      "sample": ["dumpsys bluetooth_manager | grep -iE '^  state|enabled|ConnectionState|name:' | head -10"]
+      "tags": [
+        "BT"
+      ],
+      "sample": [
+        "content call --uri content://com.docunest.dock.home.core --method status | grep -oE '(btModule|btPhone|btPaused|kicking|kickNotBack|kickWaiting)=[a-z0-9]*' | tr '\\n' ' '"
+      ]
     },
     {
-      "id": "btkick", "name": "Hotspot wake-up", "group": "Connection", "minutes": 1.5, "every": 10, "action": "btkick", "active": true,
+      "id": "btkick",
+      "name": "Hotspot wake-up",
+      "group": "Connection",
+      "minutes": 1.5,
+      "every": 10,
+      "action": "btkick",
+      "active": true,
       "about": "Switches Bluetooth off and on to wake the phone's hotspot, then times how long until internet works",
       "ask": "Did the Bluetooth kick bring the phone and the hotspot back, and how many seconds did each take?",
-      "tags": ["BT", "WIFI", "NET"],
-      "sample": ["dumpsys wifi | grep -m1 mWifiInfo | cut -c1-200"]
+      "tags": [
+        "BT",
+        "WIFI",
+        "NET"
+      ],
+      "sample": [
+        "dumpsys wifi | grep -m1 mWifiInfo | cut -c1-200"
+      ]
     },
     {
-      "id": "radio", "name": "Radio stream", "group": "Sound", "minutes": 2, "every": 15,
-      "about": "Start a station first. Buffering, quality and drops",
+      "id": "radio",
+      "name": "Radio stream",
+      "group": "Sound",
+      "minutes": 2,
+      "every": 15,
+      "about": "Start a station first (it says so when nothing played). Buffering, quality and drops",
       "ask": "Does the radio stream play steadily? Bitrate/quality, how long it took to start, any buffering or reconnects. If nothing was playing, say so.",
-      "tags": ["RADIO", "SOUND"],
-      "sample": ["dumpsys media_session | grep -iE 'state=|package=' | head -6", "dumpsys audio | grep -iE 'STREAM_MUSIC|player piid' | head -6"],
+      "tags": [
+        "RADIO",
+        "SOUND"
+      ],
+      "sample": [
+        "dumpsys media_session | grep -iE 'state=|package=' | head -6",
+        "dumpsys audio | grep -iE 'STREAM_MUSIC|player piid' | head -6"
+      ],
       "logcat": "ExoPlayer|MediaCodec.*(error|fail)|AudioTrack.*(underrun|error)"
     },
     {
-      "id": "sound", "name": "Sound path", "group": "Sound", "minutes": 1, "every": 20,
+      "id": "sound",
+      "name": "Sound path",
+      "group": "Sound",
+      "minutes": 1,
+      "every": 20,
       "about": "Volumes, output device and who holds the sound",
       "ask": "Where does the sound go, what are the volumes, is anything muted or ducking, and which app holds audio focus?",
-      "tags": ["SOUND", "RADIO", "KEY"],
-      "sample": ["dumpsys audio | grep -iE 'muted|STREAM_MUSIC|STREAM_NAVIGATION|Devices:|focus' | head -20"]
+      "tags": [
+        "SOUND",
+        "RADIO",
+        "KEY"
+      ],
+      "sample": [
+        "dumpsys audio | grep -iE 'muted|STREAM_MUSIC|STREAM_NAVIGATION|Devices:|focus' | head -20"
+      ]
     },
     {
-      "id": "waze", "name": "Waze", "group": "Navigation", "minutes": 2, "every": 15,
+      "id": "waze",
+      "name": "Waze",
+      "group": "Navigation",
+      "minutes": 2,
+      "every": 15,
       "about": "Waze's window, route, CPU and memory",
       "ask": "Is Waze running well on the map area: is it on top, guiding a route, how much CPU and memory does it use, any restarts or errors?",
-      "tags": ["ZONE", "EMBED", "NAV", "TRIP"],
-      "sample": ["dumpsys activity activities | grep -E 'mResumedActivity|displayId=' | head -6", "top -b -n 1 -m 40 -o PID,%CPU,RES,NAME | grep -iE 'waze|PID'"],
+      "tags": [
+        "ZONE",
+        "EMBED",
+        "NAV",
+        "TRIP"
+      ],
+      "sample": [
+        "dumpsys activity activities | grep -E 'mResumedActivity|displayId=' | head -6",
+        "top -b -n 2 -d 1 -m 80 -s 2 -o PID,%CPU,RES,NAME | grep -E 'waze' | tail -1"
+      ],
       "logcat": "com.waze.*(Exception|ANR|crash)|ActivityManager.*waze"
     },
     {
-      "id": "cpu", "name": "CPU and heat", "group": "System", "minutes": 3, "every": 15,
+      "id": "cpu",
+      "name": "CPU and heat",
+      "group": "System",
+      "minutes": 3,
+      "every": 15,
       "about": "Who uses the CPU and how hot the unit gets",
       "ask": "Which apps use the most CPU, is any app misbehaving, and how hot does the unit get (degrees)? Is it slowing down from heat?",
-      "tags": ["LOAD"],
-      "sample": ["top -b -n 1 -m 8 -o PID,%CPU,RES,NAME | tail -9", "for z in /sys/class/thermal/thermal_zone*; do echo \"$(cat $z/type) $(cat $z/temp)\"; done | sort -k2 -n | tail -4", "cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq | sort | uniq -c"]
+      "tags": [
+        "LOAD"
+      ],
+      "sample": [
+        "top -b -n 2 -d 1 -m 8 -s 2 -o PID,%CPU,RES,NAME | tail -8",
+        "for z in /sys/class/thermal/thermal_zone*; do echo \"$(cat $z/type) $(cat $z/temp)\"; done | sort -k2 -n | tail -4",
+        "cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq | sort | uniq -c"
+      ]
     },
     {
-      "id": "memory", "name": "Memory and storage", "group": "System", "minutes": 0.5, "every": 20,
+      "id": "memory",
+      "name": "Memory and storage",
+      "group": "System",
+      "minutes": 0.5,
+      "every": 20,
       "about": "Free memory, biggest apps, free space",
       "ask": "Is there enough free memory and storage? Which apps use the most memory, and is anything close to running out?",
-      "tags": ["LOAD"],
-      "once": ["head -5 /proc/meminfo", "df -h /data /sdcard | tail -2", "dumpsys meminfo | grep -A12 'Total PSS by process' | head -14"]
+      "tags": [
+        "LOAD"
+      ],
+      "once": [
+        "head -5 /proc/meminfo",
+        "df -h /data /sdcard | tail -2",
+        "dumpsys meminfo | grep -A12 'Total PSS by process' | head -14"
+      ]
     },
     {
-      "id": "clock", "name": "Clock", "group": "System", "minutes": 0, "sinceBoot": true,
+      "id": "clock",
+      "name": "Clock",
+      "group": "System",
+      "minutes": 0,
+      "sinceBoot": true,
       "about": "Was the time right after power-on, and how was it set?",
       "ask": "Is the unit's clock right now, how was it set after this power-on (saved time, GPS, internet), and how long was it wrong?",
-      "tags": ["CLOCK", "BOOT"],
-      "once": ["date", "getprop persist.sys.timezone", "cat /sys/class/rtc/rtc0/since_epoch", "settings get global auto_time"]
+      "tags": [
+        "APP",
+        "BOOT"
+      ],
+      "once": [
+        "date",
+        "date +%s",
+        "getprop persist.sys.timezone",
+        "settings get global auto_time",
+        "ls -la --full-time /data/data/com.docunest.dock.home/files/core/drives | tail -3"
+      ]
     },
     {
-      "id": "crashes", "name": "Crashes and errors", "group": "System", "minutes": 0, "sinceBoot": true,
+      "id": "crashes",
+      "name": "Crashes and errors",
+      "group": "System",
+      "minutes": 0,
+      "sinceBoot": true,
       "about": "Every crash, freeze and app restart since power-on",
       "ask": "Did any app crash, freeze (ANR) or restart since power-on? Which, how often, and is any of it Car home's fault?",
-      "tags": ["CRASH", "ROOT"],
+      "tags": [
+        "CRASH",
+        "ROOT"
+      ],
       "logcat": "FATAL EXCEPTION|ANR in|has died|Force finishing|am_crash|lowmemorykiller"
     },
     {
-      "id": "claude", "name": "Claude on the unit", "group": "System", "minutes": 0,
+      "id": "claude",
+      "name": "Claude on the unit",
+      "group": "System",
+      "minutes": 0,
       "about": "Is Claude installed, logged in and quick?",
       "ask": "Is Claude on the unit installed, running and answering? How long did recent answers take?",
-      "tags": ["CLAUDE"],
-      "once": ["echo resident Claudes running: $(pgrep -f '[c]laude/bridge.sh' | wc -l), should be 1", "ls -la /data/data/com.termux/files/home/.claude/.credentials.json 2>&1 | cut -c1-60", "tail -c 600 /data/local/tmp/claude/err 2>/dev/null"]
+      "tags": [
+        "CLAUDE"
+      ],
+      "once": [
+        "echo resident Claudes running: $(pgrep -f '[c]laude/bridge.sh' | wc -l), should be 1",
+        "ls -la /data/data/com.termux/files/home/.claude/.credentials.json 2>&1 | cut -c1-60",
+        "tail -c 600 /data/local/tmp/claude/err 2>/dev/null"
+      ]
     }
   ]
 }
