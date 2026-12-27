@@ -45,7 +45,8 @@ object ClaudeCar {
 
     fun installed(c: Context) = termuxUid(c) != null && Root.output("[ -x $TX/usr/bin/claude ] && echo y; true")?.trim() == "y"
 
-    fun running() = Root.output("pgrep -f 'input-format stream-json' >/dev/null && echo y; true")?.trim() == "y"
+    /** "[i]nput": the pattern doesn't match the shell running pgrep itself (it always said "running", 2026-12-27). */
+    fun running() = Root.output("pgrep -f '[i]nput-format stream-json' >/dev/null && echo y; true")?.trim() == "y"
 
     /** Starts the resident Claude (detached, as Termux's user). Idempotent. Background thread. */
     fun start(c: Context): Boolean {
@@ -61,7 +62,7 @@ object ClaudeCar {
     }
 
     /** 1 min after power-on (Upkeep), if Claude is installed. */
-    fun startLate(c: Context) { if (installed(c)) start(c) }
+    fun startLate(c: Context) { if (installed(c)) start(c) else DebugLog.log("CLAUDE", "not installed on the unit: not started") }
 
     // ---------- Asking ----------
     /** A typed or ready-made prompt ("index now", …). [ctx]: what the page knows (rig, page). Returns at once; the panel polls. */
