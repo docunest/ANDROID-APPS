@@ -73,6 +73,7 @@ adb logcat -d | grep -cE "car clock|car's clock" | sed 's/^/clock lines in the l
 
 adb logcat -d | grep -E "CARAPP|BACKUP|AndroidRuntime" | tail -60 > carapp.txt
 sh_ "tail -c 200000 /data/data/$H/files/core/debug/* 2>/dev/null | grep -E 'CARAPP|BACKUP|car clock|car.s clock'" | tail -60 | tee -a carapp.txt
+echo "--- crashes in Java"; adb logcat -b crash -d | grep -A25 "FATAL EXCEPTION" | cut -c1-240 | head -70; sh_ "grep -h ' CRASH ' /data/data/$H/files/core/debug/*" | tail -40
 echo "--- native crashes of Car home"; adb logcat -b crash -d | grep -A40 ">>> $H" | grep -E "Abort message|name:|#[0-9]" | cut -c1-220 | head -40
 adb logcat -d | grep -E " (E|F|W) .*(chromium|cr_|EGL|GLES|emuglGL|OpenGLRenderer|Gralloc)" | grep -v "CONSOLE" | tail -25 | cut -c1-220; echo ---
 adb logcat -b crash -d | grep -q "Process: $H"; [ $? != 0 ]; check "no crashes" $?

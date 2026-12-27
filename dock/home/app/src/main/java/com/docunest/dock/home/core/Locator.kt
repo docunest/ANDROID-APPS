@@ -57,7 +57,14 @@ object Locator {
                 cancels += { signal.cancel() }
                 lm.getCurrentLocation(p, signal, context.mainExecutor) { loc -> if (loc != null) finish(loc) }
             } else {
-                val listener = LocationListener { loc -> finish(loc) }
+                // Not a lambda: Android 10 calls the other methods too when GPS goes off or on, and a lambda doesn't have them (it crashed).
+                val listener = object : LocationListener {
+                    override fun onLocationChanged(location: Location) = finish(location)
+                    override fun onProviderEnabled(provider: String) {}
+                    override fun onProviderDisabled(provider: String) {}
+                    @Deprecated("Called on Android 10 and older only")
+                    override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+                }
                 cancels += { lm.removeUpdates(listener) }
                 @Suppress("DEPRECATION")
                 lm.requestSingleUpdate(p, listener, Looper.getMainLooper())
