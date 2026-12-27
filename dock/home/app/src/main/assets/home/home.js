@@ -127,7 +127,9 @@ function pickRail(name) {
 
 // ---------- Priority slider and the drag handle (SPEC §3) ----------
 var SPLITS = [['Map only', 1800], ['Map first', 1200], ['Even', 880], ['Second first', 560], ['Second biggest', 400]];
-function curW() { return S.priW != null ? clampW(S.priW) : SPLITS[S.split][1]; }
+/** The unit shows 2 pixels for 3 of ours: a zone that starts between two pixels has blurry text (2026-12-27). So sizes in threes. */
+function whole(w) { return Math.round(w / 3) * 3; }
+function curW() { return S.priW != null ? clampW(S.priW) : whole(SPLITS[S.split][1]); }
 function activeStop() {
   if (S.priW == null) return S.split;
   var best = 0, bd = 1e9; SPLITS.forEach(function (x, i) { var d = Math.abs(x[1] - S.priW); if (d < bd) { bd = d; best = i; } }); return best;
@@ -135,7 +137,7 @@ function activeStop() {
 /** Fixed steps of about 1 cm on the car's screen: Waze gets a new size only when a step is passed (owner, 2026-12-22).
     Up to 1200 the status bar still fits beside the map; pulled well past that = map only. */
 var STEP = 80;
-function clampW(w) { return w > 1420 ? 1800 : Math.max(400, Math.min(1200, Math.round(w / STEP) * STEP)); }
+function clampW(w) { return w > 1420 ? 1800 : whole(Math.max(400, Math.min(1200, Math.round(w / STEP) * STEP))); }
 
 var drag = null;
 /** Tap sizes: the smallest where Waze still shows the turn, its distance, street and the one after (measured), and the largest with the status bar beside it. */
@@ -176,7 +178,7 @@ function layout(send) {
   $('mapOnlyBar').style.display = mapOnly || (drag && drag.id === 'gripB') ? 'flex' : 'none';
   $('priHole').style.height = mapOnly ? 'calc(100% - 88px)' : '100%';
   // The app window: the whole zone (minus the clock strip in Map only).
-  var x0 = LEFT, y0 = 16, x1 = x0 + w, y1 = 720 - 16 - (mapOnly ? 88 : 0);
+  var x0 = LEFT, y0 = 15, x1 = x0 + w, y1 = 720 - 15 - (mapOnly ? 88 : 0);
   var bg = { bgT: [0, 0, 1920, y0], bgB: [0, y1, 1920, 720], bgL: [0, y0, x0, y1], bgR: [x1, y0, 1920, y1] };
   Object.keys(bg).forEach(function (k) { var r = bg[k], el = $(k); el.style.left = r[0] + 'px'; el.style.top = r[1] + 'px'; el.style.width = (r[2] - r[0]) + 'px'; el.style.height = (r[3] - r[1]) + 'px'; el.style.backgroundPosition = (-r[0]) + 'px ' + (-r[1]) + 'px'; });
   if (send !== false) sendZone();

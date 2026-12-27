@@ -10,7 +10,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent}
 button{font-family:inherit;cursor:pointer;color:#E6ECF3;outline:none}
 button:disabled{opacity:.4;cursor:default}
 #stage{position:absolute;left:0;top:0;width:1920px;height:720px;transform-origin:0 0}
-#home{width:1920px;height:720px;box-sizing:border-box;padding:16px 16px 16px 0;font-family:'Barlow',system-ui,sans-serif;color:#E6ECF3;display:flex;gap:16px;overflow:hidden;position:relative}
+#home{width:1920px;height:720px;box-sizing:border-box;padding:15px 16px 15px 0;font-family:'Barlow',system-ui,sans-serif;color:#E6ECF3;display:flex;gap:16px;overflow:hidden;position:relative}
 /* The page's ground, cut around the primary app's window (positioned by home.js). */
 .bg{position:absolute;z-index:0;background:radial-gradient(120% 90% at 50% -10%,#0E1622 0%,#04060A 60%) no-repeat;background-size:1920px 720px}
 #rail,#primary,#second{position:relative;z-index:1}
@@ -144,7 +144,7 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .bar{height:10px;border-radius:5px;background:rgba(255,255,255,0.1)}
 .bar div{height:10px;border-radius:5px;background:#2E8BFF;width:0}
 
-.panel{position:absolute;left:0;right:0;top:96px;bottom:0;box-sizing:border-box;padding:14px;background:#0B1017;display:none;z-index:2}
+.panel{position:absolute;left:0;right:0;top:96px;bottom:0;box-sizing:border-box;padding:15px 14px;background:#0B1017;display:none;z-index:2}
 .stops{display:flex;align-items:center;height:56px;padding:0 6px;border-radius:28px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12)}
 .stop{width:52px;height:56px;border:none;background:transparent;display:flex;align-items:center;justify-content:center;padding:0}
 .stop span{width:12px;height:12px;border-radius:14px;background:rgba(255,255,255,0.4)}
