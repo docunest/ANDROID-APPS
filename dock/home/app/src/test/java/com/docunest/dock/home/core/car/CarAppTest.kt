@@ -183,7 +183,7 @@ class CarAppTest {
     @Test fun `drive recorder - as it came, repeats thinned, stops when the disk is nearly full`() {
         val dir = java.nio.file.Files.createTempDirectory("drv").toFile(); var free = 9_000_000_000L; val d = DriveLog(dir) { free }
         for (i in 0..24) { d.frame(1000L + i * 1000, "1C", "01"); d.frame(1000L + i * 1000, "A1", "19-0$i"); d.frame(1000L + i * 1000, "A1", "10-08-00") }
-        d.frame(1500, "A1", "1D-00-00-03-4A-01"); d.frame(1501, "A1", "1D-00-00-03-28-01"); d.frame(1502, "A1", "1D-00-00-03-4A-01")
+        d.frame(1500, "A1", "1D-00-00-03-4A-01"); d.frame(1501, "A1", "1D-00-00-03-28-01"); d.frame(1502, "A1", "1D-00-00-03-4A-01"); d.frame(1900, "A1", "1D-00-00-03-4A-02")
         d.gps(5000, 40.1234567, -4.0, 3f, 72.04, null, 600.0); d.gps(5000, 40.1234567, -4.0, 3f, 72.0, null, 600.0)
         d.flush(100_000); val f = dir.listFiles()!!.single(); val l = f.readLines()
         assertEquals("25 changing, 3 of each repeat, 2 raw, 1 position", 25 + 3 + 3 + 2 + 1, l.size)

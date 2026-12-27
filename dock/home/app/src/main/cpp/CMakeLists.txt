@@ -31,3 +31,8 @@ set_source_files_properties(${L}/crypto.c PROPERTIES COMPILE_DEFINITIONS "pk_to_
 target_compile_options(cast PRIVATE -O2 -w -fvisibility=hidden)
 target_link_libraries(cast PRIVATE plist boringssl::crypto_static log)
 target_link_options(cast PRIVATE -Wl,--gc-sections -Wl,-z,max-page-size=16384)
+
+# The raw car data relay (dock/canrelay): a program, not a library; the name makes it part of the APK. Run as root by core/Relay.kt.
+add_executable(canrelay ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../canrelay/canrelay.c)
+target_compile_options(canrelay PRIVATE -O2 -w)
+set_target_properties(canrelay PROPERTIES PREFIX "lib" SUFFIX ".so")

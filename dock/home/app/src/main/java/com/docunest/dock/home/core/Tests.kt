@@ -171,6 +171,7 @@ object Tests {
 
     /** What a test that changes something does at its start. */
     private fun act(c: Context, action: String): String = when (action) {
+        "relay" -> Relay.start(c, 60)
         "btkick" -> if (GocBt.present()) GocBt.kick() else BtKick.kick()
         "reboot" -> {
             val speed = (Locator.last?.speed ?: 0f) * 3.6f

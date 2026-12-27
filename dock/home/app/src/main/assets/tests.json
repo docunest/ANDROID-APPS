@@ -29,6 +29,14 @@
       "once": ["tail -n 10 /data/data/com.docunest.dock.home/files/core/gps-scores.jsonl", "grep -E 'gpsNow|gpsSource' /data/data/com.docunest.dock.home/shared_prefs/*.xml"]
     },
     {
+      "id": "relay", "name": "Raw car data without delay", "group": "Position", "minutes": 2, "every": 10, "action": "relay", "active": true,
+      "about": "Only parked, handbrake on, engine running. Takes KSW's place at the car's port for 1 minute; wheel buttons and car readings stop for some seconds. Don't drive off before it says recorded",
+      "ask": "How many raw messages a second came (the car sends about 430; KSW's own way gives 50)? Does 328 keep pace with real time, did A1 10/12/19 go on meanwhile and afterwards, how long after the stop did raw end, was the port given back (worker ended with 0)? If so the relay can run on every drive: BMW GPS, real temperatures.",
+      "tags": ["CARAPP", "BACKUP", "KEY"],
+      "sample": ["tail -n 4 /data/local/tmp/canrelay.log", "content call --uri content://com.docunest.dock.home.core --method car --arg live | grep -oE '\"(live|late|speed|rpm|coolant|oil|measured|handbrake|car)\":[^,}]*' | tr '\\n' ' '"],
+      "end": ["cat /data/local/tmp/canrelay.log", "mount | grep -c /dev/tty", "pidof com.wits.pms", "F=$(ls -t /data/data/com.docunest.dock.home/files/core/drives/* | head -1); grep -c A1,1D- $F; grep A1,1D-00-00-03-28 $F | tail -n 5; grep -oE 'A1,1D-00-00-.{5}' $F | sort | uniq -c | wc -l; grep -E 'A1,(10|12|19)' $F | tail -n 5"]
+    },
+    {
       "id": "drives", "name": "Drive recorder", "group": "Position", "minutes": 0,
       "about": "Sizes of the recorded drives and what the car sent in the last one (positions stay on the unit)",
       "ask": "Is the drive recorder writing? Which message types and values came in the last drive, and which codes in CarCodes.kt do they confirm or correct?",

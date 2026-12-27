@@ -20,7 +20,8 @@ class DriveLog(private val dir: File, private val free: () -> Long) {
         // Several kinds share type A1: the first byte tells them apart; raw ones (1D) also by their ID.
         val key = type + data.take(if (type == "A1" && data.startsWith("1D")) 14 else 2)
         val l = last[key]
-        if (l != null && l.first == data && t - l.second in 0..REPEAT_MS) return
+        // Raw messages come 400 a second: one a second of each kind is enough to work out what it means.
+        if (l != null && (l.first == data && t - l.second in 0..REPEAT_MS || key.length > 4 && t - l.second in 0 until RAW_MS)) return
         last[key] = data to t
         add(t, "$type,$data")
     }
@@ -48,5 +49,5 @@ class DriveLog(private val dir: File, private val free: () -> Long) {
         f.appendText(buf.toString()); buf.setLength(0)
     }
 
-    companion object { const val REPEAT_MS = 10_000L; const val SAVE_MS = 5_000L; const val MIN_FREE = 500_000_000L }
+    companion object { const val REPEAT_MS = 10_000L; const val RAW_MS = 1_000L; const val SAVE_MS = 5_000L; const val MIN_FREE = 500_000_000L }
 }

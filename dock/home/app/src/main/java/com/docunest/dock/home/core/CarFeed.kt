@@ -88,6 +88,7 @@ object CarFeed {
             kmFill = p.getFloat("kmFill", 0f).toDouble(); estFill = p.getFloat("estFill", 0f).toDouble()
         }
         McuKeys.start(app)
+        Relay.follow()
         McuKeys.carListener = { t, d, at -> frame(t, d, at) }
         worker.post(object : Runnable { override fun run() { runCatching { tick() }.onFailure { DebugLog.change("CARAPP", "error", "$it") }; worker.postDelayed(this, 1000) } })
     }
@@ -98,7 +99,21 @@ object CarFeed {
     private fun bookFile() = File(app.coreFiles, "fuel.json")
 
     /** The recorder's backlog is running: everything from the controller comes minutes late. */
-    fun late(now: Long = SystemClock.elapsedRealtime()) = rawAt > 0 && now - rawAt < 5_000 && !rawClock.live(now)
+    fun late(now: Long = SystemClock.elapsedRealtime()) = !Relay.on && rawAt > 0 && now - rawAt < 5_000 && !rawClock.live(now)
+
+    /** One raw message from [Relay], on time. */
+    fun raw(line: String) = frame("A1", line, System.currentTimeMillis())
+
+    /** Null = standing with the handbrake on; the engine may run. */
+    fun moving(): String? {
+        val now = SystemClock.elapsedRealtime(); val d = drive
+        return when {
+            body.handbrake(now) == null -> "the car hasn't said yet that the handbrake is on"
+            body.handbrake(now) == false -> "the handbrake is off"
+            d != null && !asleep && d.speed > 0 || (GpsWatch.lastFix?.speed ?: 0f) > 1.5f && now - GpsWatch.lastFixAt < 4_000 -> "the car is moving"
+            else -> null
+        }
+    }
 
     private fun frame(type: String, data: String, loggedAt: Long) {
         val now = SystemClock.elapsedRealtime()
