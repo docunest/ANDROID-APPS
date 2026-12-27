@@ -21,6 +21,8 @@ class Explore(private val context: Context) {
     @Volatile private var checked: List<ExploreRule.Place> = runCatching { read(JSONObject(file.readText())) }.getOrDefault(emptyList())
     @Volatile var syncedAt = file.lastModified(); private set
     @Volatile private var tried = 0L
+    /** Claude on the unit has just saved places: fetch them now (at most every 30 s), not at the next half hour. */
+    @Volatile var wanted = false
     private var syncedNear: Pair<Double, Double>? = null
     private var syncedDest = ""
 
@@ -111,6 +113,7 @@ class Explore(private val context: Context) {
      */
     fun due(t: Trip2, open: Boolean): Boolean {
         val now = System.currentTimeMillis()
+        if (wanted && now - tried > 30_000L) return true
         if (now - tried < 60_000L) return false
         val moved = syncedNear?.let { Trip.distanceM(it.first, it.second, t.lat, t.lng) } ?: Double.MAX_VALUE
         return moved > 15_000 || syncedDest != destKey(t) || now - syncedAt > (if (open) 3 else if (t.speed > 5) 30 else 180) * 60_000L
@@ -120,6 +123,7 @@ class Explore(private val context: Context) {
     /** Tells MapPal where the car is and takes home what's checked around. Blocking. */
     fun sync(url: String, token: String, device: String, t: Trip2) {
         tried = System.currentTimeMillis()
+        val had = wanted; wanted = false; var done = false
         val a = around(t); val missing = JSONArray(); var cc: String? = null
         for (tab in listOf("shopping", "snack", "pit")) near(tab, null, t, a).hits.forEach { h ->
             if (cc == null && !h.p.checked) cc = h.p.cc
@@ -139,8 +143,27 @@ class Explore(private val context: Context) {
             if (c.responseCode != 200) throw java.io.IOException("HTTP ${c.responseCode} ${c.errorStream?.bufferedReader()?.readText()?.take(200)}")
             val text = c.inputStream.bufferedReader().readText(); val l = read(JSONObject(text))
             val tmp = File(file.path + ".tmp"); tmp.writeText(text); tmp.renameTo(file)
-            checked = l; syncedAt = System.currentTimeMillis(); syncedNear = t.lat to t.lng; syncedDest = destKey(t)
+            done = true; checked = l; syncedAt = System.currentTimeMillis(); syncedNear = t.lat to t.lng; syncedDest = destKey(t)
             HomeLog.add("EXPLORE", "${l.size} checked places, ${missing.length()} nearby without hours")
-        } finally { c.disconnect() }
+        } finally { c.disconnect(); if (!done && had) wanted = true }
+    }
+
+    companion object {
+        private var words: Pair<Long, HashMap<String, JSONObject>> = 0L to HashMap()
+        /** Claude's found places with "Open · closes 21:30" in words, as Explore's own list says it. Worked out once a minute per place. */
+        @Synchronized fun openWords(state: String, now: Long = System.currentTimeMillis(), clock: (String) -> Calendar = Holidays::clock): String {
+            val o = JSONObject(state); val l = o.optJSONArray("found") ?: return state
+            if (words.first != now / 60_000) words = now / 60_000 to HashMap()
+            for (i in 0 until l.length()) {
+                val p = l.getJSONObject(i); val hours = if (p.isNull("hours")) null else p.optString("hours"); val x = p.optJSONArray("exceptions")
+                val w = words.second.getOrPut(p.optString("id") + hours + x) {
+                    val special = HashMap<String, String>(); if (x != null) for (k in 0 until x.length()) x.getJSONObject(k).let { special[it.optString("date")] = it.optString("hours") }
+                    val cc = p.optString("cc", "es"); val n = Hours.at(Hours.parse(hours), special, clock(cc), cc)
+                    JSONObject().put("open", n.label).put("state", n.state.name.lowercase())
+                }
+                p.put("open", w.getString("open")).put("state", w.getString("state")); p.remove("exceptions")
+            }
+            return o.toString()
+        }
     }
 }

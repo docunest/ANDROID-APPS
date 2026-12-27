@@ -30,13 +30,19 @@ object ClaudeCar {
     @Volatile var error = ""; private set
     @Volatile var since = 0L; private set
     @Volatile var tookMs = 0L; private set
+    /** Places saved so far, what it's doing now, is it an index run. */
+    @Volatile private var stream = ClaudeStream()
+    @Volatile private var index = false
+    @Volatile private var savedBefore = 0
+    val saves get() = savedBefore + stream.saves
     private var context = JSONObject()
     private var recorder: MediaRecorder? = null
     private var file: File? = null
     private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
 
     fun json(): String = JSONObject().put("state", state).put("heard", heard).put("say", say).put("places", places).put("error", error)
-        .put("secs", if (since > 0) (SystemClock.elapsedRealtime() - since) / 1000 else 0).put("tookMs", tookMs).put("ready", running()).toString()
+        .put("secs", if (since > 0) (SystemClock.elapsedRealtime() - since) / 1000 else 0).put("tookMs", tookMs).put("ready", up)
+        .put("index", index).put("activity", stream.activity).put("found", stream.found()).toString()
 
     private fun set(s: String) { state = s; since = SystemClock.elapsedRealtime() }
 
@@ -45,24 +51,38 @@ object ClaudeCar {
 
     fun installed(c: Context) = termuxUid(c) != null && Root.output("[ -x $TX/usr/bin/claude ] && echo y; true")?.trim() == "y"
 
-    /** "[i]nput": the pattern doesn't match the shell running pgrep itself (it always said "running", 2026-12-27). */
-    fun running() = Root.output("pgrep -f '[i]nput-format stream-json' >/dev/null && echo y; true")?.trim() == "y"
+    @Volatile private var up = false
+    private val version by lazy { Integer.toHexString((SYSTEM + BRIDGE).hashCode()) }
 
-    /** Starts the resident Claude (detached, as Termux's user). Idempotent. Background thread. */
-    fun start(c: Context): Boolean {
-        if (running()) return true
+    /**
+     * How many run, and with which start files. By its start script: Claude renames its own process, so looking for its options
+     * found none and every ask started one more (three were running, 2026-12-27). Null = root didn't answer: unknown, not "none".
+     * "[c]laude": the pattern doesn't match the shell that runs pgrep.
+     */
+    private fun count(): Pair<Int, String>? = Root.output("echo \"\$(pgrep -f '[c]laude/bridge.sh' | wc -l) \$(cat $DIR/version 2>/dev/null)\"")?.trim()?.split(' ')
+        ?.let { p -> p[0].toIntOrNull()?.let { it to p.getOrElse(1) { "" } } }
+
+    /** Ends every Claude this app started (its script and the script's child), nothing else of Termux. */
+    private fun stopAll() { up = false; Root.run("for p in \$(pgrep -f '[c]laude/bridge.sh'); do k=\$(pgrep -P \$p); kill \$p \$k; done; sleep 0.5; true") }
+
+    /** Starts the resident Claude (detached, as Termux's user), unless exactly one with today's start files runs. Background thread. */
+    @Synchronized fun start(c: Context): Boolean {
+        val n = (1..4).firstNotNullOfOrNull { count() ?: run { Thread.sleep(1_000); null } }
+            ?: return false.also { DebugLog.log("CLAUDE", "not started: root didn't answer, so it isn't known whether one runs") }
+        if (n.first == 1 && n.second == version) { up = true; return true }
         val uid = termuxUid(c) ?: return false.also { DebugLog.log("CLAUDE", "Termux isn't installed") }
+        if (n.first > 0) { DebugLog.log("CLAUDE", "${n.first} running${if (n.second != version) " with old start files" else ""}: ended first"); stopAll() }
         Root.run("mkdir -p $DIR", "chmod 777 $DIR", "rm -f $DIR/in", "mkfifo $DIR/in", "chmod 666 $DIR/in", ": > $DIR/out", "chmod 666 $DIR/out")
         // Old copies may belong to root (written by hand, 2026-12-27): the app couldn't overwrite them, and Claude never started.
-        Root.run("rm -f $DIR/system.txt $DIR/bridge.sh")
-        runCatching { File("$DIR/system.txt").writeText(SYSTEM); File("$DIR/bridge.sh").writeText(BRIDGE) }
+        Root.run("rm -f $DIR/system.txt $DIR/bridge.sh $DIR/version")
+        runCatching { File("$DIR/system.txt").writeText(SYSTEM); File("$DIR/bridge.sh").writeText(BRIDGE); File("$DIR/version").writeText(version) }
             .onFailure { return false.also { _ -> DebugLog.log("CLAUDE", "couldn't write its start files: ${it.message}") } }
         // Claude runs as Termux's user: it must be able to read them (the app writes them private, 2026-12-27).
-        Root.run("chmod 644 $DIR/system.txt $DIR/bridge.sh")
+        Root.run("chmod 644 $DIR/system.txt $DIR/bridge.sh $DIR/version")
         val env = "HOME=$TX/home PREFIX=$TX/usr PATH=$TX/usr/bin TMPDIR=$TX/usr/tmp LANG=en_US.UTF-8 LD_PRELOAD=$TX/usr/lib/libtermux-exec.so DISABLE_AUTOUPDATER=1"
         val ok = Root.run("trap '' HUP; (setsid su $uid /system/bin/env -i $env $TX/usr/bin/bash $DIR/bridge.sh </dev/null >/dev/null 2>&1 &); sleep 0.3")
         // Really up? (Before, "started" was logged while bash couldn't even read its script.)
-        val up = ok && (1..10).any { Thread.sleep(500); running() }
+        up = ok && (1..10).any { Thread.sleep(500); (count()?.first ?: 0) > 0 }
         DebugLog.log("CLAUDE", "resident Claude ${if (up) "started" else "couldn't start" + (Root.output("tail -c 300 $DIR/err; true")?.trim()?.takeIf { it.isNotEmpty() }?.let { ": $it" } ?: "")} (${SystemClock.elapsedRealtime() / 1000} s after power-on)")
         return up
     }
@@ -81,7 +101,7 @@ object ClaudeCar {
 
     fun listen(c: Context, ctx: JSONObject) {
         if (busy.get() || state == "listening") return
-        context = ctx; heard = ""; say = ""; places = JSONArray(); error = ""
+        context = ctx; heard = ""; fresh(false)
         val f = File(c.cacheDir, "claude-voice.m4a").also { it.delete() }
         val r = runCatching {
             @Suppress("DEPRECATION") MediaRecorder().apply {
@@ -94,7 +114,7 @@ object ClaudeCar {
         }.getOrElse { fail("The microphone didn't start: ${it.message}"); return }
         recorder = r; file = f; set("listening")
         // The answer comes faster when Claude is already up: start it now if it isn't.
-        Thread { if (!running()) start(c) }.start()
+        Thread { start(c) }.start()
     }
 
     fun stopListening(c: Context) {
@@ -130,41 +150,53 @@ object ClaudeCar {
         } finally { conn.disconnect() }
     }
 
+    private fun fresh(isIndex: Boolean) { savedBefore += stream.saves; stream = ClaudeStream(); index = isIndex; say = ""; places = JSONArray(); error = "" }
+
     private fun run(c: Context, request: String) {
-        set("thinking"); say = ""; places = JSONArray(); error = ""
+        val longJob = Regex("(?i)index|indeks").containsMatchIn(request)
+        fresh(longJob); set("thinking")
         val t0 = SystemClock.elapsedRealtime()
         DebugLog.log("CLAUDE", "asked: ${request.take(200)}")
-        val longJob = Regex("(?i)index|indeks").containsMatchIn(request)
-        val (r, err) = exchange(c, prompt(request, fullContext(c)), if (longJob) 15 * 60_000L else 180_000L)
+        val (r, err) = exchange(c, prompt(request, fullContext(c)), if (longJob) 5 * 60_000L else 180_000L, if (longJob) 60 * 60_000L else 10 * 60_000L)
         if (r == null) return fail(err ?: "no answer")
         tookMs = SystemClock.elapsedRealtime() - t0
         val a = Answer.parse(r.optString("result"))
         say = a.say; places = a.places; set("done")
-        DebugLog.log("CLAUDE", "answered in ${tookMs / 1000} s: ${a.say.take(200)} (${a.places.length()} places)")
+        DebugLog.log("CLAUDE", "answered in ${tookMs / 1000} s: ${a.say.take(200)} (${a.places.length()} places, ${stream.saves} saved to Explore)")
     }
 
-    /** Sends one user message to the resident Claude and waits for its result line. */
-    private fun exchange(c: Context, content: String, timeoutMs: Long): Pair<JSONObject?, String?> {
+    /**
+     * Sends one user message to the resident Claude and follows its stream until the result line. It may take long while something
+     * keeps coming (an area index: up to an hour); only silence ends it early.
+     */
+    private fun exchange(c: Context, content: String, silenceMs: Long, maxMs: Long): Pair<JSONObject?, String?> {
         val t0 = SystemClock.elapsedRealtime()
-        if (!running() && !start(c)) return null to "Claude isn't installed on the unit"
+        if (!start(c)) return null to "Claude didn't start on the unit. Try again in a moment."
         val out = File("$DIR/out")
-        val from = out.length()
+        var seen = out.length()
         val msg = JSONObject().put("type", "user").put("message", JSONObject().put("role", "user").put("content", content))
         runCatching { java.io.FileOutputStream("$DIR/in").use { it.write((msg.toString() + "\n").toByteArray()) } }
             .onFailure { return null to "Couldn't reach Claude: ${it.message}" }
-        val until = t0 + timeoutMs
-        var seen = from; val buf = StringBuilder()
-        while (SystemClock.elapsedRealtime() < until) {
+        val part = java.io.ByteArrayOutputStream(); var heardAt = SystemClock.elapsedRealtime()
+        while (SystemClock.elapsedRealtime().let { it - t0 < maxMs && it - heardAt < silenceMs }) {
             Thread.sleep(400)
-            val len = out.length(); if (len <= seen) continue
+            val len = out.length(); if (len < seen) { seen = 0; part.reset() } // emptied when it had grown too big
+            if (len == seen) continue
             val chunk = runCatching { java.io.RandomAccessFile(out, "r").use { f -> f.seek(seen); ByteArray((len - seen).toInt()).also { f.readFully(it) } } }.getOrNull() ?: continue
-            seen = len; buf.append(String(chunk))
-            val done = buf.lines().firstOrNull { it.contains("\"type\":\"result\"") && it.trimEnd().endsWith("}") } ?: continue
-            val r = runCatching { JSONObject(done) }.getOrNull() ?: return null to "Claude's answer couldn't be read"
-            if (r.optBoolean("is_error")) return null to "Claude: ${r.optString("result").take(300)}"
-            return r to null
+            seen = len; heardAt = SystemClock.elapsedRealtime()
+            // Whole lines only, cut as bytes: a letter like "ñ" may be split between two reads.
+            var from = 0
+            for (i in chunk.indices) if (chunk[i] == '\n'.code.toByte()) {
+                part.write(chunk, from, i - from); from = i + 1
+                val r = stream.line(part.toString("UTF-8")); part.reset()
+                if (r != null) return if (r.optBoolean("is_error")) null to "Claude: ${r.optString("result").take(300)}" else r to null
+            }
+            part.write(chunk, from, chunk.size - from)
         }
-        return null to "Claude didn't answer in time"
+        // Ended, so that its late answer isn't taken for the next question's.
+        stopAll()
+        val n = stream.saves
+        return null to if (n > 0) "Claude stopped answering. What it found until then is saved." else "Claude didn't answer in time"
     }
 
     /** The car's side of the context: where, where to, time. The page adds the camper's size and what's on screen. */
@@ -177,7 +209,7 @@ object ClaudeCar {
         return o
     }
 
-    fun prompt(request: String, ctx: JSONObject) = "Car context (JSON): $ctx\n\nRequest (said or chosen in the car; answer in its language): $request"
+    fun prompt(request: String, ctx: JSONObject) = "Car context (JSON): $ctx\n\nRequest (said or chosen in the car; answer in English): $request"
 
     /** Claude's reply → what the panel shows. Pure: tested. */
     class Answer(val say: String, val places: JSONArray) {
@@ -201,10 +233,13 @@ object ClaudeCar {
 
     private val SYSTEM = """
 You are the assistant inside "Car home", the app on the head unit of a family's camper van that lives on the road in Spain and Portugal.
-The person talking to you is the driver or a passenger: be brief, practical and safe. Answer in the language of the request (often Lithuanian or English).
+The person talking to you is the driver or a passenger: be brief, practical and safe. ALWAYS write in English, whatever language the request, the places or the web pages are in: the answer, every note and every summary you save. Only names of places stay as they are locally.
 Tools: the MapPal connector (place index, Explore, travel state, rules) and web search. Never invent places, coordinates or opening hours: look them up, and say when something is unchecked.
 The camper is big (see the context: height, width, length, weight): mind narrow streets, low bridges and parking.
-For "index now" / "index this area": call MapPal's explore_brief (mode "now" = 20 km around the car, "area" = 100 km around the destination), do what it asks, push the results with explore_push in batches, then say how many places were added.
+For "index now" / "index this area": call MapPal's explore_brief (mode "now" = 20 km around the car, "area" = 100 km around the destination) and do what it asks.
+The person watches the places appear one by one. So whatever the brief says about batches: as soon as 1 to 3 places are checked, save them with explore_push, then go on with the next ones. Never collect more than 3. Start with the most useful: open now and close by.
+At the end only say how it went in one or two sentences ("places" empty): the screen already lists and counts them.
+For any other request that finds places to stop at (sights, food, shops, fuel, parking, water): save each one with explore_push the same way as soon as it is checked, if it fits one of its categories, and also give them in "places".
 Reply with ONLY one JSON object, nothing else: {"say": "<at most 3 short sentences>", "places": [{"name": "...", "lat": 0.0, "lng": 0.0, "note": "<why it fits, hours if known>"}]}. "places" may be empty; at most 8.
 """.trimIndent()
 

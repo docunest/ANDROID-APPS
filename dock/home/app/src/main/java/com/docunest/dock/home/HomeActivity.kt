@@ -362,6 +362,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
     private val exploreIo by lazy { Handler(HandlerThread("home-explore").apply { start() }.looper) }
     @Volatile private var exploreTrip: Explore.Trip2? = null
     @Volatile private var exploreBusy = false
+    private var claudeSaves = 0
     @Volatile private var exploreAsked = 0L
     private fun deviceName() = if (android.os.Build.FINGERPRINT.contains("generic") || android.os.Build.PRODUCT.contains("sdk")) "emulator" else "car"
 
@@ -474,6 +475,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
             val t = Explore.Trip2(loc.latitude, loc.longitude, if (loc.hasBearing() && trip.speedKmh > 8) loc.bearing.toDouble() else null, trip.speedKmh, avg15, line,
                 dest?.let { Triple(it.getDouble("lat"), it.getDouble("lng"), it.optString("title", "Destination")) }, etaMs)
             exploreTrip = t
+            st?.getInt("claudeSaves", 0)?.let { n -> if (n > claudeSaves) explore.wanted = true; claudeSaves = n }
             if (!exploreBusy && explore.due(t, now - exploreAsked < 60_000L)) {
                 exploreBusy = true
                 Thread {
@@ -686,7 +688,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         @JavascriptInterface fun testRun(id: String) { io.post { DockLink.call(this@HomeActivity, "testRun", id) } }
         @JavascriptInterface fun testStop(id: String) { io.post { DockLink.call(this@HomeActivity, "testStop", id) } }
         @JavascriptInterface fun switchSet(key: String, on: Boolean) { io.post { DockLink.call(this@HomeActivity, "switchSet", "$key ${if (on) "on" else "off"}") } }
-        @JavascriptInterface fun claudeState(): String = DockLink.call(this@HomeActivity, "claudeState")?.getString("json") ?: "{\"state\":\"off\"}"
+        @JavascriptInterface fun claudeState(): String = DockLink.call(this@HomeActivity, "claudeState")?.getString("json")?.let { j -> runCatching { Explore.openWords(j) }.getOrDefault(j) } ?: "{\"state\":\"off\"}"
         @JavascriptInterface fun ready() { resend = true; BootTrace.mark("Car home's page drawn") }
         @JavascriptInterface fun tapPrimary() { if (!embed.active) zone.bringToFront() else main.post { embed.reopen() } }
 

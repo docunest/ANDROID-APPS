@@ -479,7 +479,7 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 #wfAlert .b button{font-family:inherit}#wfAlert .b{display:flex;gap:12px;justify-content:flex-end;margin-top:6px}
 
 /* Claude panel (claude.js) */
-.clbody{display:flex;flex-direction:column;gap:16px;padding:6px 4px 20px;height:100%;box-sizing:border-box}
+.clbody{position:absolute;left:0;top:0;right:0;bottom:0;display:flex;flex-direction:column}
 .cltop{display:flex;align-items:center;gap:22px}
 .clmic{width:112px;height:112px;flex:none;border-radius:56px;border:2px solid rgba(255,255,255,0.18);background:rgba(46,139,255,0.18);color:#E6ECF3;display:flex;align-items:center;justify-content:center}
 .clmic.listening{background:#FF5C5C;border-color:#FF5C5C;animation:clpulse 1s ease-in-out infinite}
@@ -488,9 +488,17 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .clwords{display:flex;flex-direction:column;gap:4px;min-width:0}.clwords b{font-size:28px;font-weight:600}.clwords span{font-size:19px;color:#8D9AAB}
 .clheard{color:#C9D3DE !important;font-style:italic}
 .clsay{font-size:24px;line-height:1.4;color:#EDF2F8;white-space:pre-line}.clsay.err{color:#FF8A8A}
-.clplace{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.07)}
-.cltx{flex:1;min-width:0;display:flex;flex-direction:column}.cltx b{font-size:22px}.cltx span{font-size:18px;color:#8D9AAB}
-.clquick{display:flex;flex-wrap:wrap;gap:10px;margin-top:auto}
+.clquick{display:flex;flex-wrap:wrap;flex:none;margin:10px 0 0}.clquick .chip{margin:0 10px 10px 0!important}
+.cltop{flex:none;padding:2px 4px 14px}.res .clmic{width:84px;height:84px}.res .clmic svg{width:40px;height:40px}.clwords{flex:1}
+.clrun{flex:none;height:6px;border-radius:3px;margin-bottom:14px;overflow:hidden;background:rgba(255,255,255,0.08)}.clrun i{display:block;width:30%;height:100%;border-radius:3px;background:#2E8BFF;animation:clrun 1.6s ease-in-out infinite alternate}
+@keyframes clrun{from{transform:translateX(0)}to{transform:translateX(233%)}}
+.clmain{flex:1;min-height:0;display:flex;flex-direction:column-reverse}.two .clmain{flex-direction:row}
+.clmain .exlist{flex:1}.clmain .exlist>*{flex:none}.map.two .clmain .exlist{flex:0 0 48%}.clmap{display:none;position:relative;border-radius:18px;overflow:hidden;min-width:0}
+.map .clmap{display:block;flex:0 0 54%;margin-bottom:12px}.map .cltop{padding-bottom:10px}.map .clmic{width:68px;height:68px}.map #clHeard{display:none}.map.two .clmap{flex:1;margin:0 0 0 14px}.clmap .osm{position:absolute;left:0;top:0;width:100%;height:100%}
+.bm.clnew{animation:clnew 1.2s ease-out}@keyframes clnew{from{background:rgba(46,139,255,0.45)}}.bm.ex.sel{border-color:#2E8BFF}
+.clcats .chip{font-size:22px}.clmain{position:relative}.clsel{position:static;flex:none;margin-bottom:12px;border-color:#2E8BFF;flex-direction:row;align-items:center;padding:12px 14px}.clsel .chip{height:68px;margin-left:10px;flex:none}.clsel .go{background:#2E8BFF;border-color:#2E8BFF;color:#FFFFFF;font-size:24px}
+.two .clsel{position:absolute;z-index:2;left:auto;right:10px;bottom:10px;width:calc(52% - 64px);margin:0}
+.clinfo{flex:1;min-width:0;display:flex;flex-direction:column}.clinfo b.ell{font-size:25px;font-weight:600}.clinfo span{font-size:20px;color:#B6C1CE;line-height:1.3}
 /* Car app (carapp.js) */
 .cahead{font-size:32px!important;line-height:1.15}.cah{font-size:22px;font-weight:600}
 .caline{display:flex;justify-content:space-between;align-items:baseline;font-size:20px;color:#B6C1CE}.cagauge .caline b{font-family:'Barlow Condensed',sans-serif;font-size:52px;font-weight:600;line-height:1}

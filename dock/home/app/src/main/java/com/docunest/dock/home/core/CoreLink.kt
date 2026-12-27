@@ -61,6 +61,7 @@ class CoreLink : ContentProvider() {
                 out.putString("rootVia", Root.via())
                 out.putInt("dockVersion", BuildConfig.VERSION_CODE)
                 out.putBoolean("wazeGuiding", WazeRoute.guiding())
+                out.putInt("claudeSaves", ClaudeCar.saves)
                 // The Wi-Fi icon's reasons (owner, 2026-12-26): is the phone on Bluetooth, is a kick running, did it fail.
                 val now = android.os.SystemClock.elapsedRealtime()
                 out.putBoolean("btModule", GocBt.present())

@@ -120,7 +120,7 @@
       "about": "Is Claude installed, logged in and quick?",
       "ask": "Is Claude on the unit installed, running and answering? How long did recent answers take?",
       "tags": ["CLAUDE"],
-      "once": ["pgrep -f '[i]nput-format stream-json' >/dev/null && echo resident Claude running || echo resident Claude NOT running", "ls -la /data/data/com.termux/files/home/.claude/.credentials.json 2>&1 | cut -c1-60", "tail -c 600 /data/local/tmp/claude/err 2>/dev/null"]
+      "once": ["echo resident Claudes running: $(pgrep -f '[c]laude/bridge.sh' | wc -l), should be 1", "ls -la /data/data/com.termux/files/home/.claude/.credentials.json 2>&1 | cut -c1-60", "tail -c 600 /data/local/tmp/claude/err 2>/dev/null"]
     }
   ]
 }

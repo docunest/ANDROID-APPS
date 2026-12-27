@@ -111,6 +111,14 @@ var Explore = (function () {
   }
 
   // ---- The map ----
+  /** A place on the map: its chain's logo or a coloured disc, with a small dot for open, unknown or closed. */
+  function pin(p, l, R, on, col, at) {
+    var i = R * 0.68;
+    return '<g ' + at + '><circle r="' + R + '" fill="' + (l ? '#FFFFFF' : disc(p)[0]) + '" stroke="' + (on ? '#FFFFFF' : '#04060A') + '" stroke-width="' + (on ? 5 : 1.5) + '"></circle>' +
+        (l ? '<image href="' + l + '" x="' + -i + '" y="' + -i + '" width="' + 2 * i + '" height="' + 2 * i + '"></image>' : '<text y="' + (R * 0.38).toFixed(1) + '" font-size="' + (R * 1.1).toFixed(0) + '" text-anchor="middle" fill="#FFFFFF" font-weight="700">' + (disc(p)[1] ? (disc(p)[1].length > 1 ? '<tspan font-size="' + (R * 0.8).toFixed(0) + '">' + disc(p)[1] + '</tspan>' : disc(p)[1]) : icon(p)) + '</text>') +
+        // Open, unknown or closed: a small dot, not a ring around everything.
+        '<circle cx="' + (R * 0.72).toFixed(1) + '" cy="' + (-R * 0.72).toFixed(1) + '" r="7" fill="' + col + '" stroke="#04060A" stroke-width="2"></circle></g>';
+  }
   function view() {
     var el = $('exMap'), pts = [], c = H.pos;
     if (tab === 'explore') { D.list.filter(function (p) { return p.checked || D.list.length < 30; }).slice(0, 30).forEach(function (p) { pts.push([p.lat, p.lng]); }); pts.push(D.center); }
@@ -134,11 +142,7 @@ var Explore = (function () {
       marks.push({ id: p.id, x: q[0], y: q[1], small: small });
       var col = p.group === 3 ? '#FF8A8A' : p.group === 2 ? '#8D9AAB' : p.state === 'open' ? '#3DDC97' : '#F2C46B', at = 'transform="translate(' + q[0].toFixed(1) + ' ' + q[1].toFixed(1) + ')"';
       if (small) { s += '<circle ' + at + ' r="6" fill="' + col + '" stroke="#04060A" stroke-width="2"></circle>'; return; }
-      var i = R * 0.68;
-      top = '<g ' + at + '><circle r="' + R + '" fill="' + (x.l ? '#FFFFFF' : disc(p)[0]) + '" stroke="' + (on ? '#FFFFFF' : '#04060A') + '" stroke-width="' + (on ? 5 : 1.5) + '"></circle>' +
-        (x.l ? '<image href="' + x.l + '" x="' + -i + '" y="' + -i + '" width="' + 2 * i + '" height="' + 2 * i + '"></image>' : '<text y="' + (R * 0.38).toFixed(1) + '" font-size="' + (R * 1.1).toFixed(0) + '" text-anchor="middle" fill="#FFFFFF" font-weight="700">' + (disc(p)[1] ? (disc(p)[1].length > 1 ? '<tspan font-size="' + (R * 0.8).toFixed(0) + '">' + disc(p)[1] + '</tspan>' : disc(p)[1]) : icon(p)) + '</text>') +
-        // Open, unknown or closed: a small dot, not a ring around everything.
-        '<circle cx="' + (R * 0.72).toFixed(1) + '" cy="' + (-R * 0.72).toFixed(1) + '" r="7" fill="' + col + '" stroke="#04060A" stroke-width="2"></circle></g>' + top;
+      top = pin(p, x.l, R, on, col, at) + top;
     });
     var c = H.pos && m.p(H.pos[0], H.pos[1]);
     if (c) top += carMark(c[0], c[1], H.pos[2]);
@@ -205,6 +209,8 @@ var Explore = (function () {
   };
 
   return {
+    // Shared with Claude's results (claude.js).
+    badge: badge, logo: logo, pin: pin, stateColor: stateColor, kmText: kmText,
     onData: function (json) {
       var d = null; try { d = JSON.parse(json); } catch (e) {}
       if (!d) { setTimeout(function () { if (S.panel === 'Explore' && !D) load(); }, 2000); return; }
