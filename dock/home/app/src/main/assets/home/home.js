@@ -242,6 +242,24 @@ function hhmm(t) { var d = new Date(t); return two(d.getHours()) + ':' + two(d.g
 function tickClock() { var t = hhmm(Date.now()); Array.prototype.forEach.call(document.querySelectorAll('.clock'), function (el) { if (el.textContent !== t) el.textContent = t; }); }
 setInterval(tickClock, 1000);
 
+/* Pop-ups never under the map app (owner, 2026-12-27: the Wi-Fi alert sat in the middle, under Waze, only a blue button
+   edge showed). Waze's window is drawn on top of this page, so a pop-up that overlaps its area moves beside it, to the
+   wider free side. Every second, for every visible pop-up. */
+function popsOffHole() {
+  var h = $('priHole').getBoundingClientRect(); if (!h.width) return;
+  var W = 1920 * scale;
+  document.querySelectorAll('.offask,#wfAlert').forEach(function (el) {
+    if (el.style.display === 'none' || !el.offsetWidth) return;
+    var r = el.getBoundingClientRect();
+    if (r.right <= h.left + 2 || r.left >= h.right - 2) return; // already beside it
+    var right = W - h.right, left = h.left;
+    if (right >= left) { el.style.left = 'auto'; el.style.right = '28px'; }
+    else { el.style.right = 'auto'; el.style.left = Math.max(8, (h.left / scale - el.offsetWidth) / 2) + 'px'; }
+    el.style.maxWidth = Math.max(right, left) / scale - 40 + 'px';
+  });
+}
+setInterval(popsOffHole, 1000);
+
 // ---------- OpenStreetMap tiles (cached by the WebView: shows offline what was seen) ----------
 var MAP = { style: 'CLEAR', big: true, all: [] };
 try { MAP = JSON.parse(Host.mapLook('')); } catch (e) {}
@@ -782,6 +800,7 @@ function wifiLook(w) {
   var show = you && Date.now() - wfYouSince > 10000 && Date.now() > wfHideUntil;
   if (show) setT('wfAlertWhy', w.text + (w.downS > 0 ? ' No internet for ' + (w.downS < 120 ? w.downS + ' s.' : Math.round(w.downS / 60) + ' min.') : ''));
   $('wfAlert').style.display = show ? 'flex' : 'none';
+  if (show) popsOffHole();
 }
 $('wfAlertHide').onclick = function () { wfHideUntil = Date.now() + 30 * 60000; $('wfAlert').style.display = 'none'; };
 $('wfAlertTry').onclick = function () { wfYouSince = Date.now(); $('wfAlert').style.display = 'none'; if (Host && Host.wifiDo) Host.wifiDo('kick'); };

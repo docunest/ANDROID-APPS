@@ -28,6 +28,8 @@ import android.widget.Toast
  * ([FixStats]).
  */
 class GpsDoctorActivity : Activity() {
+    companion object { const val BY_USER = "byUser" }
+
     private val main = Handler(Looper.getMainLooper())
     private lateinit var verdict: TextView
     private lateinit var live: TextView
@@ -62,6 +64,12 @@ class GpsDoctorActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Only when the owner tapped for it (owner, 2026-12-27: it opened by itself over everything, with no way to close it).
+        // Anything else that opens it is logged with its source and closed at once.
+        if (savedInstanceState == null && !intent.getBooleanExtra(BY_USER, false)) {
+            DebugLog.log("GPS", "GPS doctor screen opened without a tap (from ${referrer ?: callingPackage ?: "?"}, ${intent}): closed")
+            finish(); return
+        }
         // Fixes take minutes; the screen staying on keeps the GPS request alive.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         GpsDoctor.askUser = { what -> runOnUiThread { askUser(what) } }
