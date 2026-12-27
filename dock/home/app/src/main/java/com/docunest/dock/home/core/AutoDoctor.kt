@@ -208,9 +208,9 @@ object AutoDoctor {
 
     private fun notify(title: String, text: String, ongoing: Boolean = false, timeoutMs: Long = 0, clearSkyAction: Boolean = false) = runCatching {
         val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "GPS auto doctor", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "GPS auto doctor", NotificationManager.IMPORTANCE_MIN))
         val open = PendingIntent.getActivity(
-            app, 7, Intent(app, GpsDoctorActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE,
+            app, 7, Intent(app, com.docunest.dock.home.HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE,
         )
         val b = Notification.Builder(app, CHANNEL)
             .setSmallIcon(R.drawable.ic_dock)

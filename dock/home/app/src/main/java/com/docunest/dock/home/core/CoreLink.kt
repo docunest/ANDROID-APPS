@@ -241,7 +241,7 @@ class CoreLink : ContentProvider() {
                     "idrive" -> IDriveLabActivity::class.java
                     else -> DebugActivity::class.java
                 }
-                ctx.startActivity(Intent(ctx, cls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                ctx.startActivity(Intent(ctx, cls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(GpsDoctorActivity.BY_USER, true))
             }
             // Put <package>'s running task into a freeform window: "<package> <l> <t> <r> <b>".
             "freeform" -> {
