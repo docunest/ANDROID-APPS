@@ -63,8 +63,8 @@ object CarFeed {
     private var unitFix: android.location.Location? = null
     private var carFixAt = 0L
     private var scoreAt = 0L
-    /** Started long after power-on (an update): the time to the first fix would be wrong. */
-    private val lateStart = SystemClock.elapsedRealtime() > 3 * 60_000
+    /** Normally up ~20 s after power-on. Later means a restart (an update): the first fix may have come before, so no lock time. */
+    private val lateStart = SystemClock.elapsedRealtime() > 45_000
     private val tank = ArrayDeque<Int>()
     val MODES = listOf("Eco Pro", "Comfort", "Sport")
 
