@@ -20,7 +20,8 @@ object Switches {
         Switch("load.watch", "CPU and memory alerts", "Logs which app is busy when the CPU is over 80 % or memory falls fast (tag LOAD)", true),
         Switch("waze.autostart", "Waze auto start", "A place sent in the last 12 h and not seen yet starts a drive at power-on; one sent while driving with no route starts at once. Waze's start buttons are pressed", true),
         Switch("early.waze", "Early Waze start", "Waze starts on the map area before Car home's screen is up", true),
-        Switch("drive.recorder", "Drive recorder", "Everything the car tells the unit, and the GPS positions, into a file on the unit. Only listens. About 1 MB an hour", true),
+        Switch("drive.recorder", "Drive recorder", "Everything the car tells the unit, and the GPS positions, into a file on the unit. Only listens. About 3 MB an hour", true),
+        Switch("raw.relay", "Raw car data", "The car's own messages without KSW's delay for the whole drive: real temperatures, the BMW's GPS, the gear. Starts once per power-on, standing with the handbrake on; wheel buttons and the reversing camera may pause for some seconds then. Off gives everything back to KSW at once", true),
         Switch("claude.resident", "Claude stays open", "Claude on the unit starts 1 min after power-on, so answers come in seconds", true),
     )
 
@@ -37,6 +38,7 @@ object Switches {
         if (ALL.none { it.key == key }) return false
         sp(c).edit().putBoolean("sw.$key", value).apply()
         DebugLog.log("TEST", "switch $key ${if (value) "on" else "off"}")
+        if (key == "raw.relay" && !value) Thread { Relay.stop() }.start()
         if (key == "boot.chart") Root.run(if (value) "mkdir -p /data/bootchart; touch /data/bootchart/enabled; setprop persist.logd.size 4M" else "rm -f /data/bootchart/enabled")
         return true
     }

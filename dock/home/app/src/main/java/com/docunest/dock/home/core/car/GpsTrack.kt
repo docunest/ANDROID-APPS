@@ -15,11 +15,13 @@ class GpsTrack(private val dir: File) {
     var startedAt = 0L; private set
     private var zero = 0L
     private val last = HashMap<Char, Pair<Double, Double>>()
+    /** The running recording, for the live map (owner, 2026-12-27). */
+    private val now = mapOf('u' to ArrayList<JSONArray>(), 'c' to ArrayList<JSONArray>())
     val count = sortedMapOf('c' to 0, 'u' to 0)
     val on get() = file != null
 
     /** [wall] names it, [up] is the clock the fixes are on. */
-    fun start(wall: Long, up: Long) { dir.mkdirs(); startedAt = wall; zero = up; last.clear(); count.keys.forEach { count[it] = 0 }; file = File(dir, "$wall.csv").apply { writeText("") } }
+    fun start(wall: Long, up: Long) { dir.mkdirs(); startedAt = wall; zero = up; last.clear(); now.values.forEach { it.clear() }; count.keys.forEach { count[it] = 0 }; file = File(dir, "$wall.csv").apply { writeText("") } }
     fun stop() { file?.let { if (it.length() == 0L) it.delete() }; file = null }
 
     fun add(who: Char, up: Long, lat: Double, lng: Double, acc: Float?) {
@@ -28,6 +30,7 @@ class GpsTrack(private val dir: File) {
         if (up - zero > MAX_MS) return stop()
         last[who]?.let { if (RouteGeo.distM(it.first, it.second, lat, lng) < 0.1) return }
         last[who] = lat to lng; count[who] = count[who]!! + 1
+        now.getValue(who).add(point(up - zero, lat, lng, (acc ?: -1f).toInt()))
         f.appendText("%s,%d,%.7f,%.7f,%.0f\n".format(Locale.US, who, up - zero, lat, lng, acc ?: -1f))
     }
 
@@ -37,6 +40,12 @@ class GpsTrack(private val dir: File) {
         JSONObject().put("id", f.nameWithoutExtension.toLong()).put("unit", u).put("car", c).put("min", end / 60_000.0)
     })
 
+    private fun point(ms: Long, lat: Double, lng: Double, acc: Int) = JSONArray(listOf(Math.round(ms / 100.0) / 10.0, Math.round(lat * 1e6), Math.round(lng * 1e6), acc))
+
+    /** What came since the page last asked: it has [u] and [c] dots already. Null = nothing is being recorded. */
+    fun since(u: Int, c: Int): JSONObject? = if (!on) null else JSONObject().put("id", startedAt).put("u", u).put("c", c)
+        .put("unit", JSONArray(now.getValue('u').drop(u))).put("car", JSONArray(now.getValue('c').drop(c)))
+
     private fun of(id: Long) = File(dir, "$id.csv")
     fun delete(id: Long) = of(id) != file && of(id).delete()
 
@@ -45,7 +54,7 @@ class GpsTrack(private val dir: File) {
         val o = JSONObject().put("id", id)
         val lines = runCatching { of(id).readLines() }.getOrDefault(emptyList()).map { it.split(',') }.filter { it.size == 5 }
         for ((k, w) in listOf("unit" to "u", "car" to "c")) o.put(k, JSONArray(lines.filter { it[0] == w }.sortedBy { it[1].toLong() }.map { p ->
-            JSONArray(listOf(Math.round(p[1].toLong() / 100.0) / 10.0, Math.round(p[2].toDouble() * 1e6), Math.round(p[3].toDouble() * 1e6), p[4].toInt()))
+            point(p[1].toLong(), p[2].toDouble(), p[3].toDouble(), p[4].toInt())
         }))
         return o
     }

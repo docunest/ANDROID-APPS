@@ -28,6 +28,9 @@ object CarFeed {
     @Volatile var rawAt = 0L; private set
     private val raw = java.util.concurrent.ConcurrentHashMap<String, Pair<Double, Long>>()
     private val rawClock = RawClock()
+    private val gears = GearFinder()
+    private val alive = Moving()
+    @Volatile private var carAlive = false
 
     // The worker's.
     private val engine = EngineModel()
@@ -144,6 +147,7 @@ object CarFeed {
     /** The car's own GPS position, only when it's fresh. */
     fun carGps(): Pair<Double, Double>? {
         val now = SystemClock.elapsedRealtime()
+        if (!carAlive) return null
         return (rawNow("lat", now, 3_000) ?: return null) to (rawNow("lng", now, 3_000) ?: return null)
     }
 
@@ -159,8 +163,13 @@ object CarFeed {
             val p = sp(); val off = (System.currentTimeMillis() - p.getLong("at", 0)) / 1000.0
             if (p.contains("coolant") && off >= 0) heat.restore(p.getFloat("coolant", 20f).toDouble(), p.getFloat("oil", 20f).toDouble(), off, outside) else heat.restore(outside, outside, 0.0, outside)
         }
-        val speed = if (live) d!!.speed.toDouble() else 0.0
-        val rpm = if (live) d!!.rpm.toDouble() else 0.0
+        // The raw frames are finer (KSW's speed goes in steps of 3) and more regular; they must agree with KSW's.
+        val fine = rawNow("speed", now, 2_000)?.takeIf { live && Math.abs(it - d!!.speed) < 8 }
+        val speed = if (live) fine ?: d!!.speed.toDouble() else 0.0
+        val rpm = if (live) rawNow("rpm", now, 2_000) ?: d!!.rpm.toDouble() else 0.0
+        if (fine != null) gears.step(fine, rpm) else gears.step(if (speed > 0) speed + 1.5 else 0.0, rpm)
+        carAlive = raw["lat"]?.let { la -> raw["lng"]?.let { ln -> alive.ok(now, la.first, ln.first, speed) } } ?: false
+        Relay.auto(app, live)
         val running = rpm > 300
         if (running) { if (ranAt > 0 && now - ranAt > 10 * 60_000) score.newTrip(); ranAt = now }
         val fix = GpsWatch.lastFix?.takeIf { now - GpsWatch.lastFixAt < 4_000 }
@@ -295,6 +304,7 @@ object CarFeed {
             }
             "fuel" -> o.put("fuel", ask { book.newestFirst(30) })
             "gps" -> o.put("scores", ask { scores() }).put("tracks", track.list())
+            "trackLive" -> o.put("trackNew", ask { track.since(p.getOrNull(1)?.toIntOrNull() ?: 0, p.getOrNull(2)?.toIntOrNull() ?: 0) } ?: JSONObject.NULL)
             "track" -> o.put("track", track.json(p.getOrNull(1)?.toLongOrNull() ?: 0))
             "awake" -> o.put("awake", AwakeCheck.json(app))
             "burn" -> o.put("burn", ask { JSONObject().put("now", burn?.json() ?: JSONObject.NULL).put("runs", burns()) })
@@ -310,6 +320,7 @@ object CarFeed {
         if (d != null) o.put("speed", if (live) d.speed else 0).put("rpm", if (live) d.rpm else 0).put("fuelL", d.fuel).put("range", d.rangeKm).put("outside", d.outside)
         body.gear()?.let { o.put("gear", it.toString()) }; body.handbrake(now)?.let { o.put("handbrake", it) }
         doors?.let { o.put("doors", it) }
+        gears.gear?.takeIf { live }?.let { o.put("gearNow", it) }; o.put("raw", Relay.on && rawClock.live(now))
         o.put("load", out.loadPct).put("lph", out.lph).put("coolant", heat.coolant).put("oil", heat.oil).put("measured", heat.measured)
             .put("ready", heat.ready).put("hot", heat.hot.name).put("cooldown", heat.cooldownS()).put("score", score.now).put("trip", score.trip ?: JSONObject.NULL)
             .put("km", kmFill)

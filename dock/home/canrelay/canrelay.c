@@ -121,7 +121,7 @@ static int listen_on(void) {
 }
 
 static int work(int port, int master, int lis, int raw, long secs, int uid) {
-    long long t0 = ms(), stat = t0, lastin = t0, stopping = 0; long r0 = 0, o0 = 0;
+    long long t0 = ms(), stat = t0, lastin = t0, stopping = 0, stuck = 0; long r0 = 0, o0 = 0;
     for (int i = 0; i < MAXC; i++) cl[i] = -1;
     prctl(PR_SET_PDEATHSIG, SIGTERM);
     fcntl(port, F_SETFL, O_RDWR | O_NONBLOCK); fcntl(master, F_SETFL, O_RDWR | O_NONBLOCK);
@@ -140,6 +140,8 @@ static int work(int port, int master, int lis, int raw, long secs, int uid) {
         if (an && ms() - lastin > 300) flush_part();
         if (f[1].revents & POLLIN) { n = read(master, b, sizeof b); if (n > 0) put(&down, b, n); }
         drain(&up, master); drain(&down, port);
+        /* KSW reads nothing for 15 s: its messages (keys, camera) matter more than ours. Everything goes back as it was. */
+        if (up.n < 512) stuck = 0; else if (!stuck) stuck = now; else if (now - stuck > 15000 && !quit) { fprintf(stderr, "KSW doesn't read: giving up\n"); quit = 1; }
         if (f[2].revents & POLLIN) {
             int c = accept4(lis, NULL, NULL, SOCK_CLOEXEC); struct ucred u = {0}; socklen_t l = sizeof u; int ok = 0;
             if (c >= 0) {

@@ -9,7 +9,8 @@ import java.util.zip.ZipFile
 /**
  * The raw car messages without KSW's delay (owner, 2026-12-27: "read the data before KSW's slow part"). `canrelay` (dock/home/canrelay)
  * runs as root between the controller's port and KSW's service; here its lines are read and given to [CarFeed]. Starting it restarts
- * KSW's service, so only standing with the handbrake on; it gives the port back by itself after its time or when it dies.
+ * KSW's service, so only standing with the handbrake on; it gives the port back by itself after its time, when KSW stops reading or
+ * when it dies. Proven on the car parked and rolling (2026-12-27: 428 messages/s, clock on pace), so it runs for the whole drive ([auto]).
  */
 object Relay {
     private const val BIN = "/data/local/tmp/canrelay"
@@ -35,6 +36,21 @@ object Relay {
             }
         }, "can-relay").start()
     }
+
+    private var tries = 0
+    private var triedAt = 0L
+    @Volatile private var starting = false
+
+    /** Every second from the car page's worker: starts it once per power-on, as soon as the car surely stands. Three tries at most. */
+    fun auto(app: Context, awake: Boolean) {
+        val now = SystemClock.elapsedRealtime()
+        if (!awake || on || starting || tries >= 3 || now < 60_000 || tries > 0 && now - triedAt < 120_000 || !Switches.on("raw.relay") || CarFeed.moving() != null) return
+        starting = true; tries++; triedAt = now
+        Thread({ try { DebugLog.log("CARAPP", "raw relay for the drive: ${start(app, 12 * 3600)}") } catch (e: Exception) { DebugLog.log("CARAPP", "raw relay: $e") } finally { starting = false } }, "relay-auto").start()
+    }
+
+    /** Gives the port back now (the switch was turned off). */
+    fun stop() { Root.run("for p in \$(pgrep -x canrelay); do kill \$p; done; true") }
 
     /** What to tell the owner: started, or why not. */
     fun start(app: Context, seconds: Int): String {

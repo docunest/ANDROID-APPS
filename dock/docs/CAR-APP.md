@@ -15,7 +15,9 @@ rules without Android, tested: `core/car/` (`CarAppTest.kt`). **Built from best 
 | Turbo cool-down (20–120 s) | estimated from the load before the stop | 🟡 |
 | Car's GPS (`34A`) | only with a live raw feed | needs a raw feed |
 
-**Raw feed:** KSW's recorder plays frames back ~9x too slowly and delays everything else, so it's never started for this.
+**Raw feed:** `canrelay` (dock/home/canrelay, `Relay.kt`) sits before KSW's service: ~430 messages/s on time (proven on the car 2026-12-27, parked and rolling;
+not yet at speed). Starts once per power-on standing with the handbrake on; switch "Raw car data" on the Tests page. KSW's own recorder is ~9x too slow and never used.
+Not usable yet: `349` as fuel level (its two values slosh against each other and don't add up to KSW's litres).
 `RawClock` compares the car's seconds counter (`328`) with the real clock and lets raw values through only when they keep pace.
 A feed that keeps pace (a listen-only CAN adapter, or a way around KSW's slow handling) needs no more than calling the same decoder.
 
@@ -37,7 +39,7 @@ A feed that keeps pace (a listen-only CAN adapter, or a way around KSW's slow ha
 - **Drive recorder** (`DriveLog`, switch on the Tests page, on by default): every controller message and the unit's real fixes, `files/core/drives/<ms>.log`.
   Only listens; KSW's raw recorder stays off. Holds positions: keep it off the repo and out of uploads. Not deleted; stops below 500 MB free.
 - **Car clock** (`A1 18`, `Upkeep.fromCar`): only until GPS or the internet gave the time, only if later than the last good time.
-- **Awake check:** by hand, only in P with the handbrake on and the engine off. Uses the recorder, so readings are late for minutes after.
+- **Awake check:** by hand, only in P with the handbrake on and the engine off. Listens through the relay (12 s).
 
 ## Read a drive back
 

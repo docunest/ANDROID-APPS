@@ -6,13 +6,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * "What is keeping the car awake" (owner, 2026-12-26): records raw messages for a few seconds and lists the modules that say they're
- * awake. KSW's recorder can't be stopped cleanly: its messages keep coming for minutes, and until then the car's readings, buttons
- * and maybe the reversing camera are late. So: only by hand, only parked with the engine off ([CarFeed.notParked]), never by itself.
+ * "What is keeping the car awake" (owner, 2026-12-26): listens to raw messages for a few seconds and lists the modules that say they're
+ * awake. Through [Relay] (2026-12-27); KSW's own recorder held up the car's readings for minutes. Only by hand, parked, engine off.
  */
 object AwakeCheck {
     private const val RECORD_MS = 12_000L
-    private const val MOST_MS = 10 * 60_000L
     private val counts = java.util.concurrent.ConcurrentHashMap<Int, Int>()
     @Volatile private var frames = 0
     @Volatile var phase = ""; private set
@@ -30,19 +28,17 @@ object AwakeCheck {
         counts.clear(); frames = 0; problem = ""
         Thread({
             try {
-                if (!Root.run("settings put system can_bus_switch 1")) { problem = "No root right now."; return@Thread }
+                // Runs for the drive already, or only for this.
+                if (!Relay.on) {
+                    val r = Relay.start(app, 25)
+                    if (r != "started" && !Relay.on) { problem = "The raw data is $r"; return@Thread }
+                    for (i in 1..20) if (!Relay.on) Thread.sleep(500)
+                }
                 Thread.sleep(RECORD_MS)
-                Root.run("settings put system can_bus_switch 0")
-                phase = "Reading what was recorded…"
-                val t = android.os.SystemClock.elapsedRealtime()
-                while (android.os.SystemClock.elapsedRealtime().let { it - CarFeed.rawAt < 6_000 && it - t < MOST_MS }) Thread.sleep(1000)
-                if (frames == 0) problem = "Nothing came: the car's network is asleep, or the recorder didn't start."
+                if (frames == 0) problem = "Nothing came: the car's network is asleep."
                 else app.getSharedPreferences("core_car", Context.MODE_PRIVATE).edit().putString("awake", result().toString()).apply()
                 DebugLog.log("CARAPP", "awake check: $frames messages, modules ${counts.toSortedMap().map { "%02X".format(it.key) + "×" + it.value }}")
-            } catch (e: Exception) { problem = "$e" } finally {
-                Root.run("settings put system can_bus_switch 0")
-                phase = ""
-            }
+            } catch (e: Exception) { problem = "$e" } finally { phase = "" }
         }, "awake").start()
         return true
     }

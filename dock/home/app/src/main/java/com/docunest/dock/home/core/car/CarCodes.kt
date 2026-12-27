@@ -58,6 +58,7 @@ object CarCodes {
                 if (lat in -85.0..85.0 && lng in -180.0..180.0 && (lat != 0.0 || lng != 0.0)) { r["lat"] = lat; r["lng"] = lng }
             }
             // Best estimates from here on.
+            // 90 and 94 °C on the warm engine, 84 rising to 86 after a start (2026-12-27); not yet checked against a diagnostic tool.
             0x3F9 -> if (d.size >= 6) { put("coolant", d[4] - 48.0, -40.0..150.0); put("oil", d[5] - 48.0, -40.0..170.0) }
             0x1A1 -> if (d.size >= 4) put("speed", le(d, 2) / 64.0, 0.0..280.0)
         }
@@ -73,6 +74,44 @@ object CarCodes {
     /** A module's "I'm awake" message: 0x500 + its number (estimate). Above 0x57F other things follow. */
     fun awakeModule(id: Int): Int? = if (id in 0x500..0x57F) id - 0x500 else null
     fun moduleName(m: Int): String = MODULES[m] ?: "Unknown module %02X".format(m)
+}
+
+/**
+ * The gear in use, from engine speed against road speed (the car itself always says "P"): on the drive of 2026-12-27 the two fell into
+ * clear steps that fit BMW's 8-speed automatic. Null while shifting, slipping or crawling. Speed as the car's raw frame gives it.
+ */
+class GearFinder {
+    private var seen = 0
+    private var count = 0
+    var gear: Int? = null; private set
+
+    fun step(speedKmh: Double, rpm: Double): Int? {
+        val g = if (speedKmh < 8 || rpm < 600) 0 else {
+            val x = rpm / speedKmh / TOP
+            val i = RATIOS.indices.minByOrNull { Math.abs(Math.log(x / RATIOS[it])) }!!
+            if (Math.abs(x / RATIOS[i] - 1) < 0.08) i + 1 else 0
+        }
+        if (g == seen) count++ else { seen = g; count = 1 }
+        // Two seconds the same: passing through a step while shifting isn't that gear.
+        if (count >= 2) gear = g.takeIf { it > 0 }
+        return gear
+    }
+
+    companion object { private const val TOP = 22.9; private val RATIOS = doubleArrayOf(4.714, 3.143, 2.106, 1.667, 1.285, 1.0, 0.839, 0.667) }
+}
+
+/**
+ * Is the car's own position alive? In a tunnel it may go on sending the last one (not seen yet): the same place for 3 s while the car
+ * drives is as good as none, and the estimate from speed and route takes over.
+ */
+class Moving {
+    private var at: Pair<Double, Double>? = null
+    private var since = 0L
+    fun ok(now: Long, lat: Double, lng: Double, speedKmh: Double): Boolean {
+        val p = lat to lng
+        if (p != at || speedKmh < 8) { at = p; since = now }
+        return now - since < 3_000
+    }
 }
 
 /**

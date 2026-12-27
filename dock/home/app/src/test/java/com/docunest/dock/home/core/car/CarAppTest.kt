@@ -257,6 +257,31 @@ class CarAppTest {
         assertEquals(5.5, CarHistory.modes(rows).getJSONObject(0).getDouble("per100"), 0.1)
     }
 
+    @Test fun `live map gets only the new dots`() {
+        val t = GpsTrack(java.nio.file.Files.createTempDirectory("t").toFile()); assertNull(t.since(0, 0))
+        t.start(1000, 0); t.add('u', 1000, 41.0, -4.0, 5f); t.add('c', 1100, 41.0001, -4.0, null); t.add('u', 2000, 41.001, -4.0, 5f)
+        val a = t.since(1, 0)!!; assertEquals(1, a.getJSONArray("unit").length()); assertEquals(1, a.getJSONArray("car").length()); assertEquals(41001000L, a.getJSONArray("unit").getJSONArray(0).getLong(1))
+        t.start(9000, 5000); assertEquals(0, t.since(0, 0)!!.getJSONArray("unit").length()); t.stop(); assertNull(t.since(0, 0))
+    }
+
+    @Test fun `gear from revs and speed, as driven 2026-12-27`() {
+        fun at(v: Double, r: Double) = GearFinder().run { step(v, r); step(v, r) }
+        assertEquals(8, at(121.5, 1840.0)); assertEquals(7, at(121.5, 2330.0)); assertEquals(3, at(30.0, 1450.0))
+        assertNull(at(3.0, 800.0)); assertNull(at(121.5, 2560.0 * 1.6 / 1.6 - 480)) // between two gears
+        val g = GearFinder(); g.step(121.5, 1840.0); assertNull(g.gear); g.step(121.5, 1840.0); g.step(121.5, 2330.0); assertEquals(8, g.gear)
+    }
+
+    @Test fun `a car position that stands still while driving is dead`() {
+        val m = Moving(); assertTrue(m.ok(0, 41.0, -4.0, 80.0)); assertTrue(m.ok(2_000, 41.0, -4.0, 80.0)); assertFalse(m.ok(3_500, 41.0, -4.0, 80.0))
+        assertTrue(m.ok(4_000, 41.001, -4.0, 80.0)); assertTrue(m.ok(60_000, 41.001, -4.0, 0.0)); assertTrue(m.ok(90_000, 41.001, -4.0, 0.0))
+    }
+
+    @Test fun `after 20 minutes only useful raw messages are kept`() {
+        val dir = java.nio.file.Files.createTempDirectory("d").toFile(); val d = DriveLog(dir) { Long.MAX_VALUE }
+        d.frame(1000, "A1", "1D-00-00-03-F9-00-00-01-01"); d.frame(1001, "A1", "1D-00-00-05-10-00-00-01-01"); assertEquals(2, d.lines)
+        val t = 1000L + 21 * 60_000; d.frame(t, "A1", "1D-00-00-03-F9-00-00-01-02"); d.frame(t, "A1", "1D-00-00-05-10-00-00-01-02"); d.frame(t, "A1", "10-08-00"); assertEquals(4, d.lines)
+    }
+
     @Test fun `the car's clock`() {
         val h = 3_600_000L; val saved = Upkeep.FLOOR + 10 * 24 * h; val bad = 1_700_000_000_000L
         assertEquals(saved + 9 * h, Upkeep.carTime(saved, saved, saved + 9 * h, false))

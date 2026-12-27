@@ -38,10 +38,10 @@ var CarApp = (function () {
     var a = advice();
     return '<div class="uprow"><div class="upall"><b class="upst cahead ' + a[0] + '">' + a[1] + '</b>' + (a[2] ? small(a[2]) : '') + '</div></div>' +
       '<div class="uprow">' + gauge('Oil', D.oil, 70, D.hot) + gauge('Coolant', D.coolant, 70, D.hot) +
-      small(D.measured ? 'Measured by the car.' : 'Estimated from fuel use and outside temperature. An estimate can’t see overheating: watch the car’s own warning.') + '</div>' +
+      small(D.measured ? 'Read from the car’s engine messages. Not checked against a diagnostic tool yet: the car’s own warning comes first.' : 'Estimated from fuel use and outside temperature. An estimate can’t see overheating: watch the car’s own warning.') + '</div>' +
       '<div class="uprow"><div class="castats">' + stat('Load', '~' + n(D.load) + '%') + stat('Fuel now', '~' + n(D.lph, 1) + ' l/h') +
       stat('Per 100 km', D.speed > 10 ? '~' + n(D.lph / D.speed * 100, 1) + ' l' : '–') + stat('Speed', n(D.speed)) + stat('Rpm', n(D.rpm)) +
-      stat('Tank', n(D.fuelL) + ' l') + stat('Range', n(D.range) + ' km') + stat('Outside', n(D.outside, 1) + '°') + '</div></div>' +
+      stat('Tank', n(D.fuelL) + ' l') + stat('Gear', D.gearNow || '–') + stat('Range', n(D.range) + ' km') + stat('Outside', n(D.outside, 1) + '°') + '</div></div>' +
       '<div class="uprow"><div class="castats">' + stat('Driving score', n(D.score), D.score > 80 ? '#3DDC97' : D.score > 55 ? '#F2C46B' : '#FF6B6B') + stat('This trip', n(D.trip)) + '</div>' +
       small('BMW driving mode (tap when you change it, so the charts can compare)') + '<div class="hg8 upbtns">' +
       (D.modeList || []).map(function (m) { return '<button class="chip' + (m === D.mode ? ' sel' : '') + '" data-mode="' + esc(m) + '">' + esc(m) + '</button>'; }).join('') + '</div></div>';
