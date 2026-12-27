@@ -192,6 +192,15 @@ class CarAppTest {
         free = 1; d.frame(300_000, "A1", "12-01"); d.flush(200_000); free = 9_000_000_000L; d.flush(300_000); assertEquals(l.size + 1, f.readLines().size)
     }
 
+    @Test fun `handbrake flicker and a gear that always says P (recorded 2026-12-27)`() {
+        val s = BodyState(); fun f(t: Long, d: String) = s.feed(t, CarCodes.body(CarCodes.bytes(d)!!)!!)
+        assertNull(s.handbrake(0)); var t = 40_976L; f(t, "10-00-01-00")
+        repeat(20) { f(t + 4_945, "10-08-01-00"); assertFalse(s.handbrake(t + 4_990)!!); f(t + 5_021, "10-00-01-00"); assertFalse(s.handbrake(t + 5_050)!!); t += 5_000 }
+        assertNull("P while driving means nothing", s.gear())
+        f(t + 6_000, "10-08-00-00"); assertTrue(s.handbrake(t + 7_100)!!)
+        f(t + 9_000, "10-00-06"); assertEquals('R', s.gear()); f(t + 9_500, "10-00-00"); assertEquals('P', s.gear())
+    }
+
     // ---- Which GPS is better ----
     /** North at a changing speed, a fix a second: [late] s behind, [noise] m of scatter, [east] m of steady offset. */
     private fun drive(late: Int = 0, noise: Double = 0.0, east: Double = 0.0, gap: IntRange = IntRange.EMPTY, seconds: Int = 900): JSONObject {

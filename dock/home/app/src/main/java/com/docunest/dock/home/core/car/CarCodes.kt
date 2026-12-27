@@ -98,3 +98,25 @@ class RawClock {
 
     fun live(nowMs: Long): Boolean = (last?.let { nowMs - it.second < 30_000 } == true) && rate?.let { it in 0.8..1.25 } == true
 }
+
+/**
+ * Handbrake and gear as they really are on this car (first drive, 2026-12-27): with the handbrake off the controller still says "on"
+ * for 0.1 s every 5 s, so a value counts once it has held for a second; and it said gear 0 ("P") while driving, so gear is unknown
+ * until something else than 0 has been seen.
+ */
+class BodyState {
+    private var raw: Boolean? = null
+    private var rawAt = 0L
+    private var hand: Boolean? = null
+    private var gear: Char? = null
+
+    @Synchronized fun feed(t: Long, b: CarCodes.Body) {
+        handbrake(t)
+        if (raw != b.handbrake) { raw = b.handbrake; rawAt = t }
+        if (b.gear != 'P' || gear != null) gear = b.gear
+    }
+    /** Null = not known yet. */
+    @Synchronized fun handbrake(t: Long): Boolean? { if (raw != null && t - rawAt >= HOLD_MS) hand = raw; return hand }
+    @Synchronized fun gear(): Char? = gear
+    companion object { const val HOLD_MS = 1_000L }
+}

@@ -18,9 +18,9 @@ The Car app built on this: [CAR-APP.md](CAR-APP.md).
 |---|---|---|
 | Accessory power / ignition on | status `acc` = 1 (see the caution in §3) | ✅ reads 1; 🟡 what 0 means in practice |
 | Engine running | `carData.engineTurnS` > 0 | ✅ 777 at idle |
-| Speed | `carData.speed`, km/h, whole numbers | 🟡 0 seen; not yet checked while driving |
-| Gear | `carData.carGear`: 0 P, 2 N, 4 D, 6 R | ✅ P · 🟡 others |
-| Handbrake | `carData.handbrake` | ✅ true |
+| Speed | `carData.speed`, km/h | ✅ live while driving (2026-12-27); at walking pace it goes in steps of 3 |
+| Gear | `carData.carGear`: 0 P, 2 N, 4 D, 6 R | ❌ says 0 (P) while driving too (2026-12-27): don't use |
+| Handbrake | `carData.handbrake` | ✅ but with it off it flickers on for 0.1 s every 5 s: wait until it has held for 1 s |
 | Doors, boot, bonnet | `carData.carDoor`, bit mask (§2) | ✅ doors and boot · 🟡 bonnet |
 | Lights on | status `ill` = 1 | 🟡 |
 | Indicators, hazards | `carData.signalLeft / signalRight / signalDouble` ≠ 0 | 🟡 |

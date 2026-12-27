@@ -23,8 +23,7 @@ object CarFeed {
     @Volatile private var anyAt = 0L
     @Volatile private var drive: CarCodes.Drive? = null
     @Volatile private var asleep = false
-    @Volatile private var body: CarCodes.Body? = null
-    @Volatile private var bodyAt = 0L
+    private val body = BodyState()
     @Volatile private var doors: Int? = null
     @Volatile var rawAt = 0L; private set
     private val raw = java.util.concurrent.ConcurrentHashMap<String, Pair<Double, Long>>()
@@ -109,7 +108,7 @@ object CarFeed {
         val b = CarCodes.bytes(data) ?: return
         when (b[0]) {
             0x19 -> { val d = CarCodes.drive(b); if (d != null) { drive = d; asleep = false } else asleep = true }
-            0x10 -> CarCodes.body(b)?.let { body = it; bodyAt = now }
+            0x10 -> CarCodes.body(b)?.let { body.feed(now, it) }
             0x12 -> doors = CarCodes.doors(b)
             0x18 -> if (!late(now) && b.size >= 7 && b[2] in 1..12 && b[3] in 1..31 && b[4] < 24 && b[5] < 60 && b[6] < 60) {
                 val c = java.util.Calendar.getInstance().apply { clear(); set(2000 + b[1], b[2] - 1, b[3], b[4], b[5], b[6]) }
@@ -294,7 +293,7 @@ object CarFeed {
         val live = d != null && !asleep && now - anyAt < 5_000 && !late(now)
         val o = JSONObject().put("live", live).put("late", late(now)).put("mode", mode).put("modeList", org.json.JSONArray(MODES)).put("towing", towing)
         if (d != null) o.put("speed", if (live) d.speed else 0).put("rpm", if (live) d.rpm else 0).put("fuelL", d.fuel).put("range", d.rangeKm).put("outside", d.outside)
-        body?.let { o.put("gear", it.gear.toString()).put("handbrake", it.handbrake) }
+        body.gear()?.let { o.put("gear", it.toString()) }; body.handbrake(now)?.let { o.put("handbrake", it) }
         doors?.let { o.put("doors", it) }
         o.put("load", out.loadPct).put("lph", out.lph).put("coolant", heat.coolant).put("oil", heat.oil).put("measured", heat.measured)
             .put("ready", heat.ready).put("hot", heat.hot.name).put("cooldown", heat.cooldownS()).put("score", score.now).put("trip", score.trip ?: JSONObject.NULL)
@@ -332,11 +331,11 @@ object CarFeed {
 
     /** Null = surely parked with the engine off, else why the awake check may not run. */
     fun notParked(): String? {
-        val now = SystemClock.elapsedRealtime(); val b = body; val d = drive
+        val now = SystemClock.elapsedRealtime(); val hand = body.handbrake(now); val gear = body.gear(); val d = drive
         return when {
             late(now) -> "The last check's messages are still coming in."
-            b == null -> "The car hasn't said yet that it's parked. Try again with the ignition on, engine off."
-            b.gear != 'P' || !b.handbrake -> "Only in P with the handbrake on."
+            hand == null -> "The car hasn't said yet that it's parked. Try again with the ignition on, engine off."
+            !hand || gear != null && gear != 'P' -> "Only parked, with the handbrake on."
             d != null && !asleep && (d.rpm > 0 || d.speed > 0) -> "Only with the engine off."
             else -> null
         }
