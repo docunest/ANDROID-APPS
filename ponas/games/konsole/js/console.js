@@ -3,7 +3,7 @@
 (function () {
   var W = 640, H = 360;
   var COLORS = ["#e5484d", "#3e93ff", "#30a46c", "#f5a524"];
-  var VERSION = "3.2";
+  var VERSION = "3.3";
   var canvas, g, games = [], lang = localStorage.getItem("play:lang") || "lt";
   var q = new URLSearchParams(location.search);
   var kind = q.get("kind") || (window.Ponas ? "tablet" : PlayNet.guessKind());
