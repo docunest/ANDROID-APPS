@@ -115,6 +115,7 @@ class CoreService : Service() {
         CoreTrace.step("CarFeed.start") { CarFeed.start(this) }
         CoreTrace.step("AutoDoctor.start") { AutoDoctor.start(this) }
         CoreTrace.step("WifiDoctor.start") { WifiDoctor.start(this) }
+        runCatching { Cellular.start(this) }
         CoreTrace.step("WifiRegion.start") { WifiRegion.start(this) }
         CoreTrace.step("LoadWatch.start") { if (Switches.on("load.watch")) LoadWatch.start() }
         CoreTrace.step("HomeButton.start") { HomeButton.start(this) }

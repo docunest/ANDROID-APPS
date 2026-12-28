@@ -51,6 +51,8 @@ class CoreLink : ContentProvider() {
                 Now.gpsFixAgeMs?.let { out.putLong("gpsFixAgeMs", it) }
                 val w = WifiDoctor
                 out.putBoolean("wifiConnected", w.connected)
+                Cellular.coverage?.let { out.putBoolean("cell", it) }
+                out.putString("cellText", Cellular.text)
                 w.ssid?.let { out.putString("ssid", it) }
                 out.putInt("rssi", w.rssi)
                 w.internet?.let { out.putBoolean("internet", it) }

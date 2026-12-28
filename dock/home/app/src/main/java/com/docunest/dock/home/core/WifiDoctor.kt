@@ -64,6 +64,7 @@ object WifiDoctor {
     private const val VISIBLE_MS = 15_000L
     /** The hotspot silent this long (and a fresh check failing) before a forced reconnect. */
     private const val STALL_MS = 60_000L
+    @Volatile private var lastStallFixAt = 0L
     /** Automatic network switches per session before Dock stops and asks. */
     private const val MAX_JUMPS = 3
     /** Stay on a network this long after switching to it (unless it doesn't work). */
@@ -387,15 +388,15 @@ object WifiDoctor {
         // Pings can be lost while the internet works: two failed checks in a row, the last one fresh.
         if (now() - checkedAt > 15_000 || verdict.internet != false || failedChecks < 2 || now() - firstFailedAt < 20_000) return
         val name = ssid ?: return
-        WifiAsk.ask(app, "stall", "$name isn't answering",
-            "Wi-Fi is still connected, but the iPhone hasn't answered for ${silent / 1000} s and the internet check failed " +
-                "$failedChecks× in a row. Reconnect to $name? (It often comes back by itself.)",
-            "Reconnect",
-            stillWrong = { connected && ssid == name && now() - lastGatewayAnswerAt > 20_000 },
-        ) {
-            DebugLog.log("WIFI", "stall: owner said reconnect — $name, $gw silent")
-            lastAction = "Reconnecting to $name (you asked)"
-            record("Hotspot stalled", "Wi-Fi stayed connected but the iPhone didn't answer — you chose to reconnect.", Fault.IPHONE, silent)
+        // A dead spot (the unit's 4G hears no network): the iPhone has no data, reconnecting can't help.
+        if (Cellular.coverage == false) { DebugLog.change("WIFI", "stall", "dead spot — not reconnecting", Cellular.text); return }
+        // Owner 2026-12-28: fix it by itself (the 2026-11-20 "ask first" rule is replaced). At most once every 3 min.
+        if (now() - lastStallFixAt < 3 * 60_000L) return
+        lastStallFixAt = now()
+        run {
+            DebugLog.log("WIFI", "stall: reconnecting by itself — $name, $gw silent ${silent / 1000} s, internet check failed $failedChecks×")
+            lastAction = "Reconnecting to $name (silent hotspot)"
+            record("Hotspot stalled", "Wi-Fi stayed connected but the iPhone didn't answer — reconnected by itself.", Fault.IPHONE, silent)
             actions.post {
                 val r = rootWifi("switch", name)
                 DebugLog.log("WIFI", "stall: rejoin $name → ${r ?: "root refused"}")
@@ -766,14 +767,13 @@ object WifiDoctor {
             actions.post { DebugLog.log("WIFI", "prefer: (down) join $to → ${rootWifi("enable", to) ?: "root refused"}"); refreshNow() }
             return
         }
-        WifiAsk.ask(app, "switch", "Switch Wi-Fi to $to?", "$why Switching drops ${current ?: "this network"} for a few seconds.",
-            "Switch to $to",
-            stillWrong = { connected && ssid == current && now() - oursSeenAt < VISIBLE_MS && oursVisible.containsKey(to) },
-        ) {
+        // Owner 2026-12-28: no pop-up. Switch by itself when this network's internet fails, or to the network you picked; otherwise stay.
+        if (p == null && works != false) { DebugLog.change("WIFI", "prefer", "$to in range, staying on $current (internet works)"); return }
+        run {
+            DebugLog.log("WIFI", "prefer: switching by itself $current → $to — $why")
             preferTries++
             if (p == null) jumps += now()
-            DebugLog.log("WIFI", "prefer: owner said switch $current → $to")
-            lastAction = "Switching to $to (you asked)"
+            lastAction = "Switching to $to (no internet on $current)"
             actions.post {
                 val r = rootWifi("switch", to)
                 DebugLog.log("WIFI", "prefer: switch to $to → ${r ?: "root refused"}")
@@ -858,8 +858,9 @@ object WifiDoctor {
                 val reason = if (hasRoot == true) disconnectReason() else null
                 // Who ended it — the iPhone, or Android itself — and was it a dead spot (iPhone up, no internet)?
                 val deadSpot = wasDeadSpot
+                Cellular.readNow()
                 DebugLog.log("WIFI", "drop of $name: " + (reason?.let { "code ${it.code} from ${if (it.local) "ANDROID (this unit)" else "the iPhone"}" } ?: "no disconnect code") +
-                    (if (deadSpot) " · during a dead spot (no mobile data)" else "") + " · last signal $lastSeen dBm")
+                    (if (deadSpot) " · during a dead spot (no mobile data)" else "") + " · 4G: ${Cellular.text}" + " · last signal $lastSeen dBm")
                 joinStatus = if (hasRoot == true) rootWifi("status", name)?.substringAfter(' ', "")?.takeIf { it.isNotBlank() } else null
                 val visible = now() - targetSeenAt < 12_000
                 val switched = ssid?.takeIf { connected && it != name }
@@ -948,7 +949,7 @@ object WifiDoctor {
             plan.next(
                 WifiPlan.Input(
                     now(), false, joining, visible,
-                    if (btKick) BtKick.phoneConnected() else false, BtKick.since, BtKick.inCall(app), enabled,
+                    if (btKick) BtKick.phoneConnected() else false, BtKick.since, BtKick.inCall(app), enabled, Cellular.coverage,
                 ),
             )
         }

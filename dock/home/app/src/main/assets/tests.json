@@ -127,6 +127,25 @@
       ]
     },
     {
+      "id": "cell",
+      "name": "4G coverage (no SIM)",
+      "group": "Connection",
+      "minutes": 3,
+      "every": 15,
+      "about": "Does the unit's own 4G hear a mobile network here? Drive through a tunnel or a dead spot with it running.",
+      "ask": "Does the unit's 4G modem (no SIM) hear mobile networks, how strong, and does 'no network' match the iPhone's dead spots (Wi-Fi drops, NO_DATA verdicts)?",
+      "tags": [
+        "CELL",
+        "WIFI"
+      ],
+      "once": [
+        "getprop gsm.version.baseband; getprop gsm.sim.state; getprop gsm.network.type; settings get global airplane_mode_on"
+      ],
+      "sample": [
+        "dumpsys telephony.registry | grep -m2 -oE 'mServiceState=\\{mVoiceRegState=[^,]*, mDataRegState=[^,]*|mIsEmergencyOnly=[a-z]+'; dumpsys telephony.registry | grep -m1 -oE 'mSignalStrength=[^}]{0,200}'"
+      ]
+    },
+    {
       "id": "bt",
       "name": "Bluetooth and phone",
       "group": "Connection",
