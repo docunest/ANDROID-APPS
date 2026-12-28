@@ -148,8 +148,10 @@ object CarFeed {
         }
     }
 
+    private fun onTime(now: Long) = rawClock.ok(now, Relay.on, rawAt)
+
     /** A raw value, only while the raw feed is on time. */
-    private fun rawNow(k: String, now: Long, maxAgeMs: Long) = if (rawClock.live(now)) raw[k]?.takeIf { now - it.second < maxAgeMs }?.first else null
+    private fun rawNow(k: String, now: Long, maxAgeMs: Long) = if (onTime(now)) raw[k]?.takeIf { now - it.second < maxAgeMs }?.first else null
 
     /** The car's own GPS position, only when it's fresh. */
     fun carGps(): Pair<Double, Double>? {
@@ -192,7 +194,7 @@ object CarFeed {
             GpsWatch.lastFix?.let { track.add('u', it.elapsedRealtimeNanos / 1_000_000, it.latitude, it.longitude, if (it.hasAccuracy()) it.accuracy else null) }
             val la = raw["lat"]; val ln = raw["lng"]
             // Late positions would sit in the wrong second.
-            if (la != null && ln != null && rawClock.live(now)) track.add('c', la.second, la.first, ln.first, null)
+            if (la != null && ln != null && onTime(now)) track.add('c', la.second, la.first, ln.first, null)
         }
         if (live) scoreGps(now, dt, speed * factor.value)
 
@@ -236,10 +238,11 @@ object CarFeed {
 
     private fun scoreGps(now: Long, dt: Double, kmh: Double) {
         fun road(la: Double, ln: Double) = if (Trip.route?.straight == false) Trip.progress(la, ln)?.offM else null
-        unitScore.tick(now, dt, kmh)
+        // Android pauses the unit's GPS while another position is given out: not its gap.
+        if (!PositionBackup.mocking) unitScore.tick(now, dt, kmh)
         GpsWatch.lastFix?.takeIf { it !== unitFix }?.let { unitFix = it; unitScore.fix(it.elapsedRealtimeNanos / 1_000_000, it.latitude, it.longitude, kmh, road(it.latitude, it.longitude)) }
         // The car's only while its messages are on time: late ones can't be compared with now.
-        if (rawClock.live(now)) {
+        if (onTime(now)) {
             carScore.tick(now, dt, kmh)
             val la = raw["lat"]; val ln = raw["lng"]
             if (la != null && ln != null && la.second != carFixAt) { carFixAt = la.second; carScore.fix(carFixAt, la.first, ln.first, kmh, road(la.first, ln.first)) }
@@ -362,7 +365,7 @@ object CarFeed {
         if (d != null) o.put("speed", if (live) d.speed else 0).put("rpm", if (live) d.rpm else 0).put("fuelL", d.fuel).put("fuelFine", level.level ?: JSONObject.NULL).put("range", d.rangeKm).put("outside", d.outside)
         body.gear()?.let { o.put("gear", it.toString()) }; body.handbrake(now)?.let { o.put("handbrake", it) }
         doors?.let { o.put("doors", it) }
-        gears.gear?.takeIf { live }?.let { o.put("gearNow", it) }; o.put("raw", Relay.on && rawClock.live(now))
+        gears.gear?.takeIf { live }?.let { o.put("gearNow", it) }; o.put("raw", Relay.on && onTime(now))
         o.put("load", out.loadPct).put("lph", out.lph).put("coolant", heat.coolant).put("oil", heat.oil).put("measured", heat.measured)
             .put("ready", heat.ready).put("hot", heat.hot.name).put("cooldown", heat.cooldownS()).put("score", score.now).put("trip", score.trip ?: JSONObject.NULL)
             .put("km", kmFill)

@@ -299,6 +299,13 @@ class CarAppTest {
         assertEquals(60.0, f.step(1.0, 0, 0.0)!!, 0.6)
     }
 
+    @Test fun `positions through the relay count while the car's clock message pauses`() {
+        val c = RawClock(); for (s in 0..20) c.feed(1000.0 + s, s * 1000L)
+        assertTrue(c.live(20_000)); assertFalse(c.live(52_000))
+        c.feed(1052.0, 52_000); assertFalse("it starts over after a pause", c.live(53_000))
+        assertTrue(c.ok(53_000, true, 52_900)); assertFalse(c.ok(53_000, true, 50_000)); assertFalse(c.ok(53_000, false, 52_900))
+    }
+
     @Test fun `live map gets only the new dots`() {
         val t = GpsTrack(java.nio.file.Files.createTempDirectory("t").toFile()); assertNull(t.since(0, 0))
         t.start(1000, 0); t.add('u', 1000, 41.0, -4.0, 5f); t.add('c', 1100, 41.0001, -4.0, null); t.add('u', 2000, 41.001, -4.0, 5f)

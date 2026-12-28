@@ -135,6 +135,10 @@ class RawClock {
         }
     }
 
+    /** Through the relay nothing waits in KSW's queue, so messages still coming are on time. The clock message itself pauses for up to
+        half a minute while driving, and good positions were thrown away then (2026-12-28). */
+    fun ok(nowMs: Long, relay: Boolean, rawAtMs: Long): Boolean = if (relay) rawAtMs > 0 && nowMs - rawAtMs < 2_000 else live(nowMs)
+
     fun live(nowMs: Long): Boolean = (last?.let { nowMs - it.second < 30_000 } == true) && rate?.let { it in 0.8..1.25 } == true
 }
 

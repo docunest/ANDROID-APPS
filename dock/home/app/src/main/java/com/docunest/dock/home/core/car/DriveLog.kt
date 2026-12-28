@@ -52,6 +52,6 @@ class DriveLog(private val dir: File, private val free: () -> Long) {
         f.appendText(buf.toString()); buf.setLength(0)
     }
 
-    companion object { const val REPEAT_MS = 10_000L; const val RAW_MS = 1_000L; const val ALL_RAW_MS = 20 * 60_000L
+    companion object { const val REPEAT_MS = 10_000L; const val RAW_MS = 900L; const val ALL_RAW_MS = 20 * 60_000L
         val KEEP = setOf("00-A5", "00-D9", "01-A1", "03-28", "03-49", "03-4A", "03-F9"); const val SAVE_MS = 5_000L; const val MIN_FREE = 500_000_000L }
 }
