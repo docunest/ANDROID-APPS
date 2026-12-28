@@ -30,6 +30,11 @@ object CarFeed {
     private val rawClock = RawClock()
     private val gears = GearFinder()
     private val alive = Moving()
+    // Shown by the driver: which message means what (car/Teach.kt).
+    @Volatile private var known = Teach.Known(null)
+    @Volatile private var lesson: Teach.Lesson? = null
+    private var lessonSays = ""
+    private var level = FuelLevel()
     @Volatile private var carAlive = false
 
     // The worker's.
@@ -80,6 +85,7 @@ object CarFeed {
         log = DriveLog(File(app.coreFiles, "drives")) { app.coreFiles.usableSpace }
         worker.post {
             val p = sp()
+            known = Teach.Known(p.getString("signals", null)); level = FuelLevel(p.getFloat("level", -1f).takeIf { it > 0 }?.toDouble())
             fuel = RefuelDetector(p.getFloat("fuelBase", -1f).takeIf { it >= 0 }?.toDouble())
             book = FuelBook(runCatching { bookFile().readText() }.getOrNull())
             engine.calibration = p.getFloat("calibration", 1f).toDouble()
@@ -136,6 +142,7 @@ object CarFeed {
                 rawAt = now
                 val f = CarCodes.raw(b) ?: return
                 AwakeCheck.seen(f.id)
+                if (Relay.on) { known.feed(f.id, f.data); lesson?.feed(now, f.id, f.data) }
                 CarCodes.decode(f).forEach { (k, v) -> if (k == "clock") rawClock.feed(v, now) else raw[k] = v to now }
             }
         }
@@ -170,6 +177,7 @@ object CarFeed {
         if (fine != null) gears.step(fine, rpm) else gears.step(if (speed > 0) speed + 1.5 else 0.0, rpm)
         carAlive = raw["lat"]?.let { la -> raw["lng"]?.let { ln -> alive.ok(now, la.first, ln.first, speed) } } ?: false
         Relay.auto(app, live)
+        teach(now)
         val running = rpm > 300
         if (running) { if (ranAt > 0 && now - ranAt > 10 * 60_000) score.newTrip(); ranAt = now }
         val fix = GpsWatch.lastFix?.takeIf { now - GpsWatch.lastFixAt < 4_000 }
@@ -199,6 +207,7 @@ object CarFeed {
             estFill += out.lph * dt / 3600
             if (running) score.step(dt, speed, a, rpm, heat.oil < 60)
             if (speed > 5) { if (wasStill) stop++; wasStill = false } else wasStill = true
+            level.step(dt, d.fuel, out.lph)
             fuel.feed(d.fuel, speed)?.let { refuel(it, fix) }
         } else out = EngineModel.Out(0.0, 0.0)
         heat.step(dt, running, out.lph, out.loadPct, outside, rawNow("coolant", now, 60_000), rawNow("oil", now, 60_000))
@@ -252,7 +261,7 @@ object CarFeed {
         burn?.let { b -> runCatching { burnFile().writeText(b.save()) } }
         sp().edit().putFloat("fuelBase", (fuel.keep ?: -1.0).toFloat()).putFloat("calibration", engine.calibration.toFloat()).putFloat("speedFactor", factor.value.toFloat())
             .putFloat("coolant", heat.coolant.toFloat()).putFloat("oil", heat.oil.toFloat()).putLong("at", System.currentTimeMillis()).putFloat("outside", outside.toFloat())
-            .putInt("stop", stop).putFloat("kmFill", kmFill.toFloat()).putFloat("estFill", estFill.toFloat()).putString("mode", mode).apply()
+            .putFloat("level", level.level?.toFloat() ?: -1f).putInt("stop", stop).putFloat("kmFill", kmFill.toFloat()).putFloat("estFill", estFill.toFloat()).putString("mode", mode).apply()
     }
 
     /** Weight and air resistance with the caravan: Car home's caravan mode (its own process's settings, so re-read). */
@@ -276,6 +285,38 @@ object CarFeed {
             kmFill = 0.0; estFill = 0.0
         }
         writeBook(); savedAt = 0
+    }
+
+    /** Reads the taught signals and moves a lesson on. */
+    private fun teach(now: Long) {
+        if (!Relay.on) known.forget()
+        known.state(Teach.SIGNALS[0])?.takeIf { it != mode && it in MODES && lesson == null }?.let { mode = it; savedAt = 0; DebugLog.log("CARAPP", "driving mode from the car: $it") }
+        val l = lesson ?: return
+        val stop = if (!Relay.on) "The raw data stopped. Try again." else moving()?.let { "Stopped: $it." }
+        if (stop != null) { lesson = null; lessonSays = stop; return }
+        if (!l.tick(now) || !l.done) return
+        val c = l.codes()
+        lessonSays = if (c.isEmpty()) "No message follows ${l.signal.name.lowercase()}. The car may not send it here, or one step was tapped wrong." else "Found. ${l.signal.name} is read from the car now."
+        if (c.isNotEmpty()) { known.put(l.signal.id, c); saveSignals() }
+        DebugLog.log("CARAPP", "taught ${l.signal.id}: ${if (c.isEmpty()) "nothing found" else c.joinToString(" · ")}")
+        lesson = null
+    }
+    private fun saveSignals() = sp().edit().putString("signals", known.toString()).apply()
+
+    private fun teachDo(what: String, id: String): Boolean = when (what) {
+        "start" -> { val s = Teach.SIGNALS.find { it.id == id }; lessonSays = teachBlocked() ?: ""; (s != null && lessonSays == "").also { if (it) lesson = Teach.Lesson(s!!) } }
+        "shown" -> lesson?.shown(SystemClock.elapsedRealtime()) ?: false
+        "cancel" -> { lesson = null; lessonSays = ""; true }
+        "forget" -> { known.put(id, emptyList()); saveSignals(); lessonSays = ""; true }
+        else -> false
+    }
+    private fun teachBlocked(): String? = moving()?.let { "Only standing with the handbrake on: $it." } ?: if (Relay.on) null else "The raw car data isn't running yet. It starts by itself about a minute after power-on, standing with the handbrake on."
+
+    private fun teachJson(): JSONObject {
+        val l = lesson
+        return JSONObject().put("says", lessonSays).put("blocked", teachBlocked() ?: "")
+            .put("signals", org.json.JSONArray(Teach.SIGNALS.map { s -> JSONObject().put("id", s.id).put("name", s.name).put("known", known.has(s.id)).put("now", known.state(s) ?: JSONObject.NULL) }))
+            .put("lesson", if (l == null || l.done) JSONObject.NULL else JSONObject().put("name", l.signal.name).put("want", l.want).put("step", l.step + 1).put("steps", l.steps).put("left", l.leftS(SystemClock.elapsedRealtime())))
     }
 
     private fun writeBook() { val t = File(app.coreFiles, "fuel.json.tmp"); t.writeText(book.toString()); t.renameTo(bookFile()) }
@@ -307,6 +348,7 @@ object CarFeed {
             "trackLive" -> o.put("trackNew", ask { track.since(p.getOrNull(1)?.toIntOrNull() ?: 0, p.getOrNull(2)?.toIntOrNull() ?: 0) } ?: JSONObject.NULL)
             "track" -> o.put("track", track.json(p.getOrNull(1)?.toLongOrNull() ?: 0))
             "awake" -> o.put("awake", AwakeCheck.json(app))
+            "teach" -> o.put("teach", ask { teachJson() })
             "burn" -> o.put("burn", ask { JSONObject().put("now", burn?.json() ?: JSONObject.NULL).put("runs", burns()) })
         }
         return o.toString()
@@ -316,8 +358,8 @@ object CarFeed {
         val now = SystemClock.elapsedRealtime()
         val d = drive
         val live = d != null && !asleep && now - anyAt < 5_000 && !late(now)
-        val o = JSONObject().put("live", live).put("late", late(now)).put("mode", mode).put("modeList", org.json.JSONArray(MODES)).put("towing", towing)
-        if (d != null) o.put("speed", if (live) d.speed else 0).put("rpm", if (live) d.rpm else 0).put("fuelL", d.fuel).put("range", d.rangeKm).put("outside", d.outside)
+        val o = JSONObject().put("live", live).put("late", late(now)).put("mode", mode).put("modeAuto", known.state(Teach.SIGNALS[0]) != null).put("modeList", org.json.JSONArray(MODES)).put("towing", towing)
+        if (d != null) o.put("speed", if (live) d.speed else 0).put("rpm", if (live) d.rpm else 0).put("fuelL", d.fuel).put("fuelFine", level.level ?: JSONObject.NULL).put("range", d.rangeKm).put("outside", d.outside)
         body.gear()?.let { o.put("gear", it.toString()) }; body.handbrake(now)?.let { o.put("handbrake", it) }
         doors?.let { o.put("doors", it) }
         gears.gear?.takeIf { live }?.let { o.put("gearNow", it) }; o.put("raw", Relay.on && rawClock.live(now))
@@ -341,6 +383,7 @@ object CarFeed {
         "mode" -> ask { val m = j.optString("mode"); (m in MODES).also { if (it) { mode = m; savedAt = 0 } } } ?: false
         "fill" -> ask { book.fill(j.optLong("id"), n("litres"), n("price"), n("total")).also { if (it) writeBook() } } ?: false
         "answer" -> ask { book.answer(j.optLong("id"), j.optString("what")).also { if (it) writeBook() } } ?: false
+        "teach" -> ask { teachDo(j.optString("what"), j.optString("id")) } ?: false
         "burn" -> ask { burnDo(j.optString("what")) } ?: false
         "track" -> ask {
             when (j.optString("what")) {

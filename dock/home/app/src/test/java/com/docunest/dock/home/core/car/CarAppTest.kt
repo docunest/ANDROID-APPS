@@ -257,6 +257,48 @@ class CarAppTest {
         assertEquals(5.5, CarHistory.modes(rows).getJSONObject(0).getDouble("per100"), 0.1)
     }
 
+    /** Shows every state in turn; [frames] gives the messages for a state at a moment. */
+    private fun lesson(s: Teach.Signal, frames: (Int, Int) -> List<Pair<Int, IntArray>>): List<Teach.Code> {
+        val l = Teach.Lesson(s); var t = 0L; var k = 0
+        while (!l.done) {
+            val state = s.states.indexOf(l.want)
+            // Tapped a little late: the car has said the new state for 3 s already.
+            for (i in 0 until 30) { frames(state, k++).forEach { l.feed(t, it.first, it.second) }; t += 100 }
+            assertTrue(l.shown(t))
+            while (l.listening) { frames(state, k++).forEach { l.feed(t, it.first, it.second) }; l.tick(t); t += 100 }
+        }
+        return l.codes()
+    }
+
+    @Test fun `a shown signal is found among counters, drift and noise`() {
+        val rnd = java.util.Random(7); val mode = Teach.SIGNALS[0]
+        val c = lesson(mode) { s, k -> listOf(
+            0x100 to intArrayOf(k and 255, rnd.nextInt(256)),               // counter, noise
+            0x200 to intArrayOf(k / 60 and 255, 7),                         // drifts
+            0x300 to intArrayOf((k and 15) or (listOf(1, 2, 4)[s] shl 4), 9)) } // the mode beside a counter
+        assertEquals(listOf(0x300), c.map { it.id }); assertEquals(0, c[0].mask and 15)
+        val known = Teach.Known(null); known.put("mode", c); val again = Teach.Known(known.toString())
+        assertNull(again.state(mode)); again.feed(0x300, intArrayOf(0x2B, 9)); assertEquals("Sport", again.state(mode))
+        again.feed(0x300, intArrayOf(0x8B, 9)); assertNull("a mode it wasn't shown", again.state(mode))
+        again.forget(); assertNull(again.state(mode))
+    }
+
+    @Test fun `nothing is learned when nothing follows, and a message sent only on change counts`() {
+        val ac = Teach.SIGNALS[1]; val rnd = java.util.Random(3)
+        assertTrue(lesson(ac) { _, k -> listOf(0x100 to intArrayOf(k and 255, rnd.nextInt(256), k / 60)) }.isEmpty())
+        var was = -1
+        val c = lesson(ac) { s, _ -> if (s == was) emptyList() else { was = s; listOf(0x222 to intArrayOf(5, s * 8)) } }
+        assertEquals(listOf(0x222), c.map { it.id })
+    }
+
+    @Test fun `fuel level between the gauge's litres`() {
+        val f = FuelLevel(); val rnd = java.util.Random(1); var real = 37.4; var worst = 0.0
+        for (s in 0 until 7200) { real -= 8.0 / 3600; f.step(1.0, Math.round(real + rnd.nextGaussian() * 0.5).toInt(), 7.0); if (s > 600) worst = maxOf(worst, Math.abs(f.level!! - real)) }
+        assertTrue("off by $worst", worst < 0.7)
+        for (s in 0 until 30) f.step(1.0, 60, 0.0); assertEquals(60.0, f.level!!, 0.6) // refuelled
+        assertEquals(60.0, f.step(1.0, 0, 0.0)!!, 0.6)
+    }
+
     @Test fun `live map gets only the new dots`() {
         val t = GpsTrack(java.nio.file.Files.createTempDirectory("t").toFile()); assertNull(t.since(0, 0))
         t.start(1000, 0); t.add('u', 1000, 41.0, -4.0, 5f); t.add('c', 1100, 41.0001, -4.0, null); t.add('u', 2000, 41.001, -4.0, 5f)

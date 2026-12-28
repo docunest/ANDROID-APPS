@@ -54,3 +54,15 @@ on, how far off it was when the real GPS came back) and `APP` (car clock).
 - [ ] Warm-up against the car's own display; estimated l/100 km against the car's average
 - [ ] Does `A1 18` come at all, and in which time zone?
 - [ ] `A1 10` gear in D, R, N
+
+## Teach (2026-12-28)
+
+Tab "Teach": the driver switches one thing (driving mode, air conditioning, seat heating, rear window heating, wipers, high beam, window),
+taps what it is now, and `car/Teach.kt` keeps the bits that followed every switch there and back. Needs the raw feed; only standing with
+the handbrake on; it only listens. Once the driving mode is taught, the app reads it from the car and nobody has to tap it. What was
+found goes to the log (`CARAPP taught …`), so it can become a fixed code in `CarCodes`.
+
+## Fuel level
+
+The tank shows tenths ("~"): the gauge's whole litres, moved down by the estimated use, never more than about half a litre from the
+gauge's middle value (`FuelLevel`). The raw tank sensors (`349`) aren't used: they move by litres when the fuel sloshes.
