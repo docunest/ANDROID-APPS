@@ -3,7 +3,7 @@
 (function () {
   var W = 640, H = 360;
   var COLORS = ["#e5484d", "#3e93ff", "#30a46c", "#f5a524"];
-  var VERSION = "2";
+  var VERSION = "3";
   var canvas, g, games = [], lang = localStorage.getItem("play:lang") || "lt";
   var q = new URLSearchParams(location.search);
   var kind = q.get("kind") || (window.Ponas ? "tablet" : PlayNet.guessKind());
@@ -394,7 +394,7 @@
     if (!h) return;
     toast(t("Jungiamasi prie ", "Connecting to ") + h.name + "…");
     mail.hurry(20000);
-    mail.send(h.id, "host-req", { name: me.name });
+    mail.send(h.id, "host-req", { name: me.name }).catch(function () { toast(t("Nėra interneto", "No internet")); });
   }
   function acceptStream(from, data) {
     var video = document.getElementById("remote");
@@ -572,6 +572,7 @@
     var dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
     if (window.Ponas && window.Ponas.paused) return;
     if (remote) { clearPressed(); return; } // the host draws
+    g.setTransform(RES, 0, 0, RES, 0, 0);
     try {
       if (scene === "menu") { updateMenu(); drawMenu(now); }
       else if (scene === "join") { updateJoin(); drawJoin(now); }
@@ -583,9 +584,17 @@
   }
 
   // ---------- layout ----------
+  var RES = 1;
   function fit() {
     var s = Math.min(innerWidth / W, innerHeight / H);
     canvas.style.width = Math.floor(W * s) + "px"; canvas.style.height = Math.floor(H * s) + "px";
+    // Draw at the display's real resolution (games still think in 640×360): sharp on the Mac and
+    // projector. The weak kid tablet and the streaming host stay at most 2× to save GPU and bandwidth.
+    var dpr = window.devicePixelRatio || 1, k = s * dpr;
+    k = Math.min(k, kind === "tablet" ? 1.5 : me.role === "host" ? 2 : 3);
+    k = Math.max(1, Math.round(k * 4) / 4);
+    if (canvas.width !== Math.round(W * k)) { canvas.width = Math.round(W * k); canvas.height = Math.round(H * k); }
+    RES = k;
   }
   function toast(msg) {
     var el = document.getElementById("toast"); el.textContent = msg; el.style.display = "block";

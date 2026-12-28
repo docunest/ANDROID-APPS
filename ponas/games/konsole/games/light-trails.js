@@ -19,8 +19,8 @@
       ];
       riders.forEach(function (r) { r.wins = 0; });
       var grid, trail, acc, state, msg, over = null, t = 0;
-      trail = document.createElement("canvas"); trail.width = W; trail.height = H;
-      var tg = trail.getContext("2d");
+      trail = document.createElement("canvas"); trail.width = W * 2; trail.height = H * 2;
+      var tg = trail.getContext("2d"); tg.scale(2, 2);
       function round() {
         grid = new Int8Array(cols * rows); tg.clearRect(0, 0, W, H);
         var starts = [[0.2, 0.3, 0], [0.8, 0.7, 2], [0.2, 0.75, 0], [0.8, 0.25, 2]];
@@ -85,7 +85,7 @@
         for (var y = 0; y <= rows; y += 4) { g.moveTo(0, oy + y * CELL + 0.5); g.lineTo(cols * CELL, oy + y * CELL + 0.5); }
         g.stroke();
         g.strokeStyle = "#3a4aa0"; g.lineWidth = 2; g.strokeRect(1, oy, cols * CELL - 2, rows * CELL);
-        g.drawImage(trail, 0, 0);
+        g.drawImage(trail, 0, 0, W, H);
         riders.forEach(function (r) {
           var cx = r.x * CELL + CELL / 2, cy = oy + r.y * CELL + CELL / 2;
           if (r.alive) { g.fillStyle = "#fff"; g.beginPath(); g.arc(cx, cy, CELL * 0.7, 0, 7); g.fill(); g.strokeStyle = r.color; g.lineWidth = 3; g.stroke(); }
