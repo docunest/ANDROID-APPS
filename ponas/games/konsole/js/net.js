@@ -106,7 +106,8 @@
     if (opts && opts.stream) opts.stream.getTracks().forEach(function (t) { pc.addTrack(t, opts.stream); });
     var p = pc.createOffer().then(function (o) { return pc.setLocalDescription(o); })
       .then(function () { return gathered(pc); })
-      .then(function () { return mailbox.send(to, "offer", { sdp: pc.localDescription.sdp, meta: (opts && opts.meta) || null }); });
+      .then(function () { return mailbox.send(to, "offer", { sdp: pc.localDescription.sdp, meta: (opts && opts.meta) || null }); })
+      .catch(function (e) { console.warn("offer not sent", e); });
     mailbox.hurry();
     return { pc: pc, channel: ch, sent: p, accept: function (data) { return pc.setRemoteDescription({ type: "answer", sdp: data.sdp }); } };
   }
@@ -119,7 +120,8 @@
       .then(function () { return pc.createAnswer(); })
       .then(function (a) { return pc.setLocalDescription(a); })
       .then(function () { return gathered(pc); })
-      .then(function () { return mailbox.send(from, "answer", { sdp: pc.localDescription.sdp }); });
+      .then(function () { return mailbox.send(from, "answer", { sdp: pc.localDescription.sdp }); })
+      .catch(function (e) { console.warn("answer not sent", e); });
     return { pc: pc, channel: chP };
   }
   function localRoute(pc) {
@@ -156,13 +158,17 @@
   }
   function kvGet(k) { return idb().then(function (db) { return new Promise(function (res) { var q = db.transaction("kv").objectStore("kv").get(k); q.onsuccess = function () { res(q.result); }; q.onerror = function () { res(undefined); }; }); }).catch(function () { return undefined; }); }
   function kvSet(k, v) { return idb().then(function (db) { return new Promise(function (res) { var tx = db.transaction("kv", "readwrite"); tx.objectStore("kv").put(v, k); tx.oncomplete = function () { res(true); }; tx.onerror = function () { res(false); }; }); }).catch(function () { return false; }); }
+  function within(p, ms, fallback) { return Promise.race([p, new Promise(function (res) { setTimeout(function () { res(fallback); }, ms); })]); }
   function cert() {
     if (certP) return certP;
-    certP = kvGet("cert").then(function (c) {
+    // Some iPhones never answer indexedDB.open in a Home Screen app: never wait more than 1.5 s,
+    // then pair without a remembered certificate (works, just not offline next time).
+    certP = within(kvGet("cert"), 1500, undefined).then(function (c) {
       if (c && c.expires > Date.now() + 86400000) return c;
       return RTCPeerConnection.generateCertificate({ name: "ECDSA", namedCurve: "P-256", expires: 365 * 86400000 })
-        .then(function (n) { return kvSet("cert", n).then(function () { return n; }); });
+        .then(function (n) { within(kvSet("cert", n), 1500, false); return n; });
     }).catch(function () { return null; });
+    certP = within(certP, 4000, null);
     return certP;
   }
   function fpOf(sdp) { var m = /a=fingerprint:sha-256 ([0-9A-Fa-f:]+)/.exec(sdp || ""); return m ? m[1].toUpperCase() : null; }
