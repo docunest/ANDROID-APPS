@@ -120,7 +120,8 @@ var HomeMenu = (function () {
   function draw() {
     if (Host && Host.navMenu) { var d = dest(); try { M = JSON.parse(Host.navMenu(d[0], d[1], d[2])); } catch (e) { Host.log('menu: ' + e.message); } }
     if (!M) M = { caravan: false };
-    el.innerHTML = '<button class="hmrow" data-h="restart"><b>Restart Waze</b><span>When it hangs. It goes back to the last place.</span></button>' +
+    el.innerHTML = (M.on ? '' : '<button class="hmrow" data-h="resend"' + (M.link ? '' : ' disabled') + '><b>Send the link again</b><span class="ell">' + (M.link ? 'To ' + esc(M.link) + '. Waze keeps running.' : 'Nothing was sent to Waze yet') + '</span></button>') +
+      '<button class="hmrow" data-h="restart"><b>Restart Waze</b><span>When it hangs. It goes back to the last place.</span></button>' +
       (M.on ? '<button class="hmrow" data-h="waze"><b>Change to Waze</b><span class="ell">' + esc(M.to) + '</span></button>'
         : '<button class="hmrow" data-h="osm"' + (M.to ? '' : ' disabled') + '><b>Change to OSM navigation</b><span class="ell">' + (M.to ? 'To ' + esc(M.to) : 'Choose a place in Bookmarks or Explore first') + '</span></button>') +
       '<button class="hmrow' + (M.caravan ? ' on' : '') + '" data-h="caravan" role="switch" aria-checked="' + !!M.caravan + '"><b>Caravan mode <em>' + (M.caravan ? 'On' : 'Off') + '</em></b><span>' + (M.caravan ? 'OSM navigation goes around risky roads where it can.' : 'Risky roads are shown, the route stays as it is.') + '</span></button>' +
@@ -137,6 +138,7 @@ var HomeMenu = (function () {
     if (w === 'caravan') { Host.caravan(!M.caravan); draw(); return; }
     open(false);
     if (w === 'restart') { var h = document.querySelector('[data-rail="Home"]'); if (h) h.classList.add('restart'); Host.restartPrimary(); }
+    if (w === 'resend') Host.resendLink();
     if (w === 'osm') Host.navByHand(d[0], d[1], d[2]);
     if (w === 'waze') Host.nav('waze');
   });

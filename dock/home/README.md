@@ -119,7 +119,7 @@ To remove Dock for good: uninstall it; nothing else to do.
   by itself. No traffic, no street names. Road data (`files/road/*.rd5`, 5° squares from brouter.de, about 415 MB for
   Spain and Portugal) downloads with the offline maps, by the same rules, and first. Rules in `Guide`, `Course` and
   `BackupOffer` are pure and tested (`GuideTest.kt`). R8: `KinematicModel` must be kept, the profile names it.
-- **Long press on Home** (`HomeMenu` in `nav.js`): restart Waze, change to the OSM (backup) navigation on demand and
+- **Long press on Home** (`HomeMenu` in `nav.js`): send the last link to Waze again (`LastLink`, no restart), restart Waze, change to the OSM (backup) navigation on demand and
   back, caravan mode, size and weight of car + caravan. While the OSM navigation runs, a new place goes to it.
 - **Caravan mode** (`Risk.kt`, optional, off by default): risky stretches of the OSM navigation's route are always
   shown, orange (careful) and red (better not): hairpins, 10 %+ hills, one lane for both ways, bad or unpaved roads,

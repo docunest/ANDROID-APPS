@@ -643,7 +643,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
 
         /** What a long press on Home shows. [lat]/[lng]: where the trip goes, when nothing was sent from here. */
         @JavascriptInterface
-        fun navMenu(title: String, lat: Double, lng: Double): String = navi.menu(tripDest(title, lat, lng)).toString()
+        fun navMenu(title: String, lat: Double, lng: Double): String = navi.menu(tripDest(title, lat, lng)).put("link", LastLink.get(this@HomeActivity)?.let { LastLink.name(it) } ?: JSONObject.NULL).toString()
         private fun tripDest(title: String, lat: Double, lng: Double) = if (lat.isNaN() || lng.isNaN()) null else Nav.Dest(title.ifBlank { "the destination" }, lat, lng)
 
         /** The offline navigation on demand, also with internet (owner, for trying it). */
@@ -799,7 +799,16 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
             toWaze(name, address, lat, lng)
         }
 
-        private fun toWaze(name: String, address: String, lat: Double, lng: Double, again: Boolean = false) {
+        /** Long press on Home: the last link to Waze once more, just that; Waze isn't restarted. */
+        @JavascriptInterface
+        fun resendLink() {
+            val p = LastLink.get(this@HomeActivity) ?: return
+            HomeLog.add("NAV", "link sent again: ${LastLink.name(p)}")
+            toWaze(p.optString("title"), p.optString("address"), p.optDouble("lat"), p.optDouble("lng"), justSend = true)
+        }
+
+        private fun toWaze(name: String, address: String, lat: Double, lng: Double, again: Boolean = false, justSend: Boolean = false) {
+            LastLink.keep(this@HomeActivity, LastLink.place(name, address, lat, lng))
             val q = listOf(name, address).filter { it.isNotBlank() }.joinToString(", ")
             val url = if (q.isNotBlank() && lat.isNaN()) "https://waze.com/ul?q=${android.net.Uri.encode(q)}&navigate=yes"
             else if (q.isNotBlank()) "https://waze.com/ul?q=${android.net.Uri.encode(q)}&ll=$lat,$lng&navigate=yes"
@@ -821,8 +830,9 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
             // A running Waze sometimes swallows a link; only a restart helps (core/WazeLinkCheck). Once per place.
             if (!again) Thread {
                 if (DockLink.call(this@HomeActivity, "wazeSent", url)?.getString("verdict") == "STUCK") {
+                    if (justSend) { HomeLog.add("NAV", "Waze didn't take $name, sent again by hand"); return@Thread }
                     HomeLog.add("NAV", "Waze didn't take $name: restarting it")
-                    restartMap(JSONObject().put("title", name).put("address", address).put("lat", lat).put("lng", lng))
+                    restartMap(LastLink.place(name, address, lat, lng))
                 }
             }.start()
         }

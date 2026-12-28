@@ -170,6 +170,7 @@ object FloatButton {
         val q = listOf(p.optString("title"), p.optString("address")).filter { it.isNotBlank() }.joinToString(", ")
         val lat = p.optDouble("lat"); val lng = p.optDouble("lng")
         val url = "https://waze.com/ul?q=${android.net.Uri.encode(q)}&ll=$lat,$lng&navigate=yes"
+        LastLink.keep(app, LastLink.place(p.optString("title"), p.optString("address"), lat, lng))
         runCatching { app.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).setPackage(Zone.WAZE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             .onFailure { HomeLog.add("FLOAT", "Waze: ${it.message}") }
         HomeLog.add("FLOAT", "→ Waze: ${p.optString("title")}")
