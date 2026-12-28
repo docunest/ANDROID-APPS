@@ -98,6 +98,7 @@ object CarFeed {
             burn = runCatching { BurnTest.load(burnFile().readText()) }.getOrNull()
             kmFill = p.getFloat("kmFill", 0f).toDouble(); estFill = p.getFloat("estFill", 0f).toDouble()
         }
+        CaravanCamera.start(app)
         McuKeys.start(app)
         Relay.follow()
         start.mark("app", SystemClock.elapsedRealtime() / 1000.0)
@@ -142,6 +143,7 @@ object CarFeed {
         val now = SystemClock.elapsedRealtime()
         anyAt = now
         if (Switches.on("drive.recorder")) log.frame(loggedAt, type, data)
+        CaravanCamera.message(type, data)
         if (type != "A1") return
         val b = CarCodes.bytes(data) ?: return
         when (b[0]) {

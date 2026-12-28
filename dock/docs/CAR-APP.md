@@ -74,3 +74,10 @@ gauge's middle value (`FuelLevel`). The raw tank sensors (`349`) aren't used: th
   `starts.jsonl` (`StartLog`) and onto Compare: first position of each GPS, distance between them, raw data, how long KSW was silent.
 - **Auto** takes the car's GPS 3 s after the unit's last fix, or at power-on before the unit has one, and stays on it: it looks for the
   unit's only while standing or after 10 min. The estimate from speed and route still looks every 20 s.
+
+## Caravan: no reversing camera (2026-12-28, trial)
+
+The unit's controller switches to the BMW's camera by itself and only then tells Android (`11 01..03-01`, off `-00`). For 20 min after the
+DVR button (`CaravanCam`, switch "Caravan: no reversing camera") the picture that was on screen is asked back: `ANDROID_MODE` (602), or the
+DVR (609) when that was open; once more after 1.2 s, at most 4 times in 10 s. A new power-on ends it. Whether the controller obeys in
+reverse is unproven: see the log, tag `CARAVAN`. KSW's own setting `RearCamType` (0 aftermarket, 1 original, 2 aftermarket 360) has no "off".

@@ -34,6 +34,7 @@ object PowerOn {
             return
         }
         lastRunAt = now
+        CaravanCamera.newSession(app)
         Thread({
             AdbShell.init(app)
             // Root (adb as root) comes up some seconds after boot.

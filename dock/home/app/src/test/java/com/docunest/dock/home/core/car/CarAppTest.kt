@@ -360,4 +360,30 @@ class CarAppTest {
         assertNull("years ahead", Upkeep.carTime(saved, saved, saved + 400 * 24 * h, false))
         assertNull("right already", Upkeep.carTime(saved + h, saved, saved + h + 5000, false))
     }
+
+    @Test fun caravanHidesTheReversingCameraAfterTheDvr() {
+        val a = CaravanCam.Back.ANDROID; val d = CaravanCam.Back.DVR
+        val c = CaravanCam()
+        assertNull(c.message("11", "03-01", 1_000)); assertNull(c.message("11", "03-00", 2_000)) // no DVR: the camera as always
+        c.dvr(10_000)
+        assertEquals(d, c.message("11", "03-01", 20_000)) // still watching the DVR
+        assertNull(c.message("11", "03-00", 21_000)); assertNull(c.again(21_200)) // it obeyed
+        c.message("A1", "1A-01", 30_000) // back on Android
+        assertEquals(a, c.message("11", "03-01", 40_000)); assertEquals(a, c.again(41_200)) // still on: asked once more
+        c.message("11", "03-00", 45_000)
+        assertNull(c.message("11", "04-01", 46_000)); assertNull(c.message("11", "05-01", 46_000)) // screen on, ignition
+        c.message("A1", "1A-02", 50_000); assertNull(c.message("11", "03-01", 51_000)); c.message("11", "03-00", 52_000) // BMW's own screen
+        c.message("A1", "1A-01", 53_000)
+        val end = 10_000 + CaravanCam.KEEP_MS
+        assertEquals(a, c.message("11", "02-01", end)); assertNull(c.message("11", "02-01", end + 1))
+    }
+
+    @Test fun caravanStopsWhenTheUnitInsistsOrTheCarWasOff() {
+        val c = CaravanCam(); c.dvr(0); c.message("A1", "1A-01", 5_000)
+        assertEquals(CaravanCam.MAX_IN_10_S, (0 until 10).count { c.message("11", "03-01", 10_000L + it * 500) != null })
+        assertNotNull(c.message("11", "03-01", 30_000))
+        c.off(); assertNull(c.message("11", "03-01", 60_000))
+        val r = CaravanCam(); r.restore(500_000, 40_000); assertFalse(r.armed(40_000)) // stored before a reboot
+        r.restore(30_000, 40_000); assertTrue(r.armed(40_000))
+    }
 }
