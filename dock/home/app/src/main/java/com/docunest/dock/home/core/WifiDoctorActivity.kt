@@ -104,8 +104,8 @@ class WifiDoctorActivity : Activity() {
             startActivity(Intent(this, DebugActivity::class.java).putExtra(DebugActivity.EXTRA_TAG, "WIFI"))
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)))
         left.addView(space(6))
-        left.addView(toggle("Rejoin by itself when Wi-Fi is already down (root). A working connection is never cut without asking you: " +
-            "reconnecting a silent hotspot and switching Starlink ↔ iPhone show a card first (the Bluetooth kick is automatic) (asked ${WifiAsk.asked}×, yes ${WifiAsk.yes}× this session)", WifiDoctor.autoFix) { WifiDoctor.autoFix = it })
+        left.addView(toggle("Fix Wi-Fi by itself (root): rejoin when it's down, reconnect a hotspot that stopped answering (at most every 3 min), " +
+            "switch Starlink ↔ iPhone only when this network has no internet. A working connection is never cut. No pop-ups.", WifiDoctor.autoFix) { WifiDoctor.autoFix = it })
         left.addView(toggle("Bluetooth kick: no hotspot visible but the iPhone is on the car's Bluetooth → Bluetooth off/on, so the iPhone's automation switches its hotspot on. Automatic, no question; the phone is reconnected right after (never during a call, never while Wi-Fi works)", WifiDoctor.btKick) { WifiDoctor.btKick = it })
         left.addView(toggle("Keep-alive ping to the hotspot every 15 s (may stop the iPhone dropping an idle hotspot)", WifiDoctor.keepAlive) { WifiDoctor.keepAlive = it })
         left.addView(label("Internet is checked once a minute through Wi-Fi (~1 KB of iPhone data).", 12f, Palette.MUTED))

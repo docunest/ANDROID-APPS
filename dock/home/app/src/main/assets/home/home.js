@@ -218,7 +218,12 @@ function markStatus() {
 }
 $('sunBtn').onclick = function () { toggle(3); };
 $('wxBtn').onclick = function () { toggle(4); };
-$('wifiBtn').onclick = function () { toggle(5); };
+$('wifiBtn').onclick = function () {
+  toggle(5);
+  var w = wfLast; if (!w || w.state !== 'down' || w.why !== 'you') return;
+  setT('wfAlertWhy', w.text + (w.downS > 0 ? ' No internet for ' + (w.downS < 120 ? w.downS + ' s.' : Math.round(w.downS / 60) + ' min.') : ''));
+  $('wfAlert').style.display = 'flex'; popsOffHole();
+};
 $('gpsBtn').onclick = function () { var go = S.page !== 6; toggle(6); if (go && Host && !(window.GpsPick && GpsPick.holds())) Host.fix('gps'); };
 $('sndBtn').onclick = function () { toggle(7); };
 Array.prototype.forEach.call(document.querySelectorAll('.close'), function (b) { b.onclick = function () { scrollToPage(S.back || 0); }; });
@@ -781,7 +786,7 @@ function setPrimary(pkg) {
 }
 
 // ---------- Wi-Fi icon and the "your phone is needed" pop-up (owner, 2026-12-26) ----------
-var WFB = { phone: '!', joining: '…', fixing: 'BT', you: 'BT', paused: '❚❚', searching: '?' }, wfHideUntil = 0, wfYouSince = 0;
+var WFB = { phone: '!', joining: '…', fixing: 'BT', you: 'BT', paused: '❚❚', searching: '?' }, wfHideUntil = 0, wfYouSince = 0, wfLast = null;
 function wifiLook(w) {
   var st = w.state || 'unknown', why = w.why || '';
   Array.prototype.forEach.call(document.querySelectorAll('.wifiIcon'), function (el) {
@@ -795,14 +800,16 @@ function wifiLook(w) {
   if (badge.textContent !== bt) badge.textContent = bt; badge.className = 'wfbadge ' + why;
   setA('wifiBtn', 'aria-label', 'Wi-Fi: ' + (w.text || w.label || '') + '. Tap for networks and fixing');
   // The pop-up: the phone has to be touched. Only while Wi-Fi is down, after 10 s of it, not again for 30 min after Hide.
+  // The pop-up never opens by itself any more (owner, 2026-12-28): only when the Wi-Fi button is tapped while the phone
+  // has to be touched. While it's open its text stays current; it closes when that's no longer needed.
+  wfLast = w;
   var you = st === 'down' && why === 'you';
-  wfYouSince = you ? (wfYouSince || Date.now()) : 0;
-  var show = you && Date.now() - wfYouSince > 10000 && Date.now() > wfHideUntil;
+  var show = you && $('wfAlert').style.display === 'flex';
   if (show) setT('wfAlertWhy', w.text + (w.downS > 0 ? ' No internet for ' + (w.downS < 120 ? w.downS + ' s.' : Math.round(w.downS / 60) + ' min.') : ''));
   $('wfAlert').style.display = show ? 'flex' : 'none';
   if (show) popsOffHole();
 }
-$('wfAlertHide').onclick = function () { wfHideUntil = Date.now() + 30 * 60000; $('wfAlert').style.display = 'none'; };
+$('wfAlertHide').onclick = function () { $('wfAlert').style.display = 'none'; };
 $('wfAlertTry').onclick = function () { wfYouSince = Date.now(); $('wfAlert').style.display = 'none'; if (Host && Host.wifiDo) Host.wifiDo('kick'); };
 
 // ---------- Live state from the app ----------
