@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useSession } from '../lib/session';
-import { exitApp, isIOS, isKey, isNative, isStandalone } from '../lib/platform';
+import { exitApp, isIOS, isKey, isNative, isStandalone, isTizen } from '../lib/platform';
 import { usePersisted } from '../lib/store';
 import { focusFirst } from '../lib/spatial';
 import { Icon } from './ui';
@@ -16,6 +16,8 @@ const NAV = [
   { to: '/downloads', label: 'Downloads', short: 'Offline', icon: 'download' },
   { to: '/settings', label: 'Settings', icon: 'settings' },
 ];
+
+const PLAY_URL = 'https://map-pal-mike-base.vercel.app/play/screen.html?kind=freestyle';
 
 /** Back key on Tizen remote / Escape / Android hardware back. */
 export function useBackHandler() {
@@ -79,6 +81,15 @@ export default function Layout() {
             </span>
           </NavLink>
         ))}
+        {isTizen && (
+          // Family game console (MapPal /play): the projector is the screen, phones are the pads.
+          // Back on the console's menu returns here.
+          <a href={PLAY_URL} aria-label="Games" className="nav-item nav-game">
+            <Icon name="game" />
+            <span className="nav-label">Games</span>
+            <span className="nav-short" aria-hidden="true">Games</span>
+          </a>
+        )}
         <div className="nav-spacer" />
         {account && (
           <div className="nav-account" title={`${account.name} · ${via === 'proxy' ? 'via proxy' : 'direct'}`}>

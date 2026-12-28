@@ -1,0 +1,12 @@
+{
+  "title": "Konsolė",
+  "icon": "icon.png",
+  "color": "#7C5CFF",
+  "order": 210,
+  "group": "fun",
+  "version": "1",
+  "enabled": true,
+  "network": [
+    "map-pal-mike-base.vercel.app"
+  ]
+}

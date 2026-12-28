@@ -1,1 +1,1 @@
-{"lastAudit": "2026-12-23T15:38:30Z", "result": "no change: plist (high) in Capacitor/Expo command-line tools still waits for their update (dev-only); reelbox 4 + native 2 moderate need majors; Gradle not re-checked"}
+{"lastAudit": "2026-12-28T10:54:29Z", "result": "no new advisories: reelbox 4 + native 3 moderate need majors (dev only); plist high gone; Gradle not re-checked"}
