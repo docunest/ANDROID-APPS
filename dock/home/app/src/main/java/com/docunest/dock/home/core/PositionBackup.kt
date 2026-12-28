@@ -55,7 +55,7 @@ object PositionBackup {
         val asked = stopFor
         val source = source(app)
         val car = CarFeed.carGps()
-        if (source == BackupLogic.Source.BMW && car != null) endParked("The BMW's GPS")
+        if (source != BackupLogic.Source.KSW && car != null) endParked("The BMW's GPS")
         if (asked != null || ParkedPosition.holdsGps || GpsDoctor.running || CarFeed.recording) { // recording: only what the units really say
             stopFor = null
             if (logic.state != BackupLogic.State.REAL) { logic.stop(asked ?: "The unit's GPS"); settle(app) }
@@ -66,7 +66,7 @@ object PositionBackup {
         // Starting needs a fresh fix with a direction, a moving car and no real fix at all (a rough one is still better than a guess).
         val can = speedKmh != null && (reckon != null || goodAge < 20_000 && speedKmh >= 10 && now - GpsWatch.lastFixAt > BackupLogic.FRESH_MS)
         reckon?.move((speedKmh ?: 0.0) / 3.6 * dt)
-        logic.tick(now, GpsWatch.lastFixAt, GpsWatch.lastAccuracy, car != null, can, reckon?.now()?.errorM ?: 0.0, source)
+        logic.tick(now, GpsWatch.lastFixAt, GpsWatch.lastAccuracy, car != null, can, reckon?.now()?.errorM ?: 0.0, source, speedKmh != null && speedKmh < 1)
         if (logic.state == BackupLogic.State.TUNNEL && reckon == null && g != null) {
             val r = Trip.route?.takeIf { !it.straight }
             reckon = Reckon(g.latitude, g.longitude, g.bearing.toDouble(), g.accuracy.toDouble(), r?.lat, r?.lng, r?.cum).also { it.move((speedKmh ?: 0.0) / 3.6 * goodAge / 1000) }

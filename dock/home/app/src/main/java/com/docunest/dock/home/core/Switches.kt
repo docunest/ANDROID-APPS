@@ -22,6 +22,7 @@ object Switches {
         Switch("early.waze", "Early Waze start", "Waze starts on the map area before Car home's screen is up", true),
         Switch("drive.recorder", "Drive recorder", "Everything the car tells the unit, and the GPS positions, into a file on the unit. Only listens. About 3 MB an hour", true),
         Switch("raw.relay", "Raw car data", "The car's own messages without KSW's delay for the whole drive: real temperatures, the BMW's GPS, the gear. Starts once per power-on, standing with the handbrake on; wheel buttons and the reversing camera may pause for some seconds then. Off gives everything back to KSW at once", true),
+        Switch("raw.early", "Raw car data at once", "Trial: starts the raw data right after power-on instead of waiting a minute and for the handbrake. Wheel buttons and the reversing camera may pause for some seconds just then. Times: GPS page, Compare. Off = the careful way", true),
         Switch("claude.resident", "Claude stays open", "Claude on the unit starts 1 min after power-on, so answers come in seconds", true),
     )
 

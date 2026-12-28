@@ -66,3 +66,11 @@ found goes to the log (`CARAPP taught …`), so it can become a fixed code in `C
 
 The tank shows tenths ("~"): the gauge's whole litres, moved down by the estimated use, never more than about half a litre from the
 gauge's middle value (`FuelLevel`). The raw tank sensors (`349`) aren't used: they move by litres when the fuel sloshes.
+
+## Raw data at once, and Auto in tunnels (2026-12-28)
+
+- **Trial, switch "Raw car data at once"**: the relay starts as soon as Car home's background part runs (tries every second for the first
+  90 s of power-on), unless the car is known to roll. It doesn't wait for the handbrake's message. Each power-on's times go to
+  `starts.jsonl` (`StartLog`) and onto Compare: first position of each GPS, distance between them, raw data, how long KSW was silent.
+- **Auto** takes the car's GPS 3 s after the unit's last fix, or at power-on before the unit has one, and stays on it: it looks for the
+  unit's only while standing or after 10 min. The estimate from speed and route still looks every 20 s.

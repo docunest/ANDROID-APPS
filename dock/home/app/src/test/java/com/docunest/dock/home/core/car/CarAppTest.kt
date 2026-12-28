@@ -299,6 +299,26 @@ class CarAppTest {
         assertEquals(60.0, f.step(1.0, 0, 0.0)!!, 0.6)
     }
 
+    @Test fun `auto stays on the car's GPS through a long tunnel, takes over fast and at power-on`() {
+        val l = BackupLogic(); var t = 0L; var real = 0L; val seen = mutableListOf<BackupLogic.State>()
+        fun run(s: Int, fix: Boolean, car: Boolean, still: Boolean = false) = repeat(s) { t += 1000; if (fix) real = t; seen += l.tick(t, real, 5f, car, true, 20.0, BackupLogic.Source.AUTO, still) }
+        run(1, false, true, true); assertEquals("no fix since power-on", BackupLogic.State.CAR, l.state)
+        run(21, false, true, true); assertEquals("standing: a look", BackupLogic.State.LOOKING, l.state)
+        run(1, true, true, true); assertEquals(BackupLogic.State.REAL, l.state)
+        run(60, true, true); assertEquals(BackupLogic.State.REAL, l.state); seen.clear()
+        run(3, false, true); assertEquals("3 s after the last fix", BackupLogic.State.CAR, l.state)
+        run(480, false, true); assertFalse("8 min without a pause", BackupLogic.State.LOOKING in seen)
+        run(1, false, false); assertEquals("the car's stopped too: estimate", BackupLogic.State.TUNNEL, l.state)
+        run(1, false, true); assertEquals(BackupLogic.State.CAR, l.state)
+        run(601, false, true); assertTrue(BackupLogic.State.LOOKING in seen)
+    }
+
+    @Test fun `power-on times - first ones only, saved once`() {
+        val s = StartLog(); s.mark("app", 21.0); s.mark("bmw", 27.04); s.mark("bmw", 60.0); assertFalse(s.due(100.0))
+        s.mark("unit", 41.0); assertFalse(s.due(100.0)); assertTrue(s.due(102.0)); assertFalse(s.due(103.0)); assertEquals(27.0, s.json().getDouble("bmw"), 0.001)
+        val e = StartLog(); e.mark("unit", 30.0); assertFalse(e.due(299.0)); assertTrue(e.due(300.0))
+    }
+
     @Test fun `positions through the relay count while the car's clock message pauses`() {
         val c = RawClock(); for (s in 0..20) c.feed(1000.0 + s, s * 1000L)
         assertTrue(c.live(20_000)); assertFalse(c.live(52_000))

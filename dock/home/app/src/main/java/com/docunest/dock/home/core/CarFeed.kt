@@ -72,6 +72,8 @@ object CarFeed {
     private var carFixAt = 0L
     private var scoreAt = 0L
     /** Normally up ~20 s after power-on. Later means a restart (an update): the first fix may have come before, so no lock time. */
+    private val start = StartLog()
+    @Volatile private var heardAt = 0L
     private val lateStart = SystemClock.elapsedRealtime() > 45_000
     private val tank = ArrayDeque<Int>()
     val MODES = listOf("Eco Pro", "Comfort", "Sport")
@@ -98,7 +100,14 @@ object CarFeed {
         }
         McuKeys.start(app)
         Relay.follow()
-        McuKeys.carListener = { t, d, at -> frame(t, d, at) }
+        start.mark("app", SystemClock.elapsedRealtime() / 1000.0)
+        McuKeys.carListener = { t, d, at ->
+            // How long KSW's service was silent because the relay restarted it.
+            val now = SystemClock.elapsedRealtime(); val tried = Relay.triedStartAt
+            if (tried > 0 && now - tried < 60_000) start.most("ksw", (now - (if (heardAt > 0) heardAt else tried)) / 1000.0)
+            heardAt = now
+            frame(t, d, at)
+        }
         worker.post(object : Runnable { override fun run() { runCatching { tick() }.onFailure { DebugLog.change("CARAPP", "error", "$it") }; worker.postDelayed(this, 1000) } })
     }
 
@@ -113,14 +122,19 @@ object CarFeed {
     /** One raw message from [Relay], on time. */
     fun raw(line: String) = frame("A1", line, System.currentTimeMillis())
 
+    /** Null = nothing says that the car rolls; right after power-on nothing may have been said yet. */
+    fun rolling(): String? {
+        val now = SystemClock.elapsedRealtime(); val d = drive
+        return if (d != null && !asleep && d.speed > 0 || (GpsWatch.lastFix?.speed ?: 0f) > 1.5f && now - GpsWatch.lastFixAt < 4_000) "the car is moving" else null
+    }
+
     /** Null = standing with the handbrake on; the engine may run. */
     fun moving(): String? {
-        val now = SystemClock.elapsedRealtime(); val d = drive
+        val now = SystemClock.elapsedRealtime()
         return when {
             body.handbrake(now) == null -> "the car hasn't said yet that the handbrake is on"
             body.handbrake(now) == false -> "the handbrake is off"
-            d != null && !asleep && d.speed > 0 || (GpsWatch.lastFix?.speed ?: 0f) > 1.5f && now - GpsWatch.lastFixAt < 4_000 -> "the car is moving"
-            else -> null
+            else -> rolling()
         }
     }
 
@@ -179,6 +193,7 @@ object CarFeed {
         if (fine != null) gears.step(fine, rpm) else gears.step(if (speed > 0) speed + 1.5 else 0.0, rpm)
         carAlive = raw["lat"]?.let { la -> raw["lng"]?.let { ln -> alive.ok(now, la.first, ln.first, speed) } } ?: false
         Relay.auto(app, live)
+        startTimes(now)
         teach(now)
         val running = rpm > 300
         if (running) { if (ranAt > 0 && now - ranAt > 10 * 60_000) score.newTrip(); ranAt = now }
@@ -290,6 +305,19 @@ object CarFeed {
         writeBook(); savedAt = 0
     }
 
+    private fun startsFile() = File(app.coreFiles, "starts.jsonl")
+    private fun startTimes(now: Long) {
+        if (lateStart || start.saved) return
+        val s = now / 1000.0
+        if (Relay.on) start.mark("raw", s)
+        val u = GpsWatch.lastFix; val la = raw["lat"]; val ln = raw["lng"]
+        if (u != null && GpsWatch.lastFixAt > 0) start.mark("unit", GpsWatch.lastFixAt / 1000.0)
+        if (la != null && ln != null) start.mark("bmw", la.second / 1000.0)
+        if (u != null && la != null && ln != null && now - GpsWatch.lastFixAt < 2_000 && now - la.second < 2_000) start.mark("apart", RouteGeo.distM(u.latitude, u.longitude, la.first, ln.first))
+        if (start.due(s)) { val j = start.json().put("at", System.currentTimeMillis()); startsFile().appendText("$j\n"); DebugLog.log("CARAPP", "start-up: $j") }
+    }
+    private fun starts() = org.json.JSONArray(runCatching { startsFile().readLines() }.getOrDefault(emptyList()).takeLast(8).reversed().mapNotNull { runCatching { JSONObject(it) }.getOrNull() })
+
     /** Reads the taught signals and moves a lesson on. */
     private fun teach(now: Long) {
         if (!Relay.on) known.forget()
@@ -347,7 +375,7 @@ object CarFeed {
                 o.put("modes", modes)
             }
             "fuel" -> o.put("fuel", ask { book.newestFirst(30) })
-            "gps" -> o.put("scores", ask { scores() }).put("tracks", track.list())
+            "gps" -> o.put("scores", ask { scores() }).put("tracks", track.list()).put("starts", starts())
             "trackLive" -> o.put("trackNew", ask { track.since(p.getOrNull(1)?.toIntOrNull() ?: 0, p.getOrNull(2)?.toIntOrNull() ?: 0) } ?: JSONObject.NULL)
             "track" -> o.put("track", track.json(p.getOrNull(1)?.toLongOrNull() ?: 0))
             "awake" -> o.put("awake", AwakeCheck.json(app))

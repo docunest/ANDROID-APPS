@@ -8,7 +8,8 @@ import kotlin.math.sin
 /**
  * Which position the apps get when the unit's GPS is missing or worse than [GOOD_M] (owner, 2026-12-26):
  * the unit's GPS → the car's own GPS → worked out from speed and route (tunnels) → last saved one (ParkedPosition, cold start only).
- * While we give a position Android pauses the real chip, so every [HOLD_MS] it gets [LOOK_MS] to show itself. Pure, once a second.
+ * While we give a position Android pauses the real chip, so it must get [LOOK_MS] to show itself: during an estimate every [HOLD_MS];
+ * on the car's GPS, which is as good, only standing or after [CAR_HOLD_MS] (owner, 2026-12-28: no pauses in long tunnels). Pure, once a second.
  */
 class BackupLogic {
     /** Chosen on the GPS page (owner, 2026-12-26): only the unit's, the order above, or the car's whenever it arrives (else the unit's). */
@@ -27,7 +28,7 @@ class BackupLogic {
     private var carSince = -1L
 
     /** [realAt]: when the last real fix came (same clock as [t]); [canReckon]: known start, direction and speed, moving. */
-    fun tick(t: Long, realAt: Long, realAcc: Float?, carGps: Boolean, canReckon: Boolean, errorM: Double, source: Source = Source.AUTO): State {
+    fun tick(t: Long, realAt: Long, realAcc: Float?, carGps: Boolean, canReckon: Boolean, errorM: Double, source: Source = Source.AUTO, still: Boolean = false): State {
         if (source == Source.KSW) { if (state != State.REAL) stop("Only the unit's GPS"); why = "Only the unit's GPS"; return state }
         // The car's receiver is a separate one: no pauses to look for the unit's.
         if (source == Source.BMW) {
@@ -39,6 +40,8 @@ class BackupLogic {
         val good = realAt > 0 && t - realAt <= FRESH_MS && (realAcc ?: 999f) <= GOOD_M
         when (state) {
             State.REAL -> {
+                // The unit's fixes come every second: the car's takes over before the apps notice. Also at power-on, before the unit has any.
+                if (carGps && (realAt == 0L || t - realAt > SWAP_MS)) { begin(State.CAR, t, "The car's own GPS"); return state }
                 if (good) { badSince = -1; tired = false; why = "The unit's GPS"; return state }
                 if (badSince < 0) badSince = t
                 if (t - badSince < WAIT_MS || realAt == 0L && !carGps) return state
@@ -49,7 +52,7 @@ class BackupLogic {
                 if (state == State.CAR && !carGps) return if (canReckon) enter(State.TUNNEL, t, "No GPS: from speed and route") else stop("The car's GPS stopped")
                 if (state == State.TUNNEL && (errorM > MAX_ERROR_M || t - startedAt > MAX_MS)) { tired = true; return stop("Too long without GPS to be sure") }
                 if (state == State.TUNNEL && !canReckon) { tired = true; return stop("No speed or direction any more") }
-                if (t - since >= HOLD_MS) { before = state; enter(State.LOOKING, t, "Looking for the unit's GPS…") }
+                if (t - since >= (if (state == State.TUNNEL || still) HOLD_MS else CAR_HOLD_MS)) { before = state; enter(State.LOOKING, t, "Looking for the unit's GPS…") }
             }
             State.LOOKING -> when {
                 realAt > since && (good || before == State.TUNNEL) -> stop("The unit's GPS is back")
@@ -68,7 +71,9 @@ class BackupLogic {
         const val GOOD_M = 50f
         const val FRESH_MS = 3_500L
         const val WAIT_MS = 3_000L
+        const val SWAP_MS = 2_500L
         const val HOLD_MS = 20_000L
+        const val CAR_HOLD_MS = 10 * 60_000L
         const val LOOK_MS = 5_000L
         const val MAX_ERROR_M = 600.0
         const val MAX_MS = 15 * 60_000L

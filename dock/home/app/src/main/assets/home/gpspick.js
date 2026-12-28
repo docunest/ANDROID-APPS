@@ -2,8 +2,8 @@
    paths on a map, scores. Numbers come with the Car app's (core/CarFeed.kt, PositionBackup.kt); rules: dock/docs/CAR-APP.md. */
 'use strict';
 var GpsPick = (function () {
-  var G = null, raw = false, was = '', timer = 0;
-  var SRC = [['KSW', 'KSW only', 'Only what the unit’s GPS says. No help in tunnels.'], ['AUTO', 'Auto', 'The unit’s GPS. When it’s missing or worse than 50 m: the BMW’s, else speed and route (tunnels, up to 15 min).'], ['BMW', 'BMW', 'The car’s own GPS whenever it arrives, without pauses. Otherwise the unit’s.']];
+  var G = null, raw = false, starts = [], was = '', timer = 0;
+  var SRC = [['KSW', 'KSW only', 'Only what the unit’s GPS says. No help in tunnels.'], ['AUTO', 'Auto', 'The unit’s GPS. When it’s missing for 3 s or worse than 50 m: the BMW’s, through the whole tunnel. Else speed and route, up to 15 min.'], ['BMW', 'BMW', 'The car’s own GPS whenever it arrives, without pauses. Otherwise the unit’s.']];
   function n(x, d) { return x == null || isNaN(x) ? '–' : (+x).toFixed(d || 0); }
   function when(t) { var d = new Date(t); return d.getDate() + '.' + two(d.getMonth() + 1) + ' ' + hhmm(t); }
   function small(t) { return '<span class="upnote">' + t + '</span>'; }
@@ -34,8 +34,15 @@ var GpsPick = (function () {
       '<button class="chip ' + (r ? 'sure' : 'go') + '" data-rec="' + (r ? 'stop">Stop' : 'start">Record') + '</button>' + (r ? '<button class="chip" data-live="1">Live map</button>' : '') + '</div>' +
       tracks.map(function (t) { return '<div class="uphead caTrk"><b>' + when(t.id) + ' · ' + n(t.min) + ' min</b><span class="upst">' + t.unit + ' / ' + t.car + ' dots</span><button class="chip" data-trk="' + t.id + '">Map</button><button class="chip' + (delArm === String(t.id) ? ' sure' : '') + '" data-tdel="' + t.id + '">' + (delArm === String(t.id) ? 'Tap again' : 'Delete') + '</button></div>'; }).join('') + '</div>';
   }
+  /** Seconds from power-on, newest first: did the early start help, and what did it cost? */
+  function startList() {
+    if (!starts.length) return '';
+    function s(x) { return x == null ? '–' : n(x) + ' s'; }
+    return '<div class="uprow"><b class="cah">After power-on</b>' + starts.map(function (x) { return '<div class="camode"><b>' + when(x.at) + '</b><span style="color:' + UCOL + '">unit ' + s(x.unit) + '</span><span style="color:' + CCOL + '">BMW ' + s(x.bmw) + '</span><span>' + (x.apart == null ? '' : n(x.apart) + ' m apart') + '</span><span>raw data ' + s(x.raw) + '</span><span>buttons paused ' + s(x.ksw) + '</span></div>'; }).join('') +
+      small('First position of each GPS. The BMW’s may have been ready earlier: we only see it once the raw data runs.') + '</div>';
+  }
   /** Why there's no BMW position. */
-  function noCar() { return raw ? 'Waiting for the BMW’s first position.' : 'The BMW’s GPS isn’t arriving yet: it starts by itself once the car stands with the handbrake on for a few seconds.'; }
+  function noCar() { return raw ? 'Waiting for the BMW’s first position.' : 'The BMW’s GPS isn’t arriving yet: it starts by itself after power-on, or once the car stands with the handbrake on for a few seconds.'; }
   /** The recording that runs, dot by dot; it follows the car until the map is moved. */
   function goLive() { trk = { live: true, follow: true, id: 0, sel: null, v: null, d: { id: 0, unit: [], car: [] } }; }
   function trackHtml() {
@@ -120,7 +127,7 @@ var GpsPick = (function () {
   function html() {
     if (trk) return trackHtml();
     if (!G) return '<div class="empty">The background part isn’t answering.</div>';
-    return '<div class="vg10">' + trackList() + scoreTable() + '</div>';
+    return '<div class="vg10">' + trackList() + startList() + scoreTable() + '</div>';
   }
   function draw(force) { if (!open()) return; var h = html(); if (h === was && !force) return; was = h; var b = $('panelBody'), y = b.scrollTop; b.innerHTML = h; fixGaps(b); b.scrollTop = y; if (trk) trackReady(); }
   function poll() { if (!open()) return; ask(); setTimeout(poll, 1000); }
@@ -146,7 +153,7 @@ var GpsPick = (function () {
     /** Another position than the unit's is given right now: opening the page mustn't start the GPS doctor, which would take it away. */
     holds: function () { return !!G && G.state !== 'REAL'; },
     on: function (d) {
-      G = d.gps || G; raw = !!d.raw; if (d.trackNew && trk && trk.live) liveOn(d.trackNew); if (d.scores) scores = d.scores; if (d.tracks) tracks = d.tracks;
+      G = d.gps || G; raw = !!d.raw; if (d.starts) starts = d.starts; if (d.trackNew && trk && trk.live) liveOn(d.trackNew); if (d.scores) scores = d.scores; if (d.tracks) tracks = d.tracks;
       if (d.track && trk && d.track.id === trk.id) { trk.d = d.track; trackFit(); }
       pick(); draw();
     }
