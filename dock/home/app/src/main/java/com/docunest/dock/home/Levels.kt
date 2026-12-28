@@ -36,15 +36,18 @@ object Levels {
      * · paused = Bluetooth paused by the owner · searching = nothing visible, waiting for the next kick.
      */
     class WifiState(val state: String, val why: String, val text: String)
-    fun wifiState(level: String?, btModule: Boolean, btPhone: Boolean, kicking: Boolean, kickNotBack: Boolean, paused: Boolean, downS: Long): WifiState = when (level) {
+    fun wifiState(level: String?, btModule: Boolean, btPhone: Boolean, kicking: Boolean, kickNotBack: Boolean, paused: Boolean, downS: Long, cell: Boolean? = null): WifiState = when (level) {
         null -> WifiState("unknown", "", "Not known: the background part isn't answering")
         "ONLINE" -> WifiState("ok", "", "Internet works")
         "POOR" -> WifiState("issues", "", "Internet works, but the link is poor")
         "OFF" -> WifiState("off", "", "Wi-Fi is switched off")
-        "NO_INTERNET" -> WifiState("down", "phone", "Connected to the phone, but the phone has no internet")
+        "NO_INTERNET" -> WifiState("down", "phone", if (cell == false) "Dead spot: no mobile network here, the phone has no internet either"
+            else "Connected to the phone, but the phone has no internet")
         "JOINING" -> WifiState("down", "joining", "The hotspot is visible, connecting")
         else -> when {
             kicking || level == "KICKED" && !kickNotBack -> WifiState("down", "fixing", "Waking the phone's hotspot over Bluetooth")
+            // The unit's own 4G hears no network: the iPhone can't have data here either, nothing to touch (2026-12-28).
+            cell == false && !kickNotBack -> WifiState("down", "searching", "Dead spot: no mobile network here, waiting")
             paused -> WifiState("down", "paused", "Bluetooth is paused, so the hotspot can't be woken")
             btModule && (kickNotBack || !btPhone && downS >= 20) -> WifiState("down", "you",
                 if (kickNotBack) "The phone didn't come back on Bluetooth after the kick: switch its Bluetooth or hotspot on"

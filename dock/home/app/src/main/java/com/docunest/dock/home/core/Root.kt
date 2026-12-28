@@ -72,6 +72,8 @@ object Root {
             "pm grant $pkg android.permission.ACCESS_FINE_LOCATION",
             "pm grant $pkg android.permission.RECORD_AUDIO",
             "pm grant $pkg android.permission.ACCESS_COARSE_LOCATION",
+            // The 4G coverage probe ([Cellular]): service state needs it on Android 10.
+            "pm grant $pkg android.permission.READ_PHONE_STATE",
             "pm grant $pkg android.permission.ACCESS_BACKGROUND_LOCATION",
             // Parked position after a cold start in a garage (mock location provider).
             "appops set $pkg android:mock_location allow",

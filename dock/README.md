@@ -136,6 +136,9 @@ Seen on the unit (build 72, Foz do Arelho → Caldas): the screen is **1280×480
 
 ## To check in the car: the unit's own 4G chip as a coverage probe (owner, 2026-12-22)
 
+**Built 2026-12-28 in Car home** (`core/Cellular.kt`, read every 15 s, log tag CELL, test "4G coverage (no SIM)"): no network heard →
+no Bluetooth kicks, no stall reconnect, no "touch your phone" card; the Wi-Fi state says "Dead spot". Notes below are the original plan.
+
 The KSW unit has a 4G modem (no SIM used). If it can hear any mobile network, Dock can tell "no reception
 here, so the iPhone being gone is expected" from "there is reception, so the hotspot really dropped", and
 stay quiet in the first case: no drop card, no Bluetooth kicks, longer waits. **Not checked yet**: the car

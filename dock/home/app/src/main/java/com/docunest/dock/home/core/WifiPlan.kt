@@ -36,6 +36,8 @@ class WifiPlan {
         val btSince: Long,
         val inCall: Boolean,
         val wifiOn: Boolean,
+        /** The unit's own 4G hears a mobile network ([Cellular]); null = can't tell. Only used to wait, never to act more. */
+        val coverage: Boolean? = null,
     )
 
     private var downSince = -1L
@@ -78,6 +80,7 @@ class WifiPlan {
 
         if (i.btPhone != true) return Step(Action.NONE, if (i.btPhone == null) "no hotspot visible" else "no hotspot visible, no iPhone on Bluetooth")
         if (i.inCall) return Step(Action.NONE, "no hotspot visible — in a call, not touching Bluetooth")
+        if (i.coverage == false) return Step(Action.NONE, "no hotspot visible — dead spot (the unit's 4G hears no network either), waiting")
         if (i.btSince >= 0 && i.t - i.btSince < BT_SETTLE_MS) return Step(
             Action.NONE, "Bluetooth just connected — giving the iPhone time to switch its hotspot on", Action.BT_KICK, BT_SETTLE_MS - (i.t - i.btSince),
         )

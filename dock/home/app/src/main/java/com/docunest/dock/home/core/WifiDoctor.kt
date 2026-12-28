@@ -388,6 +388,8 @@ object WifiDoctor {
         // Pings can be lost while the internet works: two failed checks in a row, the last one fresh.
         if (now() - checkedAt > 15_000 || verdict.internet != false || failedChecks < 2 || now() - firstFailedAt < 20_000) return
         val name = ssid ?: return
+        // A dead spot (the unit's 4G hears no network): the iPhone has no data, reconnecting can't help.
+        if (Cellular.coverage == false) { DebugLog.change("WIFI", "stall", "dead spot — not reconnecting", Cellular.text); return }
         // Owner 2026-12-28: fix it by itself (the 2026-11-20 "ask first" rule is replaced). At most once every 3 min.
         if (now() - lastStallFixAt < 3 * 60_000L) return
         lastStallFixAt = now()
@@ -856,8 +858,9 @@ object WifiDoctor {
                 val reason = if (hasRoot == true) disconnectReason() else null
                 // Who ended it — the iPhone, or Android itself — and was it a dead spot (iPhone up, no internet)?
                 val deadSpot = wasDeadSpot
+                Cellular.readNow()
                 DebugLog.log("WIFI", "drop of $name: " + (reason?.let { "code ${it.code} from ${if (it.local) "ANDROID (this unit)" else "the iPhone"}" } ?: "no disconnect code") +
-                    (if (deadSpot) " · during a dead spot (no mobile data)" else "") + " · last signal $lastSeen dBm")
+                    (if (deadSpot) " · during a dead spot (no mobile data)" else "") + " · 4G: ${Cellular.text}" + " · last signal $lastSeen dBm")
                 joinStatus = if (hasRoot == true) rootWifi("status", name)?.substringAfter(' ', "")?.takeIf { it.isNotBlank() } else null
                 val visible = now() - targetSeenAt < 12_000
                 val switched = ssid?.takeIf { connected && it != name }
@@ -946,7 +949,7 @@ object WifiDoctor {
             plan.next(
                 WifiPlan.Input(
                     now(), false, joining, visible,
-                    if (btKick) BtKick.phoneConnected() else false, BtKick.since, BtKick.inCall(app), enabled,
+                    if (btKick) BtKick.phoneConnected() else false, BtKick.since, BtKick.inCall(app), enabled, Cellular.coverage,
                 ),
             )
         }
