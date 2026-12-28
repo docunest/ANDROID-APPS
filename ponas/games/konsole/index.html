@@ -14,22 +14,49 @@
   #retro .bar { position: absolute; top: 0; left: 0; right: 0; z-index: 4; display: flex; gap: 10px; padding: 10px; justify-content: center; font: 16px system-ui, sans-serif; color: #fff; }
   #retro .bar label, #retro .bar button { background: #2b2742; color: #fff; border: 0; border-radius: 10px; padding: 10px 16px; font-size: 16px; cursor: pointer; }
   #retro #game { position: absolute; inset: 0; }
+  #retro:not(.on) #game { display: none; } #retro.on #lib { display: none; }
+  #retro .ingame { display: none; } #retro.on .ingame { display: inline-block; } #retro.on #retroAdd { display: none !important; }
+  #retro.on .bar { opacity: .35; } #retro.on .bar:hover { opacity: 1; }
+  #lib { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); width: min(640px, 92vw); max-height: calc(100% - 80px); overflow-y: auto; font: 16px system-ui, sans-serif; color: #e9e4ff; }
+  #lib h2 { margin: 6px 0 12px; }
+  #lib .item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; margin: 0 0 8px; padding: 14px 16px; border-radius: 12px; border: 0; background: #221e38; color: #fff; font: 600 18px system-ui, sans-serif; cursor: pointer; }
+  #lib .item small { color: #a9a3c9; font-weight: 400; font-size: 13px; flex: 1; }
+  #lib .item.sel { background: #3e93ff; outline: 3px solid #fff; }
+  #lib .item .del { padding: 4px 8px; border-radius: 8px; background: #0003; }
+  #lib .hint { color: #8c86ad; font-size: 13px; }
   #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #000c; color: #fff; font: 15px system-ui, sans-serif; padding: 8px 14px; border-radius: 10px; display: none; z-index: 9; }
+  #touch { position: fixed; inset: 0; z-index: 2; display: none; pointer-events: none; touch-action: none; }
+  #touch .surface { position: absolute; inset: 0; pointer-events: auto; }
+  #touch .tb { position: absolute; pointer-events: auto; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; font: 800 24px system-ui, sans-serif; background: rgba(60,53,92,.55); border: 2px solid rgba(255,255,255,.35); box-sizing: border-box; }
+  #touch .tb.on { background: rgba(124,92,255,.85); transform: scale(.94); }
+  #touch .tb.r { background: rgba(229,72,77,.6); } #touch .tb.o { background: rgba(245,165,36,.6); } #touch .tb.g { background: rgba(48,164,108,.6); } #touch .tb.bl { background: rgba(62,147,255,.6); }
+  #touch .tb small { position: absolute; bottom: -18px; font-size: 12px; font-weight: 600; color: #fffc; white-space: nowrap; }
+  #tchoices { position: fixed; left: 10%; right: 10%; bottom: 8%; z-index: 4; display: none; flex-direction: column; gap: 10px; background: rgba(20,18,31,.94); padding: 16px; border-radius: 18px; }
+  #tchoices p { margin: 0; color: #e9e4ff; font: 17px system-ui, sans-serif; text-align: center; }
+  #tchoices button { font: 700 20px system-ui, sans-serif; padding: 14px; border-radius: 14px; border: 0; background: #7c5cff; color: #fff; }
 </style>
 </head>
 <body>
 <div id="stage"><canvas id="c" width="640" height="360"></canvas></div>
 <video id="remote" autoplay playsinline></video>
+<div id="touch"></div>
+<div id="tchoices"></div>
 <div id="toast"></div>
 <script src="ponas.js"></script>
 <script>localStorage.getItem("play:name") || localStorage.setItem("play:name", "Planšetė");</script>
 <script src="js/net.js"></script>
+<script src="vendor/qrcode.min.js"></script>
 <script src="js/console.js"></script>
 <script src="games/road-rush.js"></script>
 <script src="games/hop-hop.js"></script>
 <script src="games/mole-wars.js"></script>
 <script src="games/camper-quest.js"></script>
 <script src="games/wand-duel.js"></script>
+<script src="games/football.js"></script>
+<script src="games/star-patrol.js"></script>
+<script src="games/light-trails.js"></script>
+<script src="games/petanca.js"></script>
+<script src="games/fishing.js"></script>
 <script>PlayConsole.boot();</script>
 </body>
 </html>
