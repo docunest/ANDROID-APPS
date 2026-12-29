@@ -88,9 +88,7 @@ object Pause {
             val dpm = ctx.getSystemService(DevicePolicyManager::class.java); val admin = ComponentName(ctx, AdminReceiver::class.java)
             val key = android.provider.Settings.System.SCREEN_OFF_TIMEOUT
             if (on) p.edit().putString("screen", android.provider.Settings.System.getString(ctx.contentResolver, key)).commit()
-            // a pocket needs a lock screen; the wall screen must come up without one after a restart
-            dpm.setKeyguardDisabled(admin, !on)
-            dpm.setSystemSetting(admin, key, if (on) "30000" else p.getString("screen", null) ?: "60000")
+            dpm.setSystemSetting(admin, key, if (on) "60000" else p.getString("screen", null) ?: "60000")
         }.onFailure { Log.e(TAG, "screen time", it) }
     }
 

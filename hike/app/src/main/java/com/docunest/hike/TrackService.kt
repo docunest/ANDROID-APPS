@@ -74,7 +74,7 @@ class TrackService : Service(), LocationListener {
         when (i?.action) {
             "pause" -> if (recording(this)) sleep("asked")
             "peek" -> if (rest != null) peek()
-            "look" -> if (rest != "asked") awake("screen")   // the map was opened; a pause he asked for stays
+            "look" -> if (rest != "asked") { awake("screen"); pace() }   // the map was opened; a pause he asked for stays
             else -> awake("asked")
         }
         return START_STICKY
@@ -90,6 +90,7 @@ class TrackService : Service(), LocationListener {
         override fun onSensorChanged(e: SensorEvent) {
             val now = SystemClock.elapsedRealtime(); val (x, y, z) = e.values
             val moved = still?.feed(sqrt(x * x + y * y + z * z), now) ?: return
+            pace()
             if (peeking) { if (moved) awake("moved") } else if (rest == null && still?.mayRest(now) == true) sleep("auto")
         }
         override fun onAccuracyChanged(s: Sensor?, a: Int) = Unit
@@ -141,18 +142,28 @@ class TrackService : Service(), LocationListener {
         if (!may) { sats = 0; return }
         still = RestFilter(SystemClock.elapsedRealtime()); feel(true); gps(true)
     }
+    private var goodAt = -1_000_000L
+    @Volatile var every = TrackFilter.FAST; private set
+    /** Changes only how often: a running GPS keeps its satellites. */
+    fun pace() {
+        val want = TrackFilter.pace(Remote.page?.shown == true, SystemClock.elapsedRealtime() - goodAt)
+        if (!listening || want == every) return
+        every = want; Log.i("hike", "gps every ${want / 1000} s"); ask()
+    }
+    private fun ask() = runCatching { getSystemService(LocationManager::class.java).requestLocationUpdates(LocationManager.GPS_PROVIDER, every, 0f, this, Looper.getMainLooper()) }.onFailure { Log.e("hike", "gps", it) }
     private fun gps(on: Boolean) {
         val lm = getSystemService(LocationManager::class.java)
         lm.removeUpdates(this); lm.unregisterGnssStatusCallback(gnss); listening = on
         if (on) runCatching {
             lm.registerGnssStatusCallback(gnss, Handler(Looper.getMainLooper()))
-            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 2000L, 0f, this, Looper.getMainLooper())
+            every = TrackFilter.FAST; ask()
         }.onFailure { Log.e("hike", "gps", it) }
     }
 
     override fun onLocationChanged(l: Location) {
         val f = Fix(l.time, l.longitude, l.latitude, if (l.hasAltitude()) l.altitude else null, l.accuracy.toDouble())
-        fix = f; if (f.acc <= TrackFilter.MAX_ACC) still?.gotFix()
+        fix = f; if (f.acc <= TrackFilter.MAX_ACC) { still?.gotFix(); goodAt = SystemClock.elapsedRealtime() }
+        pace()
         runCatching { save(f, l) }.onFailure { Log.e("hike", "save", it) }   // a full phone must not crash the home screen
     }
     private fun save(f: Fix, l: Location) {

@@ -37,16 +37,19 @@ control, alarm or dictaphone.**
 ## Remote control
 
 A Claude session can look at and fix this app from anywhere: MapPal's agent tool `hike_remote` (screenshot, tap, swipe, code in the
-page, log, info, wake, restart, sync). `Remote.kt` gets commands with the normal sync and answers to `/api/hike/remote`. Needs
+page, log, info, restart, sync). `Remote.kt` gets commands with the normal sync and answers to `/api/hike/remote`. Needs
 internet and the hike to be on (in camper mode: `camper_status/update/logs`). A note appears on the screen when it starts. It
 never opens the camera or the microphone.
 
-The screen stays dark until the power button is pressed, then shows the lock screen; only the remote `wake` lights it.
+**Screen** (`Screen.kt`): dark after 60 s without a touch (needs one yes to "change system settings"), and only the lock button lights it: no
+activity turns it on, and remote control can't either.
 
 ## Battery
+
+- **GPS** (`TrackFilter.pace`): a position every 10 s on the walk, every 2 s while the map is open or the position is lost.
 
 - **Rest** (`RestFilter`, `TrackService`): the phone still for 2 min after a fix (or 15 min without one), or "Pauzė" on the
   page → GPS off, wake lock released. The motion sensor chip wakes it when he walks; an alarm looks every ~10 min as a
   backup. Opening the map ends an automatic rest, not a pause he asked for.
-- **While paused for a hike the camper app** switches Bluetooth off and the screen timeout to 30 s, and puts both back on return.
+- **While paused for a hike the camper app** switches Bluetooth off and the screen timeout to 60 s, and puts both back on return.
 - The page moves the map only after 3 m or 8°: redrawing is what costs.

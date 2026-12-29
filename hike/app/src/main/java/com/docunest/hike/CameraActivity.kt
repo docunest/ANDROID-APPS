@@ -49,7 +49,7 @@ class CameraActivity : ComponentActivity() {
     private val io = Executors.newSingleThreadExecutor()
 
     override fun onCreate(b: Bundle?) {
-        super.onCreate(b); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        super.onCreate(b)
         val d = resources.displayMetrics.density; fun dp(n: Int) = (n * d).toInt()
         fun round(t: String, fill: Int, size: Int, act: () -> Unit) = Button(this).apply {
             text = t; textSize = size / 3.2f; setTextColor(Color.WHITE); setPadding(0, 0, 0, 0); minWidth = 0; minHeight = 0; stateListAnimator = null
@@ -112,9 +112,10 @@ class CameraActivity : ComponentActivity() {
         val mic = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
         rec = video!!.output.prepareRecording(this, o).apply { if (mic) withAudioEnabled() }.start(mainExecutor) { e ->
             when (e) {
-                is VideoRecordEvent.Start -> { film.text = "⏹"; shot.visibility = View.INVISIBLE; clock.visibility = View.VISIBLE }
+                is VideoRecordEvent.Start -> { window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); film.text = "⏹"; shot.visibility = View.INVISIBLE; clock.visibility = View.VISIBLE }
                 is VideoRecordEvent.Status -> { val s = (SystemClock.elapsedRealtime() - began) / 1000; clock.text = "● %d:%02d".format(s / 60, s % 60) }
                 is VideoRecordEvent.Finalize -> {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     rec = null; busy = false; film.text = "🎬"; shot.visibility = View.VISIBLE; clock.visibility = View.GONE
                     if (e.hasError() && e.outputResults.outputUri == Uri.EMPTY) fail(RuntimeException("video ${e.error}"))
                     else { val u = e.outputResults.outputUri; io.execute { keep("v$t", t, at, "video", u) { MediaMetadataRetriever().run { setDataSource(this@CameraActivity, u); getFrameAtTime(0).also { release() } } } } }

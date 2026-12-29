@@ -93,14 +93,13 @@ object Remote {
         "js" -> js(id, a.getString("code"))
         "logs" -> Out(true, logs(a.optInt("lines", 200)))
         "info" -> Out(true, info(ctx))
-        "wake" -> wake(ctx)
         "reload" -> { val p = page; if (p == null) gone() else { ui.post { p.load() }; Out(true, "Loading the page again.") } }
         "sync" -> { Sync.soonAll(); Out(true, "Sending, and looking for updates.") }
         else -> Out(false, "This app version doesn't know \"$action\".")
     }
 
-    private fun gone() = Out(false, "The map screen is not running. Try wake or restart.")
-    private fun hidden() = Out(false, if (CameraActivity.open) "The camera is open: not touching it." else "The map isn't on the screen (screen off, locked or another screen open). Use wake first.")
+    private fun gone() = Out(false, "The map screen is not running. Try restart.")
+    private fun hidden() = Out(false, if (CameraActivity.open) "The camera is open: not touching it." else "The map isn't on the screen (screen off, locked or another screen open). Only the lock button lights the screen.")
 
     /** On the main thread, only while the map is really on the screen. */
     private fun onPage(f: (MainActivity) -> Out): Out {
@@ -144,7 +143,7 @@ object Remote {
         waiting[id] = { ok, text -> out = Out(ok, text); l.countDown() }
         try {
             ui.post { p.runJs(script(JSONObject.quote(id), JSONObject.quote(code))) }
-            return if (l.await(20, TimeUnit.SECONDS)) out!! else Out(false, "No answer from the page in 20 s: it isn't loaded, is stuck, or sleeps with the screen off (wake).")
+            return if (l.await(20, TimeUnit.SECONDS)) out!! else Out(false, "No answer from the page in 20 s: it isn't loaded, is stuck, or sleeps with the screen off.")
         } finally { waiting.remove(id) }
     }
     fun script(id: String, code: String) = "(async()=>{let ok=true,r;try{r=await (0,eval)($code);r=typeof r==='string'?r:(JSON.stringify(r)??String(r))}catch(e){ok=false;r=String(e&&e.stack||e)}HikeNative.remoteAnswer($id,ok,r.slice(0,100000))})()"
@@ -163,24 +162,13 @@ object Remote {
         return JSONObject().put("app", BuildConfig.VERSION_NAME).put("page", WebFiles.version).put("pageDownloaded", WebFiles.downloaded).put("newPage", WebFiles.waiting(ctx)).put("updater", Updater.status)
             .put("android", Build.VERSION.RELEASE).put("model", Build.MODEL)
             .put("screen", pm.isInteractive).put("locked", ctx.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked).put("mapShown", page?.shown == true).put("cameraOpen", CameraActivity.open)
+            .put("screenOffMs", Screen.now(ctx)).put("mayChangeSettings", android.provider.Settings.System.canWrite(ctx)).put("tapToWake", android.provider.Settings.Secure.getInt(ctx.contentResolver, "double_tap_to_wake", 0)).put("gpsEveryMs", TrackService.live?.every)
             .put("battery", bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)).put("chargeMicroAmps", bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW))
             .put("plugged", st?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1)).put("batteryStatus", st?.getIntExtra(BatteryManager.EXTRA_STATUS, -1)).put("batteryTemp", (st?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0).put("batteryMilliVolts", st?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0))
             .put("recording", TrackService.recording(ctx)).put("rest", TrackService.rest ?: "no").put("sats", TrackService.sats).put("fixAgeS", f?.let { (System.currentTimeMillis() - it.t) / 1000 } ?: JSONObject.NULL).put("fixAccM", f?.acc ?: JSONObject.NULL)
             .put("unsent", db.count("point WHERE sent=0") + db.count("photo WHERE sent=0") + db.count("find WHERE sent=0")).put("lastSync", Sync.lastOk)
             .put("freeMB", StatFs(ctx.filesDir.path).availableBytes / 1_000_000).put("heapMB", (rt.totalMemory() - rt.freeMemory()) / 1_000_000).put("webView", android.webkit.WebView.getCurrentWebViewPackage()?.versionName)
             .put("missingPermissions", JSONArray(may.filter { ctx.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED })).toString(1)
-    }
-
-    /** Screen on for a minute with the map over the lock screen, then everything as before. */
-    @Suppress("DEPRECATION") private fun wake(ctx: Context): Out {
-        if (CameraActivity.open) return hidden()
-        ctx.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "hike:show").acquire(60_000)
-        ui.post {
-            page?.let { p -> if (Build.VERSION.SDK_INT >= 27) { p.setShowWhenLocked(true); ui.postDelayed({ p.setShowWhenLocked(false) }, 60_000) } }
-            if (page?.shown != true) runCatching { ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        }
-        repeat(16) { Thread.sleep(500); if (page?.shown == true) { Thread.sleep(1000); return Out(true, "The map is on the screen for a minute.") } }
-        return Out(false, "The screen was switched on, but the map didn't come up.")
     }
 
     private fun restart(ctx: Context) {

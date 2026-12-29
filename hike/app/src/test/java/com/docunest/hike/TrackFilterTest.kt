@@ -19,4 +19,15 @@ class TrackFilterTest {
         for (s in 0..600 step 2) { val f = at(s, s * 0.8, 20.0); if (TrackFilter.keep(last, f, 0.8f)) { last?.let { m += f.metresTo(it) }; last = f } }
         assertEquals(480.0, m, 15.0)
     }
+    /** The kid's pace (2 km/h) with a position every 10 s: the length stays right and every find is passed closely enough. */
+    @Test fun aSlowWalkEveryTenSeconds() {
+        var last: Fix? = null; var m = 0.0; var n = 0
+        for (s in 0..1800 step 10) { val f = at(s, s * 0.56); if (TrackFilter.keep(last, f, 0.56f)) { last?.let { m += f.metresTo(it) }; last = f; n++ } }
+        assertEquals(1008.0, m, 15.0); assertTrue(m / n < 20)
+    }
+    @Test fun gpsIsAskedOftenOnlyWhenItHelps() {
+        assertEquals(TrackFilter.SLOW, TrackFilter.pace(false, 10_000))
+        assertEquals(TrackFilter.FAST, TrackFilter.pace(true, 10_000))
+        assertEquals(TrackFilter.FAST, TrackFilter.pace(false, 40_000))
+    }
 }

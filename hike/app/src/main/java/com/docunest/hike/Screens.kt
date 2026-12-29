@@ -5,7 +5,6 @@ import android.app.Activity
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
-import android.view.WindowManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -42,7 +41,7 @@ class GoogleMapsActivity : Activity() {
 
 class VideoActivity : Activity() {
     override fun onCreate(b: Bundle?) {
-        super.onCreate(b); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        super.onCreate(b)   // the player itself keeps the screen on while it plays
         val v = VideoView(this); setContentView(FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()); addView(v, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER)) })
         v.setMediaController(MediaController(this)); v.setVideoURI(Uri.parse(intent.getStringExtra("uri"))); v.setOnCompletionListener { finish() }; v.start()
     }
