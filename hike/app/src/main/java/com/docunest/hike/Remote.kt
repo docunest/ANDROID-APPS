@@ -171,8 +171,8 @@ object Remote {
             .put("missingPermissions", JSONArray(may.filter { ctx.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED })).toString(1)
     }
 
-    private fun restart(ctx: Context) {
-        Log.i("hike", "remote: restarting"); up(ctx)
+    fun restart(ctx: Context) {
+        Log.i("hike", "restarting"); up(ctx)
         android.os.Process.killProcess(android.os.Process.myPid())
     }
     /** Android starts the app again in a second: the service by this alarm, the map because it is the home screen. */

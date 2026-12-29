@@ -69,13 +69,24 @@ class MainActivity : Activity(), SensorEventListener {
     @Volatile var shown = false; private set
     fun runJs(code: String) = web.evaluateJavascript(code, null)
 
-    /** Opens the page. A downloaded page that doesn't come up within 60 s is dropped for the one inside the app. */
+    /** Opens the page and watches that it comes up. */
     fun load() {
         ready = false; WebFiles.pick(this)
-        web.loadUrl("$origin/hike/index.html")
-        val v = WebFiles.version
-        web.postDelayed({ if (!ready && v == WebFiles.version && WebFiles.downloaded && hasWindowFocus()) { Log.e("hike", "page $v doesn't start"); WebFiles.reject(this, v); load() } }, 60_000)
+        web.loadUrl("$origin/hike/index.html"); watch()
     }
+    /**
+     * On 2026-12-29 a page opened again in the running app stayed empty for a quarter of an hour; a new process opened it at once.
+     * So: 40 s on the screen without a page → start the app anew; again within 5 min → the downloaded page is bad, take the one inside.
+     */
+    private val stuck = Runnable {
+        if (ready || !shown) return@Runnable   // off the screen it is not started: watched again when it is back (onResume)
+        val p = TrackService.prefs(this); val now = System.currentTimeMillis(); val again = now - p.getLong("stuckAt", 0) in 0..300_000
+        Log.e("hike", "page ${WebFiles.version} doesn't start, again: $again")
+        if (again && WebFiles.downloaded) WebFiles.reject(this, WebFiles.version)
+        if (again && now - p.getLong("stuckAt", 0) < 20_000) return@Runnable
+        p.edit().putLong("stuckAt", now).commit(); Remote.restart(this)
+    }
+    private fun watch() { web.removeCallbacks(stuck); web.postDelayed(stuck, 40_000) }
     @Volatile private var ready = false
 
     private fun serve(path: String, small: Boolean): WebResourceResponse {
@@ -99,7 +110,7 @@ class MainActivity : Activity(), SensorEventListener {
     private fun mime(n: String) = when (n.substringAfterLast('.')) { "html" -> "text/html"; "js" -> "application/javascript"; "css" -> "text/css"; "json", "webmanifest" -> "application/json"; "jpg" -> "image/jpeg"; "png" -> "image/png"; else -> "application/octet-stream" }
 
     override fun onResume() {
-        super.onResume(); shown = true; web.onResume(); web.resumeTimers(); bars()
+        super.onResume(); shown = true; web.onResume(); web.resumeTimers(); bars(); if (!ready) watch()
         TrackService.send(this, "look"); Screen.touched(this); Screen.open(this); Screen.ask(this)
         val sm = getSystemService(SensorManager::class.java)
         val rot = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) ?: sm.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR)
