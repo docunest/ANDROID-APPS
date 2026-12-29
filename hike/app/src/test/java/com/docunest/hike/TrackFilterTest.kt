@@ -35,4 +35,11 @@ class TrackFilterTest {
         assertFalse(TrackFilter.keep(a, f(40, 60.0, 95.0), null))   // useless
         assertFalse(TrackFilter.keep(null, f(40, 60.0, 50.0), null))   // never the first point
     }
+
+    @Test fun aDriveEndsTheWalkButOneFastFixDoesNot() {
+        val c = TrackFilter.Car(); var t = 0L
+        fun f(v: Float, n: Int, acc: Double = 5.0) = (1..n).any { t += 1000; c.feed(t, v, acc) }
+        assertFalse(f(1.2f, 300)); assertFalse(f(15f, 3)); assertFalse(f(1f, 60)); assertFalse(f(4f, 200)); assertFalse(f(20f, 100, 60.0))
+        assertFalse(f(9f, 30)); assertFalse(f(3f, 10)); assertTrue(f(9f, 10))   // a slow corner is still the same drive
+    }
 }

@@ -147,7 +147,7 @@ class MainActivity : Activity(), SensorEventListener {
             val bm = ctx.getSystemService(BatteryManager::class.java)
             return JSONObject().put("who", "Z1").put("version", BuildConfig.VERSION_NAME).put("online", Net.online(ctx)).put("battery", bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY))
                 .put("gps", TrackService.fix?.let { JSONObject().put("lon", it.lon).put("lat", it.lat).put("alt", it.alt ?: JSONObject.NULL).put("acc", it.acc).put("t", it.t) } ?: JSONObject.NULL)
-                .put("sats", TrackService.sats).put("recording", TrackService.recording(ctx)).put("rest", TrackService.rest ?: JSONObject.NULL).put("heading", heading?.let { Math.round(it) } ?: JSONObject.NULL)
+                .put("sats", TrackService.sats).put("recording", TrackService.recording(ctx)).put("ended", TrackService.prefs(ctx).getLong("ended", 0)).put("rest", TrackService.rest ?: JSONObject.NULL).put("heading", heading?.let { Math.round(it) } ?: JSONObject.NULL)
                 .put("pending", db.count("point WHERE sent=0") + db.count("photo WHERE sent=0") + db.count("find WHERE sent=0")).put("photos", db.count("photo")).put("finds", "${db.count("find")}/${db.count("find WHERE gone=1")}")
                 .put("lastSync", Sync.lastOk).put("othersAt", Sync.othersAt).put("pack", tiles.packed)
                 .put("page", WebFiles.version).put("newPage", WebFiles.waiting(ctx)).put("update", Updater.status).toString()

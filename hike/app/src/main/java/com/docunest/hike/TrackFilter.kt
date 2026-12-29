@@ -8,6 +8,15 @@ object TrackFilter {
     const val MAX_ACC = 35.0
     /** Between the gorge walls 35-60 m is all there is: after 20 s without a better one, a rough fix is worth more than a hole in the line. */
     const val ROUGH = 80.0; const val WAIT = 20_000L
+    /** Driving: 20 km/h and more for 45 s, with no walking pace (under 7) between. One fast fix is only a reflection. */
+    class Car {
+        private var since = 0L
+        fun feed(t: Long, speed: Float?, acc: Double): Boolean {
+            if (speed == null || acc > MAX_ACC) return false
+            if (speed < 2f) since = 0 else if (speed > 5.5f && since == 0L) since = t
+            return since > 0 && t - since >= 45_000 && speed > 5.5f
+        }
+    }
     fun keep(last: Fix?, f: Fix, speed: Float?): Boolean {
         if ((speed ?: 0f) > 5f) return false
         if (f.acc > (if (last != null && f.t - last.t in WAIT..600_000) ROUGH else MAX_ACC)) return false
