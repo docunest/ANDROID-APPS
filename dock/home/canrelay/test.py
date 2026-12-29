@@ -54,6 +54,13 @@ os.write(m, msg(0x11, [3, 1])); assert readall(m, 5) == b'', 'into reverse again
 os.write(m, msg(0x11, [3, 0])); t = time.time(); assert readall(m, 4.6) == b''; assert readall(m, .8) == ON, 'raw again'
 end = time.time() + 1.5
 while time.time() < end: os.write(m, RAW); assert readall(m, .1) == b''
+# The end of reverse never comes, but the car drives off: raw messages come back by themselves, and only for real speed.
+SP = lambda v: msg(0xA1, [0x19, 0, 0, 0, 0, 0, 0, v >> 8, v & 255, 0, 0, 0, 0, 0, 0])
+os.write(m, msg(0x11, [3, 1])); assert readall(m, .3) == OFF
+os.write(m, SP(8) * 9 + SP(25) * 3 + SP(5)); assert readall(m, 5.5) == b'', 'slow: still reversing'
+os.write(m, SP(25) * 4); assert readall(m, 4.6) == b''; assert readall(m, .8) == ON, 'raw again after a stuck camera'
+end = time.time() + 1.5
+while time.time() < end: os.write(m, RAW); readall(m, .1)
 p.send_signal(signal.SIGTERM); assert readall(m, .5) == OFF; p.wait(6)
 # The time limit, and a killed worker.
 m, ksw, c, p = run('-t', '1'); p.wait(4); assert 'ended with 0' in p.stderr.read()

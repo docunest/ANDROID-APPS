@@ -11,7 +11,7 @@ import kotlin.math.min
  * learned from the fuel gauge. An estimate: good for comparing, not for the last tenth. Pure, tested.
  */
 class EngineModel(var calibration: Double = 1.0) {
-    /** [kw]: power the engine makes now (wheels through the driveline, plus friction), estimated. */
+    /** [kw]: power the engine makes now at the flywheel (what the road takes, through the driveline), estimated. 0 when idling or rolling. */
     data class Out(val loadPct: Double, val lph: Double, val kw: Double = 0.0)
 
     fun step(speedKmh: Double, rpm: Double, accel: Double, grade: Double, massKg: Double, towing: Boolean): Out {
@@ -22,7 +22,7 @@ class EngineModel(var calibration: Double = 1.0) {
         // Rolling in gear with the foot off: diesels inject nothing.
         val fuel = if (v > 4 && rpm > 1000 && total < 0) 0.0 else maxOf(total, FRICTION * rpm / 1000 * (if (wheels < 0) 0.4 else 1.0)) / (EFFICIENCY * KWH_PER_L)
         val most = min(MAX_KW, MAX_NM * ((rpm - 600) / 900).coerceIn(0.35, 1.0) * rpm / 9549)
-        return Out((total / most * 100).coerceIn(0.0, 100.0), fuel * calibration, total.coerceIn(0.0, MAX_KW))
+        return Out((total / most * 100).coerceIn(0.0, 100.0), fuel * calibration, (wheels / DRIVELINE).coerceIn(0.0, MAX_KW))
     }
 
     companion object {

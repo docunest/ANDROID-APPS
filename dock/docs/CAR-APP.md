@@ -91,3 +91,22 @@ default. Before the raw data is on again: a parked test, reverse in and out, wit
 
 Since then `canrelay` pauses raw itself from `11 0x-01` until 5 s after `-00` (no BMW GPS meanwhile). Unproven on the car: Tests page →
 "Reversing camera with raw data" (`ReverseTest`, tag `REVERSE`) counts ten shifts and gives the port back when the camera stays on 30 s.
+
+## Raw data on again, with a black box; sensors, G-force, power badge (owner, 2026-12-29)
+
+- **`raw.relay` is on by default again** (and switched on once on every unit, `sw.rawOn1229`). `raw.early` and `caravan.camera` stay off,
+  so only one thing changes at a time. The pause in reverse stays.
+- **Is raw data the cause?** Not proven. Reverses with raw on: 4, camera stuck in 2; without: 5, never. That can be chance (about 1 in 6).
+  For it: the relay's rate sits at 412-433 a second parked or driving, so the controller is at a limit, and in KSW's recordings of
+  2026-12-26 over half the counter steps of protected messages are missing (there KSW's own slow reading may be to blame).
+- **Black box** (`ReverseBox`, `ReverseWatch`, tag `REVERSE`): `files/core/reverse/<ms>.log` = every message, raw too, from 20 s before the
+  camera to 20 s after, then the relay's log. To look for: does `11 03-00` come; does 0DC leave R; does 37A leave A0; gaps in the counters.
+- **Stuck** = 20 km/h or more four messages running with the camera "on". Then the relay sends raw again by itself, and Android is asked
+  back: 602, 6 s later 601 + 602 (three tries). Whether the controller obeys is unproven; the file says.
+- "Show Android" after power-on (`PowerOn`) is skipped while the reversing camera is on.
+- **Sensors tab** (`CarSensors`): every decoded field, "?" = likely only. Sources: monorepo `docs/ksw/docs/can-recorder.md`.
+- **G-force tab**: raw `1A0`, 0.025 m/s2 a step (fitted, about right), asked 8 times a second only while open (`car g`).
+- **Fuel** (`FuelCounter`): raw `2C4` counts burnt fuel; the size of a step is learned over 5 l of tank drop, then replaces the estimate.
+- **Gear and driving mode** come from the car (`3F9`, `3A7`); the older ways are the fallback.
+- **Badge over Waze** (`EngineBadge`): kW at the flywheel (estimated) and a load bar. Only when abnormal does it change colour and name it:
+  coolant from 110, oil from 130 or 15 over its own normal, load over 75 % for 20 s, over 3,000 rpm with oil under 50.

@@ -83,10 +83,10 @@ static long long lastraw;
 /* The reversing camera (command 11, 01..03: 1 on, 0 off). With raw on, the end of reverse was probably missed and the BMW's picture
  * stayed (2026-12-28): no raw messages from the camera coming on until BACK_MS after it went off. */
 #define BACK_MS 5000
-static int pausing, cam, held; static long long cam_off, asked; static int tries;
+static int pausing, cam, held, fast; static long long cam_off, asked; static int tries;
 static void ask_raw(int on);
 static void camera(int on) {
-    if (on) { if (!held) { fprintf(stderr, "%lld camera on: raw paused\n", ms()); ask_raw(0); asked = ms(); tries = 1; } cam = held = 1; }
+    if (on) { if (!held) { fprintf(stderr, "%lld camera on: raw paused\n", ms()); ask_raw(0); asked = ms(); tries = 1; } cam = held = 1; fast = 0; }
     else { if (cam) { fprintf(stderr, "%lld camera off\n", ms()); cam_off = ms(); } cam = 0; }
 }
 /* Every round: the controller may miss a request while it is busy, so it is asked again, three times at most. */
@@ -116,6 +116,11 @@ static void from_mcu(const unsigned char *p, size_t n) {
             else {
                 nrest++; put(&up, acc + i, len);
                 if (pausing && acc[i + 2] == 0x11 && acc[i + 3] >= 2 && acc[i + 4] >= 1 && acc[i + 4] <= 3 && acc[i + 5] <= 1) camera(acc[i + 5]);
+                /* The car's summary has the speed: 20 km/h or more four times running with the camera "on" = its end was missed. */
+                if (cam && acc[i + 2] == 0xA1 && acc[i + 3] >= 9 && acc[i + 4] == 0x19) {
+                    int v = acc[i + 11] * 256 + acc[i + 12]; fast = v >= 20 && v <= 280 ? fast + 1 : 0;
+                    if (fast >= 4) { fprintf(stderr, "%lld STUCK: driving %d km/h, camera still on\n", ms(), v); camera(0); }
+                }
             }
             i += len;
         }

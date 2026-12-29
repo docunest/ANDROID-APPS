@@ -21,7 +21,7 @@ object Switches {
         Switch("waze.autostart", "Waze auto start", "A place sent in the last 12 h and not seen yet starts a drive at power-on; one sent while driving with no route starts at once. Waze's start buttons are pressed", true),
         Switch("early.waze", "Early Waze start", "Waze starts on the map area before Car home's screen is up", true),
         Switch("drive.recorder", "Drive recorder", "Everything the car tells the unit, and the GPS positions, into a file on the unit. Only listens. About 3 MB an hour", true),
-        Switch("raw.relay", "Raw car data", "Off since 2026-12-29: with it on, the BMW's reversing camera probably stayed on screen until the next power-on. It now pauses in reverse: run the test \"Reversing camera with raw data\" first and switch this on only when it passed. The car's own messages without KSW's delay for the whole drive: real temperatures, the BMW's GPS, the gear. Starts once per power-on, standing with the handbrake on; the wheel buttons may pause for some seconds then. Off gives everything back to KSW at once", false),
+        Switch("raw.relay", "Raw car data", "The car's own messages, live: BMW GPS, forces, gear, temperatures, Sensors and Teach. Pauses while the reversing camera is on; every reverse is recorded to find out why the camera once stayed", true),
         Switch("raw.early", "Raw car data at once", "Needs \"Raw car data\". Trial: starts the raw data right after power-on instead of waiting a minute and for the handbrake. The wheel buttons may pause for some seconds just then. Times: GPS page, Compare. Off = the careful way", false),
         Switch("caravan.camera", "Caravan: no reversing camera", "Off until tested again. For 20 min after you open the DVR, shifting into reverse gives the picture back that was on screen (map or DVR). Trial: if the unit refuses, the BMW's camera stays as before. Ends when the car is switched on again", false),
         Switch("claude.resident", "Claude stays open", "Claude on the unit starts 1 min after power-on, so answers come in seconds", true),
@@ -29,7 +29,11 @@ object Switches {
 
     private fun sp(c: Context) = c.applicationContext.getSharedPreferences("core_dock", Context.MODE_PRIVATE)
     @Volatile private var app: Context? = null
-    fun init(c: Context) { app = c.applicationContext }
+    fun init(c: Context) {
+        app = c.applicationContext
+        // Raw data on for everybody once (owner, 2026-12-29), also where a failed test had switched it off.
+        if (!sp(c).contains("sw.rawOn1229")) sp(c).edit().remove("sw.raw.relay").putBoolean("sw.rawOn1229", true).apply()
+    }
 
     fun on(key: String): Boolean {
         val d = ALL.firstOrNull { it.key == key }?.default ?: true

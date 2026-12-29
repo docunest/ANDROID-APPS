@@ -27,4 +27,12 @@ class EngineBadgeTest {
         assertNull(r.say)
         assertEquals("oil", r.step(t, 118.0, 90.0, true, 30.0, "NO")); assertNotNull(r.say)
     }
+
+    @Test fun normalSaysNothingAndColdRevsDo() {
+        val r = EngineBadge.Rules()
+        assertNull(r.step(0, 30.0, 40.0, true, 40.0, "NO", 2500.0)); assertNull(r.say)
+        r.step(1_000, 30.0, 40.0, true, 40.0, "NO", 3400.0)
+        assertEquals("cold", r.step(4_000, 30.0, 40.0, true, 40.0, "NO", 3400.0)); assertNotNull(r.say)
+        assertNull(r.step(5_000, 90.0, 88.0, true, 40.0, "NO", 3400.0))
+    }
 }
