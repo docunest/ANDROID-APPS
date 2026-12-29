@@ -7,6 +7,7 @@ place, restarts the service so it opens that, and passes on everything both ways
 
 - Undone by itself: time limit, stop signal, killed worker, killed parent; a power cut undoes everything.
 - It asks for raw messages with the same command as KSW's own switch (`70: 0F-01-00`, stop `0F-00`) and sends nothing else of its own.
+- In reverse (camera message `11 0x-01`) it stops the raw messages and asks for them again 5 s after the camera went off.
 - Not proven yet: that the controller itself sends faster than 50/s. If it doesn't, only an adapter on the car's wires helps.
 - Tests: `gcc -O2 -fsanitize=address,undefined -o /tmp/canrelay canrelay.c`, `python3 -I test.py /tmp/canrelay`, as root `python3 -I swap-test.py /tmp/canrelay`.
 - On the car: Tests page → "Raw car data without delay" (parked, handbrake on).

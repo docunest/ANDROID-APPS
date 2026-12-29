@@ -88,3 +88,6 @@ Owner: in reverse the BMW's camera comes and stays until the next power-on. Seen
 caravan mode not armed): `11 03-01` and never `03-00`; on 2026-12-27 16:24 without raw data `03-00` came after 36 s. Likely the controller
 misses the end of reverse while it streams the raw messages (`70 0F-01`). So `raw.relay`, `raw.early` and `caravan.camera` are off by
 default. Before the raw data is on again: a parked test, reverse in and out, with raw off, with raw on, and with raw paused on `11 0x-01`.
+
+Since then `canrelay` pauses raw itself from `11 0x-01` until 5 s after `-00` (no BMW GPS meanwhile). Unproven on the car: Tests page →
+"Reversing camera with raw data" (`ReverseTest`, tag `REVERSE`) counts ten shifts and gives the port back when the camera stays on 30 s.

@@ -117,7 +117,7 @@ object Tests {
         val r = Run(d).apply { state = "running"; startedAt = System.currentTimeMillis(); endsAt = startedAt + (d.minutes * 60_000).toLong() }
         runs[id] = r
         DebugLog.log("TEST", "${d.id} started (${d.minutes} min)")
-        Thread({ runCatching { record(c.applicationContext, r) }.onFailure { r.state = "error"; r.note = "${it.javaClass.simpleName}: ${it.message}"; r.doneAt = System.currentTimeMillis(); save(c) } }, "test-$id").apply { priority = Thread.MIN_PRIORITY }.start()
+        Thread({ runCatching { record(c.applicationContext, r) }.onFailure { r.state = "error"; r.note = if (it is IllegalStateException) it.message.orEmpty() else "${it.javaClass.simpleName}: ${it.message}"; r.doneAt = System.currentTimeMillis(); save(c) } }, "test-$id").apply { priority = Thread.MIN_PRIORITY }.start()
         return true
     }
 
@@ -128,7 +128,10 @@ object Tests {
     private fun record(c: Context, r: Run) {
         val d = r.def
         val sections = ArrayList<Pair<String, String>>()
-        if (d.action.isNotBlank()) sections += "action ${d.action}" to act(c, d.action)
+        if (d.action.isNotBlank()) {
+            val a = act(c, d.action); sections += "action ${d.action}" to a
+            if (d.action == "reverse" && ReverseTest.say() == null) error(a)
+        }
         d.once.forEach { sections += "at start: $it" to out(it) }
         val samples = StringBuilder()
         var next = 0L
@@ -139,8 +142,10 @@ object Tests {
                 samples.append("[").append(stamp.format(Date(now))).append(" +").append((now - r.startedAt) / 1000).append(" s]\n")
                 d.sample.forEach { samples.append("$ ").append(it).append('\n').append(out(it)).append('\n') }
             }
+            if (d.action == "reverse") { r.note = ReverseTest.say().orEmpty(); if (ReverseTest.over) break }
             Thread.sleep(1_000)
         }
+        val verdict = if (d.action == "reverse") ReverseTest.end().also { sections += "verdict" to it } else ""
         if (samples.isNotEmpty()) sections += "every ${d.every} s" to samples.toString()
         d.end.forEach { sections += "at end: $it" to out(it) }
         if (d.logcat.isNotBlank()) {
@@ -162,7 +167,7 @@ object Tests {
         // To MapPal: the data in parts the log accepts (4000 characters a line).
         val parts = data.chunked(3_800)
         parts.forEachIndexed { i, p -> DebugLog.log("TESTDATA", "${d.id} ${f.name} ${i + 1}/${parts.size}\n$p") }
-        r.size = data.length; r.note = if (r.stop) "stopped early" else ""
+        r.size = data.length; r.note = verdict.ifEmpty { if (r.stop) "stopped early" else "" }
         r.state = "done"; r.doneAt = System.currentTimeMillis()
         DebugLog.log("TEST", "${d.id} done: ${data.length / 1000} KB in ${parts.size} TESTDATA lines · ${f.name}")
         save(c)
@@ -172,6 +177,7 @@ object Tests {
     /** What a test that changes something does at its start. */
     private fun act(c: Context, action: String): String = when (action) {
         "relay" -> Relay.start(c, 60)
+        "reverse" -> ReverseTest.start(c)
         "btkick" -> if (GocBt.present()) GocBt.kick() else BtKick.kick()
         "reboot" -> {
             val speed = (Locator.last?.speed ?: 0f) * 3.6f

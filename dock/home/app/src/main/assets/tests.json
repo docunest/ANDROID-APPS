@@ -68,6 +68,30 @@
       ]
     },
     {
+      "id": "reverse",
+      "name": "Reversing camera with raw data",
+      "group": "Position",
+      "minutes": 12,
+      "every": 15,
+      "action": "reverse",
+      "active": true,
+      "about": "Parked, handbrake on, engine running, foot on the brake. Says when to shift: R for about 5 seconds, then P, ten times. Stops by itself. If the camera sticks, the unit may need a restart",
+      "ask": "Did the camera go off after each of ten shifts while the raw data was paused in reverse (relay log: camera on, raw paused, camera off, raw again)? How long did raw go on after the camera came on? Passed = the switch raw.relay may go on again.",
+      "tags": [
+        "REVERSE",
+        "CARAPP",
+        "CARAVAN"
+      ],
+      "sample": [
+        "tail -n 5 /data/local/tmp/canrelay.log"
+      ],
+      "end": [
+        "grep -vE 'raw/s' /data/local/tmp/canrelay.log | tail -n 80",
+        "mount | grep -c /dev/tty",
+        "pidof com.wits.pms"
+      ]
+    },
+    {
       "id": "relay",
       "name": "Raw car data without delay",
       "group": "Position",

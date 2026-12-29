@@ -16,7 +16,7 @@ var TestsUI = (function () {
   function ago(at) { var m = Math.round((Date.now() - at) / 60000); return m < 1 ? 'just now' : m < 90 ? m + ' min ago' : m < 2880 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; }
   function mmss(s) { return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
   function line(t) {
-    if (t.state === 'running') return '<span style="color:#2E8BFF">● Recording' + (t.left ? ', ' + mmss(t.left) + ' left' : '…') + '</span>';
+    if (t.state === 'running') return '<span style="color:#2E8BFF">● Recording' + (t.left ? ', ' + mmss(t.left) + ' left' : '…') + '</span>' + (t.note ? '<br><b style="font-size:24px;color:#FFFFFF">' + esc(t.note) + '</b>' : '');
     if (t.state === 'error') return '<span style="color:#FF5A5A">● Failed: ' + esc(t.note) + '</span>';
     if (t.state === 'done') return '<span style="color:#3DDC97">✓</span> Recorded ' + Math.max(1, Math.round(t.size / 1000)) + ' KB' + (t.note ? ' (' + esc(t.note) + ')' : '') + ', sent to MapPal <span style="color:#6B7787">· ' + ago(t.at) + '</span>';
     return esc(t.about || '') + ' · ' + (t.minutes ? t.minutes + ' min' : 'instant');

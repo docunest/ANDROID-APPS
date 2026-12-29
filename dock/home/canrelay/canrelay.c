@@ -80,6 +80,24 @@ static void tell(const unsigned char *d, int n) {
 static struct out up, down; /* to KSW, to the controller */
 static long nraw, nrest, nbad;
 static long long lastraw;
+/* The reversing camera (command 11, 01..03: 1 on, 0 off). With raw on, the end of reverse was probably missed and the BMW's picture
+ * stayed (2026-12-28): no raw messages from the camera coming on until BACK_MS after it went off. */
+#define BACK_MS 5000
+static int pausing, cam, held; static long long cam_off, asked; static int tries;
+static void ask_raw(int on);
+static void camera(int on) {
+    if (on) { if (!held) { fprintf(stderr, "%lld camera on: raw paused\n", ms()); ask_raw(0); asked = ms(); tries = 1; } cam = held = 1; }
+    else { if (cam) { fprintf(stderr, "%lld camera off\n", ms()); cam_off = ms(); } cam = 0; }
+}
+/* Every round: the controller may miss a request while it is busy, so it is asked again, three times at most. */
+static void hold(long long now) {
+    if (held && !cam && now - cam_off >= BACK_MS) { fprintf(stderr, "%lld raw again\n", now); held = 0; ask_raw(1); asked = now; tries = 1; return; }
+    if (!asked || now - asked < 1000) return;
+    int wrong = held ? now - lastraw < 500 : now - lastraw > 1000;
+    if (!wrong) asked = 0;
+    else if (tries < 3) { ask_raw(!held); asked = now; tries++; }
+    else { fprintf(stderr, "%lld the controller doesn't answer: raw %s\n", now, held ? "goes on" : "stays off"); asked = 0; }
+}
 /* F2 type cmd len data… check; check = ~sum of everything after F2. Anything that isn't a whole raw message goes on untouched. */
 static unsigned char acc[600]; static size_t an;
 static void from_mcu(const unsigned char *p, size_t n) {
@@ -95,7 +113,10 @@ static void from_mcu(const unsigned char *p, size_t n) {
             unsigned s = 0; for (size_t k = 1; k < len - 1; k++) s += acc[i + k];
             if ((unsigned char)~s != acc[i + len - 1]) { nbad++; put(&up, acc + i, 1); i++; continue; } /* not a message start: look on from the next byte */
             if (acc[i + 2] == 0xA1 && acc[i + 3] > 8 && acc[i + 4] == 0x1D) { nraw++; lastraw = ms(); tell(acc + i + 4, acc[i + 3]); }
-            else { nrest++; put(&up, acc + i, len); }
+            else {
+                nrest++; put(&up, acc + i, len);
+                if (pausing && acc[i + 2] == 0x11 && acc[i + 3] >= 2 && acc[i + 4] >= 1 && acc[i + 4] <= 3 && acc[i + 5] <= 1) camera(acc[i + 5]);
+            }
             i += len;
         }
         memmove(acc, acc + i, an - i); an -= i;
@@ -126,6 +147,7 @@ static int work(int port, int master, int lis, int raw, long secs, int uid) {
     prctl(PR_SET_PDEATHSIG, SIGTERM);
     fcntl(port, F_SETFL, O_RDWR | O_NONBLOCK); fcntl(master, F_SETFL, O_RDWR | O_NONBLOCK);
     if (raw) ask_raw(1);
+    pausing = raw;
     for (;;) {
         long long now = ms();
         if (!stopping && (quit || (secs && now - t0 > secs * 1000))) { if (raw) ask_raw(0); stopping = now; }
@@ -139,6 +161,7 @@ static int work(int port, int master, int lis, int raw, long secs, int uid) {
         else if (f[0].revents & (POLLERR | POLLHUP | POLLNVAL)) return 4;
         if (an && ms() - lastin > 300) flush_part();
         if (f[1].revents & POLLIN) { n = read(master, b, sizeof b); if (n > 0) put(&down, b, n); }
+        if (pausing && !stopping) hold(ms());
         drain(&up, master); drain(&down, port);
         /* KSW reads nothing for 15 s: its messages (keys, camera) matter more than ours. Everything goes back as it was. */
         if (up.n < 512) stuck = 0; else if (!stuck) stuck = now; else if (now - stuck > 15000 && !quit) { fprintf(stderr, "KSW doesn't read: giving up\n"); quit = 1; }

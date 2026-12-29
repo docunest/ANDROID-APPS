@@ -41,6 +41,20 @@ os.write(m, b'\xf2\x00\xa1'); assert readall(ksw, .8) == b'\xf2\x00\xa1'
 # Buttons to the controller pass as they are.
 os.write(ksw, msg(0x68, [8, 0]) * 50); assert readall(m, .4) == msg(0x68, [8, 0]) * 50
 p.send_signal(signal.SIGTERM); assert readall(m, .8) == msg(0x70, [0x0F, 0]), 'asks to stop'; p.wait(5); e = p.stderr.read(); assert 'port given back (worker ended with 0)' in e, e
+# Reverse: the camera's message goes on, raw stops at once and comes back 5 s after the camera went off; asked again when unheard.
+ON, OFF = msg(0x70, [0x0F, 1, 0]), msg(0x70, [0x0F, 0]); RAW = msg(0xA1, [0x1D, 0, 0, 3, 0x4A, 0, 0, 1, 7])
+m, ksw, c, p = run('-r'); assert readall(m, .3) == ON
+os.write(m, RAW + msg(0x11, [3, 1])); assert readall(m, .3) == OFF and readall(ksw, .1) == msg(0x11, [3, 1])
+end = time.time() + 1.0; back = b''
+while time.time() < end: os.write(m, RAW); back += readall(m, .1)
+assert back == OFF, ('still raw: asked once more', back)
+assert readall(m, 3) == b'', 'camera on: nothing asked'
+os.write(m, msg(0x11, [5, 1]) + msg(0x11, [3, 0])); assert readall(m, 2) == b'', 'not at once'
+os.write(m, msg(0x11, [3, 1])); assert readall(m, 5) == b'', 'into reverse again: stays off'
+os.write(m, msg(0x11, [3, 0])); t = time.time(); assert readall(m, 4.6) == b''; assert readall(m, .8) == ON, 'raw again'
+end = time.time() + 1.5
+while time.time() < end: os.write(m, RAW); assert readall(m, .1) == b''
+p.send_signal(signal.SIGTERM); assert readall(m, .5) == OFF; p.wait(6)
 # The time limit, and a killed worker.
 m, ksw, c, p = run('-t', '1'); p.wait(4); assert 'ended with 0' in p.stderr.read()
 m, ksw, c, p = run(); kid = int(open(f'/proc/{p.pid}/task/{p.pid}/children').read()); os.kill(kid, 9); p.wait(3); assert 'killed by 9' in p.stderr.read()

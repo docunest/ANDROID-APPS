@@ -144,6 +144,7 @@ object CarFeed {
         anyAt = now
         if (Switches.on("drive.recorder")) log.frame(loggedAt, type, data)
         CaravanCamera.message(type, data)
+        ReverseTest.message(type, data)
         if (type != "A1") return
         val b = CarCodes.bytes(data) ?: return
         when (b[0]) {
