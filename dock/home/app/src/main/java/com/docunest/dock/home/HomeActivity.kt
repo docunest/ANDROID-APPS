@@ -41,6 +41,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
     /** Video → Screen: the iPhone's or Mac's screen (cast/). */
     private var cast: com.docunest.dock.home.cast.CastView? = null
     private lateinit var rootView: android.widget.FrameLayout
+    private lateinit var engine: EngineBadge
     private var zoneRect: Rect? = null
     private lateinit var tripWatch: TripWatch
     private val main = Handler(Looper.getMainLooper())
@@ -121,6 +122,9 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         root.addView(web, android.widget.FrameLayout.LayoutParams(-1, -1))
         // Primary zone, phase 2: the app embedded on our own display; else the freeform window.
         embed = Embed(this, root) { _ -> zoneRect?.let { zone.place(it, embed.pkg ?: zone.pkg) } }
+        engine = EngineBadge(this, root, { DockLink.call(this, "car", "")?.getString("json") }) {
+            web.evaluateJavascript("window.openPanel&&openPanel('Car')", null)
+        }
         setContentView(root)
         immersive()
         io.post { hiddenApis(); keyboardOnce() }
@@ -168,6 +172,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         started = false
         FloatButton.homeInFront = false
         main.removeCallbacks(tick)
+        engine.stop()
         tripWatch.save() // keeps counting while another app is in front; stops when Car home closes
         films?.pause()
         backAfterDvr()
@@ -298,10 +303,12 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
     private fun placeZone(r: Rect, pkg: String) {
         zoneRect = Rect(r)
         if (embed.failed == null) embed.place(r, pkg) else zone.place(r, pkg)
+        engine.place(r, embed.failed == null && pkg == "com.waze")
     }
 
     override fun onResume() {
         super.onResume()
+        engine.start()
         immersive()
     }
 

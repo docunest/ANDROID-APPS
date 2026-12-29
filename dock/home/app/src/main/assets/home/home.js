@@ -9,7 +9,7 @@ function setT(el, t) { if (typeof el === 'string') el = $(el); t = String(t); if
 function setA(el, a, v) { if (typeof el === 'string') el = $(el); v = String(v); if (el.getAttribute(a) !== v) el.setAttribute(a, v); }
 function setS(el, p, v) { if (typeof el === 'string') el = $(el); if (el.getAttribute('data-s-' + p) !== v) { el.setAttribute('data-s-' + p, v); el.style[p] = v; } }
 var H = {}; // last state from the app
-var S = { page: 0, back: 0, split: 1, priW: null, panel: null, rail: 'Home', appsEdit: false, mapW: 0 };
+var S = { page: 0, back: 0, split: 1, priW: 720, panel: null, rail: 'Home', appsEdit: false, mapW: 0 };
 try { var saved = JSON.parse(localStorage.getItem('home') || '{}'); if (saved.split != null) S.split = saved.split; if (saved.priW != null) S.priW = saved.priW; } catch (e) {}
 function save() { try { localStorage.setItem('home', JSON.stringify({ split: S.split, priW: S.priW })); } catch (e) {} }
 
@@ -143,8 +143,9 @@ var STEP = 80;
 function clampW(w) { return w > 1420 ? 1800 : whole(Math.max(400, Math.min(1200, Math.round(w / STEP) * STEP))); }
 
 var drag = null;
-/** Tap sizes: the smallest where Waze still shows the turn, its distance, street and the one after (measured), and the largest with the status bar beside it. */
-var TAP_SMALL = 400, TAP_BIG = 1200;
+/** Tap sizes (owner, 2026-12-29): 720 = the smallest Waze that's still fine for driving, and the default; a tap on the
+    handle makes it one step bigger (880) and back. Dragging still gives any size. */
+var TAP_SMALL = 720, TAP_BIG = 880;
 /** The handle by the clock: drag = any size, tap = small or big. The one in the map-only bar brings the rest back. */
 ['gripA', 'gripB'].forEach(function (id) {
   var g = $(id);
@@ -171,8 +172,9 @@ var TAP_SMALL = 400, TAP_BIG = 1200;
 
 /** Sizes the zones, cuts the ground around the app window, and (when [send]) tells the app where its window goes. */
 var lastZone = '';
-/** Where the app's area starts: the menu (90, from the screen's edge) and the gap beside it. */
-var LEFT = 104;
+/** Where the app's area starts: right at the menu's edge, no gap or frame (owner, 2026-12-29: the dark stripe between
+    the menu and Waze was wasted). 90 = a multiple of 3, so the zone starts on a whole screen pixel. */
+var LEFT = 90;
 function layout(send) {
   var w = curW(), mapOnly = w >= 1800;
   $('primary').style.width = w + 'px';
