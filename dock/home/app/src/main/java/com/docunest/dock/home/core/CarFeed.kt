@@ -397,7 +397,7 @@ object CarFeed {
         body.gear()?.let { o.put("gear", it.toString()) }; body.handbrake(now)?.let { o.put("handbrake", it) }
         doors?.let { o.put("doors", it) }
         gears.gear?.takeIf { live }?.let { o.put("gearNow", it) }; o.put("raw", Relay.on && onTime(now))
-        o.put("load", out.loadPct).put("lph", out.lph).put("coolant", heat.coolant).put("oil", heat.oil).put("measured", heat.measured)
+        o.put("load", out.loadPct).put("lph", out.lph).put("kw", out.kw).put("turbo", heat.turbo).put("coolant", heat.coolant).put("oil", heat.oil).put("measured", heat.measured)
             .put("ready", heat.ready).put("hot", heat.hot.name).put("cooldown", heat.cooldownS()).put("score", score.now).put("trip", score.trip ?: JSONObject.NULL)
             .put("km", kmFill)
         o.put("gps", JSONObject().put("source", PositionBackup.source(app).name).put("state", PositionBackup.state.name).put("why", PositionBackup.why)
