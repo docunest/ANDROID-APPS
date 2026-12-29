@@ -361,6 +361,14 @@ class CarAppTest {
         assertNull("right already", Upkeep.carTime(saved + h, saved, saved + h + 5000, false))
     }
 
+    @Test fun `screen dims with the sun, not the headlights`() {
+        assertEquals(listOf(100, 100, 100, 90, 80, 80), listOf(40.0, 0.0, -5.9, -9.0, -12.0, -50.0).map { NightDim.percent(it) })
+        // Valencia, 2026-12-29 (UTC): noon, sunset 16:47, half an hour later, almost dark, dark; steps never jump by more than 2.
+        fun at(h: Int, m: Int) = NightDim.at(39.5, -0.4, 1_798_502_400_000L + (h * 60 + m) * 60_000L)
+        assertEquals(100, at(12, 0)); assertEquals(100, at(16, 50)); assertEquals(100, at(17, 10)); assertTrue(at(17, 32) in 86..94); assertEquals(80, at(18, 5)); assertEquals(80, at(2, 0)); assertEquals(100, at(7, 30))
+        for (m in 0 until 1439) assertTrue(Math.abs(at(0, m) - at(0, m + 1)) <= 2)
+    }
+
     @Test fun `the car's seconds counter`() {
         val h = 3_600_000L; val saved = Upkeep.FLOOR + 10 * 24 * h; val off = saved - 5_000_000L
         assertEquals(saved + 9 * h, Upkeep.counterTime(5_000 + 9 * 3600, off, saved))

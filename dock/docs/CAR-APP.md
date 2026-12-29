@@ -117,3 +117,10 @@ The unit loses its clock with the power and shows the last switch-off until the 
 on while the car is off: real time minus counter stayed within about 1 s from 27 to 29 December. `Upkeep.fromCounter` learns that difference
 when the web gives the time, and at the next power-on sets the clock from the first raw message (about 22 s with `raw.early`). Until some
 source is sure, Car home shows `--:--`, for 3 min at most.
+
+## Brightness by the sun (owner, 2026-12-29: "100 % by default, unless it's pitch dark")
+
+The unit dims when the headlights are on. `ScreenLight` sets KSW's `Brightness` (controller `6C 01-NN`) from the sun's height instead: 100 %
+to -6°, 90 % at -9°, 80 % at -12° and below (`NightDim`), switch `night.dim`, and sends it again when the headlights change. The factory setting
+"Backlight auto control" (`Backlight_auto_set`, controller `70 13-NN`) was 0; set to 1 on the car 2026-12-29 20:00 as a try, effect with
+headlights not seen yet.

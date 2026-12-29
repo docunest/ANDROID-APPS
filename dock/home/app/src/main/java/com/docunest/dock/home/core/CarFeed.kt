@@ -117,7 +117,7 @@ object CarFeed {
             heardAt = now
             frame(t, d, at)
         }
-        worker.post(object : Runnable { override fun run() { runCatching { tick() }.onFailure { DebugLog.change("CARAPP", "error", "$it") }; worker.postDelayed(this, 1000) } })
+        worker.post(object : Runnable { override fun run() { runCatching { tick() }.onFailure { DebugLog.change("CARAPP", "error", "$it") }; runCatching { ScreenLight.tick(app) }; worker.postDelayed(this, 1000) } })
     }
 
     private fun gpsFile() = File(app.coreFiles, "gps-scores.jsonl")
@@ -157,7 +157,7 @@ object CarFeed {
         val b = CarCodes.bytes(data) ?: return
         when (b[0]) {
             0x19 -> { val d = CarCodes.drive(b); if (d != null) { drive = d; asleep = false } else asleep = true }
-            0x10 -> CarCodes.body(b)?.let { body.feed(now, it) }
+            0x10 -> { CarCodes.body(b)?.let { body.feed(now, it) }; if (b.size > 1) ScreenLight.lights(b[1] and 1 == 1) }
             0x12 -> doors = CarCodes.doors(b)
             0x18 -> if (!late(now) && b.size >= 7 && b[2] in 1..12 && b[3] in 1..31 && b[4] < 24 && b[5] < 60 && b[6] < 60) {
                 val c = java.util.Calendar.getInstance().apply { clear(); set(2000 + b[1], b[2] - 1, b[3], b[4], b[5], b[6]) }

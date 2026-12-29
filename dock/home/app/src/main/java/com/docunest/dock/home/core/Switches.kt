@@ -23,6 +23,7 @@ object Switches {
         Switch("drive.recorder", "Drive recorder", "Everything the car tells the unit, and the GPS positions, into a file on the unit. Only listens. About 3 MB an hour", true),
         Switch("raw.relay", "Raw car data", "The car's own messages, live: BMW GPS, forces, gear, temperatures, Sensors and Teach. Pauses while the reversing camera is on; every reverse is recorded to find out why the camera once stayed", true),
         Switch("raw.early", "Raw car data at once", "Needs \"Raw car data\". Starts right after power-on instead of a minute later: the clock is right and the BMW's GPS is there in about 22 s. The wheel buttons may pause for some seconds just then. Times: GPS page, Compare", true),
+        Switch("night.dim", "Dim only when it's dark outside", "Brightness 100 % by day, in tunnels and with the headlights on; down to 90 % when it's almost dark, 80 % when it's dark, by the sun where the car is", true),
         Switch("claude.resident", "Claude stays open", "Claude on the unit starts 1 min after power-on, so answers come in seconds", true),
     )
 
