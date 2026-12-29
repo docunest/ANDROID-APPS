@@ -35,9 +35,11 @@ object WebFiles {
     /** Chooses the newest complete page, once per page load, so files of two versions never mix. */
     @Synchronized fun pick(ctx: Context) {
         val own = builtIn(ctx); val d = latest(ctx)
-        if (d != null && d.name.toLong() > own.getLong("v")) { dir = d; files = manifest(File(d, "files.json").inputStream()).getJSONObject("files"); version = d.name.toLong(); downloaded = true }
+        val m = d?.let { runCatching { manifest(File(it, "files.json").inputStream()).getJSONObject("files") }.getOrNull() }
+        if (d != null && m == null) { d.deleteRecursively(); return pick(ctx) }   // cut off by a dead battery
+        if (d != null && d.name.toLong() > own.getLong("v")) { dir = d; files = m; version = d.name.toLong(); downloaded = true }
         else { dir = null; files = null; version = own.getLong("v"); downloaded = false }
-        root(ctx).listFiles()?.filter { it != dir && (it.name.toLongOrNull() ?: 0) <= version }?.forEach { it.deleteRecursively() }
+        root(ctx).listFiles()?.filter { it != dir && it.name != "tmp" && (it.name.toLongOrNull() ?: 0) <= version }?.forEach { it.deleteRecursively() }
     }
     fun open(ctx: Context, path: String): InputStream {
         val f = dir?.let { File(it, path.removePrefix("hike/")) }

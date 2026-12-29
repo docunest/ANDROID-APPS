@@ -67,7 +67,10 @@ object Pause {
             if (!dpm.isDeviceOwnerApp(ctx.packageName)) return
             val admin = ComponentName(ctx, AdminReceiver::class.java)
             dpm.clearPackagePersistentPreferredActivities(admin, HIKE)
-            if (on) dpm.addPersistentPreferredActivity(admin, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_HOME); addCategory(Intent.CATEGORY_DEFAULT) }, hikeHome)
+            dpm.clearPackagePersistentPreferredActivities(admin, ctx.packageName)
+            // both apps offer a home screen: name the right one each way, so a restart never asks or picks the other
+            dpm.addPersistentPreferredActivity(admin, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_HOME); addCategory(Intent.CATEGORY_DEFAULT) },
+                if (on) hikeHome else ComponentName(ctx, MainActivity::class.java))
         }.onFailure { Log.e(TAG, "home screen", it) }
     }
 

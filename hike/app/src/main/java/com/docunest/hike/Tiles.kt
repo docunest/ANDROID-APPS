@@ -17,9 +17,9 @@ class Tiles(private val ctx: Context) {
         val f = File(Cfg.dir(ctx), "pack.db")
         if (f.exists()) SQLiteDatabase.openDatabase(f.path, null, SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS) else null
     }.onFailure { Log.e("hike", "pack", it) }.getOrNull()
-    private val seen: SQLiteDatabase = ctx.openOrCreateDatabase("seen-tiles.db", 0, null).apply {
+    private val seen: SQLiteDatabase? = runCatching { ctx.openOrCreateDatabase("seen-tiles.db", 0, null).apply {
         execSQL("CREATE TABLE IF NOT EXISTS tiles(l TEXT,z INT,x INT,y INT,d BLOB,PRIMARY KEY(l,z,x,y)) WITHOUT ROWID")
-    }
+    } }.getOrNull()
     val packed get() = pack != null
 
     private fun read(db: SQLiteDatabase?, l: String, z: Int, x: Int, y: Int): ByteArray? =
@@ -31,7 +31,7 @@ class Tiles(private val ctx: Context) {
         read(seen, l, z, x, y)?.let { return it }
         url(l, z, x, y)?.takeIf { Net.online(ctx) }?.let { u ->
             runCatching { Net.request(u, timeout = 10_000) }.getOrNull()?.takeIf { it.size > 100 }?.let { d ->
-                runCatching { seen.execSQL("INSERT OR REPLACE INTO tiles VALUES(?,?,?,?,?)", arrayOf<Any>(l, z, x, y, d)) }
+                runCatching { seen?.execSQL("INSERT OR REPLACE INTO tiles VALUES(?,?,?,?,?)", arrayOf<Any>(l, z, x, y, d)) }
                 return d
             }
         }

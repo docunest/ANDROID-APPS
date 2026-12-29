@@ -84,6 +84,9 @@ class TrackService : Service(), LocationListener {
     override fun onLocationChanged(l: Location) {
         val f = Fix(l.time, l.longitude, l.latitude, if (l.hasAltitude()) l.altitude else null, l.accuracy.toDouble())
         fix = f
+        runCatching { save(f, l) }.onFailure { Log.e("hike", "save", it) }   // a full phone must not crash the home screen
+    }
+    private fun save(f: Fix, l: Location) {
         if (TrackFilter.keep(last, f, if (l.hasSpeed()) l.speed else null)) { db.addPoint(f); last = f }
         if (f.acc <= TrackFilter.MAX_ACC) for ((id, lon, lat) in stars) if (f.metresTo(lon, lat) < 40 && db.addFind(id, id, f.t, null, null)) found()
     }

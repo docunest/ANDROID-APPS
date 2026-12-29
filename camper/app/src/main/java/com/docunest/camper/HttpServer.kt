@@ -142,7 +142,9 @@ class HttpServer(private val assets: AssetManager, private val controller: Contr
                     send(out, 200, "application/json", Updater.json().toString().toByteArray())
                 }
                 method == "POST" && path == "/api/pause" -> {
-                    val r = Pause.start(controller.appContext, controller.heater.status?.running == true)
+                    val h = controller.heater   // its last status says nothing once the link is gone
+                    val r = if (!h.connected && query(rawPath, "force") != "1") "Can't reach the diesel heater: check that it is off, then POST /api/pause?force=1"
+                        else Pause.start(controller.appContext, h.connected && h.status?.running == true)
                     send(out, 200, "application/json", (if (r == null) JSONObject().put("ok", true) else JSONObject().put("ok", false).put("error", r)).toString().toByteArray())
                 }
                 method == "GET" && path == "/api/dictaphone" -> send(out, 200, "application/json", (dictaphone?.let {

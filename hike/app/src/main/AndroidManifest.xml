@@ -42,7 +42,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
-        <activity android:name=".CameraActivity" android:exported="false" android:screenOrientation="portrait" android:showWhenLocked="true"
+        <activity android:name=".CameraActivity" android:launchMode="singleTop" android:exported="false" android:screenOrientation="portrait" android:showWhenLocked="true"
             android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity android:name=".GoogleMapsActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity android:name=".VideoActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />

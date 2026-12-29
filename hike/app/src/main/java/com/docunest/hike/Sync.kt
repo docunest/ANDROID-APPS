@@ -44,7 +44,10 @@ class Sync(private val ctx: Context) {
         runCatching { cm.registerDefaultNetworkCallback(back) }
         Thread({
             while (on) {
-                if (Net.online(ctx)) runCatching { round() }.onFailure { Log.w("hike", "sync: $it") }
+                if (Net.online(ctx)) {
+                    runCatching { round() }.onFailure { Log.w("hike", "sync: $it") }
+                    updates()   // on its own: a sync that fails must never keep the fix for it away
+                }
                 synchronized(lock) {
                     val screen = ctx.getSystemService(PowerManager::class.java).isInteractive
                     if (!asked) lock.wait(if (screen) 20_000L else 120_000L)
@@ -54,6 +57,11 @@ class Sync(private val ctx: Context) {
         }, "hike-sync").apply { isDaemon = true }.start()
     }
     fun stop() { on = false; if (now === this) now = null; runCatching { cm.unregisterNetworkCallback(back) }; synchronized(lock) { lock.notifyAll() } }
+
+    private fun updates() {
+        Cfg.url(ctx)?.let { url -> runCatching { WebFiles.update(ctx, url) }.onFailure { Log.w("hike", "page update: $it") } }
+        runCatching { Updater.check(ctx) }.onFailure { Log.w("hike", "app update: $it"); Updater.status = "Nepavyko patikrinti" }
+    }
 
     private fun round() {
         val url = Cfg.url(ctx) ?: return; val token = Cfg.token(ctx) ?: return
@@ -68,13 +76,11 @@ class Sync(private val ctx: Context) {
             othersFile(ctx).writeText(r); othersAt = System.currentTimeMillis().toString()
         } while (on && pts.length() == 500)
         for (p in db.photos("sent=0")) {
-            val f = Cfg.photoFile(ctx, p.id); if (!f.exists()) { db.photoSent(p.id); continue }
+            val f = Cfg.photoFile(ctx, p.id); if (!f.exists()) { if (System.currentTimeMillis() - p.t > 3_600_000) db.photoSent(p.id); continue }   // its small copy may still be on the way
             val at = if (p.lon != null) "&lon=${p.lon}&lat=${p.lat}" else ""
-            Net.request("$url/api/hike/photo?id=${p.id}&t=${p.t}&kind=${p.kind}&who=Z1$at", token, f.readBytes(), "image/jpeg", 60_000)
-            db.photoSent(p.id)
+            try { Net.request("$url/api/hike/photo?id=${p.id}&t=${p.t}&kind=${p.kind}&who=Z1$at", token, f.readBytes(), "image/jpeg", 60_000); db.photoSent(p.id) }
+            catch (e: java.io.IOException) { if (e.message?.startsWith("HTTP 4") != true) throw e; Log.w("hike", "photo ${p.id} refused: $e") }   // the next ones still go
         }
-        runCatching { WebFiles.update(ctx, url) }.onFailure { Log.w("hike", "page update: $it") }
-        runCatching { Updater.check(ctx) }.onFailure { Log.w("hike", "app update: $it"); Updater.status = "Nepavyko patikrinti" }
         lastOk = System.currentTimeMillis(); TrackService.prefs(ctx).edit().putLong("lastSync", lastOk).apply()
     }
 }

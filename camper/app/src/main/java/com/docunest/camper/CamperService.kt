@@ -47,6 +47,7 @@ class CamperService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         OwnerGrants.apply(this) // before the foreground start: the microphone type needs the permission
         startForegroundNow()
+        if (Pause.on(this)) { stopSelf(); return START_NOT_STICKY }
         if (!running) startControl() else dictaphone?.ensureCapturing()
         return START_STICKY
     }

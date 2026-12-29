@@ -16,13 +16,18 @@ import android.widget.VideoView
 
 /** Google Maps' own website (satellite view), only with internet. Stays inside Google Maps: nothing else opens. */
 class GoogleMapsActivity : Activity() {
+    private lateinit var web: WebView
+    override fun onDestroy() { (web.parent as? android.view.ViewGroup)?.removeView(web); web.destroy(); super.onDestroy() }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         val lat = intent.getDoubleExtra("lat", 37.128); val lon = intent.getDoubleExtra("lon", -3.522)
-        val web = WebView(this).apply {
+        web = WebView(this).apply {
             settings.javaScriptEnabled = true; settings.domStorageEnabled = true
             webViewClient = object : WebViewClient() {
+                // all web views share one renderer: without this Android would end the whole app with it
+                override fun onRenderProcessGone(v: WebView, d: android.webkit.RenderProcessGoneDetail): Boolean { finish(); return true }
                 override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                     val h = r.url.host.orEmpty(); val ok = r.url.scheme == "https" && (h.startsWith("consent.google.") || (Regex("(www|maps)\\.google\\.[a-z.]+").matches(h) && (h.startsWith("maps.") || r.url.path.orEmpty().startsWith("/maps"))))
                     return !ok

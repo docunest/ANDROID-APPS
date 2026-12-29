@@ -103,6 +103,7 @@ class MainActivity : Activity(), SensorEventListener {
         else for (t in intArrayOf(Sensor.TYPE_ACCELEROMETER, Sensor.TYPE_MAGNETIC_FIELD)) sm.getDefaultSensor(t)?.let { sm.registerListener(this, it, 100_000) }
     }
     override fun onPause() { getSystemService(SensorManager::class.java).unregisterListener(this); web.onPause(); super.onPause() }
+    override fun onDestroy() { (web.parent as? android.view.ViewGroup)?.removeView(web); web.destroy(); super.onDestroy() }
     override fun onRequestPermissionsResult(c: Int, p: Array<out String>, g: IntArray) { TrackService.start(this) }
     override fun onWindowFocusChanged(f: Boolean) { super.onWindowFocusChanged(f); if (f) bars() }
     @Suppress("DEPRECATION") private fun bars() {
@@ -153,9 +154,13 @@ class MainActivity : Activity(), SensorEventListener {
         @JavascriptInterface fun setRecording(on: Boolean) { TrackService.prefs(ctx).edit().putBoolean("recording", on).apply(); TrackService.start(ctx) }
         @JavascriptInterface fun syncNow() = Sync.soonAll()
         @JavascriptInterface fun backToCamper() {
-            TrackService.prefs(ctx).edit().putBoolean("active", false).apply()
-            ctx.stopService(Intent(ctx, TrackService::class.java))
-            ctx.sendBroadcast(Intent("com.docunest.camper.RESUME").setComponent(ComponentName("com.docunest.camper", "com.docunest.camper.PauseReceiver")))
+            ctx.sendOrderedBroadcast(Intent("com.docunest.camper.RESUME").setComponent(ComponentName("com.docunest.camper", "com.docunest.camper.PauseReceiver")).addFlags(Intent.FLAG_RECEIVER_FOREGROUND), null, object : android.content.BroadcastReceiver() {
+                // stop recording only once the camper app really answered
+                override fun onReceive(c: Context, i: Intent) {
+                    if (resultCode == 1) { TrackService.prefs(c).edit().putBoolean("active", false).apply(); c.stopService(Intent(c, TrackService::class.java)) }
+                    else android.widget.Toast.makeText(c, "Nepavyko grąžinti kemperio ekrano", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }, null, 0, null, null)
         }
         private fun go(i: Intent) { runOnUiThread { runCatching { startActivity(i) }.onFailure { Log.e("hike", "open", it) } } }
     }

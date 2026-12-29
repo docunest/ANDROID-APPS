@@ -104,7 +104,9 @@ class CameraActivity : ComponentActivity() {
     @SuppressLint("MissingPermission")
     private fun toggleVideo() {
         rec?.let { it.stop(); return }
-        if (busy || !bind(true)) return
+        if (busy) return
+        if (android.os.StatFs(filesDir.path).availableBytes < 700_000_000L) { clock.text = "Telefone nebėra vietos"; clock.visibility = View.VISIBLE; return }
+        if (!bind(true)) return
         busy = true; val t = System.currentTimeMillis(); val at = here(); val began = SystemClock.elapsedRealtime()
         val o = MediaStoreOutputOptions.Builder(contentResolver, MediaStore.Video.Media.EXTERNAL_CONTENT_URI).setContentValues(values("zygis-$t.mp4", "video/mp4", "Movies")).build()
         val mic = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -133,7 +135,7 @@ class CameraActivity : ComponentActivity() {
         Db.get(this).addPhoto(id, t, at, kind, uri.toString())   // first, so a failed preview never hides the photo
         runCatching {
             val b = load() ?: return
-            fun save(max: Int, small: Boolean): Bitmap { val k = minOf(1f, max.toFloat() / maxOf(b.width, b.height)); val s = Bitmap.createScaledBitmap(b, (b.width * k).toInt(), (b.height * k).toInt(), true); Cfg.photoFile(this, id, small).outputStream().use { s.compress(Bitmap.CompressFormat.JPEG, 76, it) }; return s }
+            fun save(max: Int, small: Boolean): Bitmap { val k = minOf(1f, max.toFloat() / maxOf(b.width, b.height)); val s = Bitmap.createScaledBitmap(b, (b.width * k).toInt(), (b.height * k).toInt(), true); val f = Cfg.photoFile(this, id, small); val tmp = java.io.File(f.path + ".tmp"); tmp.outputStream().use { s.compress(Bitmap.CompressFormat.JPEG, 76, it) }; tmp.renameTo(f); return s }
             save(1280, false); val s = save(240, true); runOnUiThread { thumb.setImageBitmap(s) }
         }.onFailure { Log.e("hike", "thumb", it) }
         Sync.soon()
