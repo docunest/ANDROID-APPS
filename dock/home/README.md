@@ -162,7 +162,9 @@ To remove Dock for good: uninstall it; nothing else to do.
   videos and playlists show in Radio → Videos and in Video → "Sent to the car"; they play in the
   YouTube browser, the radio pauses, and the steering wheel's play/pause, previous and next go to
   the YouTube player (Car home's own media session). Any other web link opens in Chrome beside the
-  map. Every YouTube video plays in our own page (`assets/home/yt.html`, YouTube's embedded player over the whole area,
+  map. A playing video or film has the whole secondary area (`videoFull` in `panels.js`); a tap shows our own controls for 4 s (`yt.html`: a
+  bar to drag, −10/+30 s, ☰ with Save, From the start, back and Close). Where it stopped is kept (`VideoPos.kt`): Resume / From the start in My videos.
+  Every YouTube video plays in our own page (`assets/home/yt.html`, YouTube's embedded player over the whole area,
   `VideoWeb.kt`), also one tapped on YouTube's site, which itself never plays; only a video whose owner forbids embedding
   plays on YouTube's page. YouTube's site is shown tidied (`assets/home/ytclean.js`: no logo, menus, ads, Shorts); "Full site" shows it whole, for logging in. Music shows only 2:30 to 6:00, Podcasts only 20 minutes and up from known channels (`ytfilter.js`, `channels.json`, `ChannelCheck.kt`; the list is made in `dock/tools/channels`). "☆ Save" puts it in the list of links sent to the car (`ytMark` in CoreLink). Video: YouTube, FI (films, `fi/README.md` in the Kotlin code), Chrome, video apps; "◀ My videos" goes back to the list.
 

@@ -321,15 +321,36 @@ var Panels = (function () {
   // What the YouTube player shows (from VideoWeb.kt): {id, title, player, browse}; mark: "" | "busy" | "fail".
   var YT = {}, mark = '';
   function ytSaved(id) { return (data.sent || []).some(function (p) { return ((p.url || '') + ' ' + (p.resolved || '')).indexOf(id) >= 0; }); }
-  function videoRect() { var r = bodyRect(); return [r.left, r.top, r.right, r.bottom, window.devicePixelRatio || 1]; }
-  function videoStop() { YT = {}; mark = ''; if (Host) { Host.video(false, 0, 0, 0, 0, 1); Host.closeBeside(); } videoOn = null; }
+  // A playing video or film has the whole secondary area, status bar included; its own ☰ menu has what the header had (owner, 2026-12-29).
+  var film = false, vFull = false;
+  function videoFull() {
+    var on = S.panel === 'Video' && !!videoOn && (film || YT.player === true); if (on === vFull) return;
+    vFull = on; Panels.resize();
+  }
+  function videoInfo() { if (Host && Host.videoInfo && YT.player) Host.videoInfo(JSON.stringify({ saved: !!YT.id && ytSaved(YT.id), busy: mark === 'busy', browse: !!YT.browse, list: YT.browse ? 'My videos' : 'List' })); }
+  function videoRect() { var r = vFull ? $('second').getBoundingClientRect() : bodyRect(); return [r.left, r.top, r.right, r.bottom, window.devicePixelRatio || 1]; }
+  function videoStop() { YT = {}; film = vFull = false; mark = ''; if (Host) { Host.video(false, 0, 0, 0, 0, 1); Host.closeBeside(); } videoOn = null; }
+  /** Where this video or playlist stopped: {v, t, d}, or null. */
+  function stopped(l) {
+    if (l.kind !== 'yt') return null;
+    var u = new URL(l.url), all; try { all = JSON.parse(Host.videoPos()); } catch (e) { return null; }
+    return all[u.searchParams.get('list') || u.searchParams.get('v')] || null;
+  }
+  function hms(s) { var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + two(m) : m) + ':' + two(Math.floor(s % 60)); }
+  /** from: "start", or where it stopped (as a plain tap does). Never stopped before: as the link says. */
+  function ytFrom(l, from) {
+    var u = new URL(l.url), p = stopped(l), q = u.searchParams;
+    if (from === 'start') { q.delete('t'); return u.href; }
+    if (p) { u.pathname = '/watch'; q.set('v', p.v); q.set('t', String(Math.max(0, p.t - 3))); }
+    return u.href;
+  }
   /** Play a sent link: YouTube in our browser (wheel keys go to it), anything else in Chrome beside the map. */
-  function playLink(l) {
+  function playLink(l, from) {
     videoOn = { name: fiLink(l) ? 'FI' : l.title, id: fiLink(l) ? 'filmai' : '' };
     renderPanel();
     setTimeout(function () {
       if (S.panel !== 'Video' || !Host) return;
-      if (l.kind === 'yt') Host.videoOpen.apply(Host, [l.url].concat(videoRect()));
+      if (l.kind === 'yt') Host.videoOpen.apply(Host, [ytFrom(l, from)].concat(videoRect()));
       else if (fiLink(l)) { Host.films.apply(Host, [l.url].concat(videoRect())); }
       else { Host.video(false, 0, 0, 0, 0, 1); Host.urlBeside.apply(Host, [l.url].concat(videoRect())); }
     }, 350);
@@ -365,7 +386,7 @@ var Panels = (function () {
   /** Only the header: drawing the panel again would take the video's place away for a moment. */
   function ytHead() {
     if (S.panel !== 'Video' || !videoOn) return;
-    videoTitle(); $('panelTools').innerHTML = PANELS.Video.tools(); fixGaps($('panelTools'));
+    videoTitle(); $('panelTools').innerHTML = PANELS.Video.tools(); fixGaps($('panelTools')); videoInfo();
   }
   PANELS.Video = {
     title: 'Video',
@@ -396,7 +417,7 @@ var Panels = (function () {
     },
     render: function (body) {
       videoTitle();
-      if (videoOn) { body.innerHTML = '<div class="vframe"></div>'; return; }
+      if (videoOn) { body.innerHTML = '<div class="vframe"></div>'; videoInfo(); return; }
       var links = sentLinks(data.sent).slice(0, 30);
       PANELS.Video.links = links;
       var apps = (data.videoapps || []).filter(function (a) { return a.pkg !== 'com.google.android.youtube'; });
@@ -409,8 +430,10 @@ var Panels = (function () {
         tile('data-chrome="1"', 'Chrome', 'C', '#F2C46B') +
         apps.map(function (a) { return tile('data-app="' + esc(a.pkg) + '"', a.name, a.name.charAt(0), '#9CC8FF'); }).join('') + '</div>' +
         (links.length ? '<span style="font-size:20px;color:#8D9AAB">Bookmarked and sent to the car</span><div class="vg8">' + links.map(function (l, i) {
-          return '<div class="row"><button class="main" data-link="' + i + '"><span class="t ell">' + (l.kind === 'yt' ? (l.yt === 'playlist' ? '▶▶ ' : '▶ ') : '🌐 ') + esc(l.title) + '</span><span class="i ell">' +
-            esc((l.kind === 'yt' ? (l.yt === 'playlist' ? 'YouTube playlist' : 'YouTube video') : l.host + (fiLink(l) ? ' · opens in FI' : ' · opens in Chrome')) + ' · ' + ago(l.created)) + '</span></button></div>';
+          var p = stopped(l);
+          return '<div class="row' + (p ? ' vrow' : '') + '"><button class="main" data-link="' + i + '"><span class="t ell">' + (l.kind === 'yt' ? (l.yt === 'playlist' ? '▶▶ ' : '▶ ') : '🌐 ') + esc(l.title) + '</span><span class="i ell">' +
+            esc((l.kind === 'yt' ? (l.yt === 'playlist' ? 'YouTube playlist' : 'YouTube video') : l.host + (fiLink(l) ? ' · opens in FI' : ' · opens in Chrome')) + ' · ' + (p ? 'stopped at ' + hms(p.t) + ' of ' + hms(p.d) : ago(l.created))) + '</span></button>' +
+            (p ? '<span class="vbar"><i style="width:' + Math.round(p.t / p.d * 100) + '%"></i></span><span class="vbtns"><button class="chip go" data-link="' + i + '" data-from="resume">▶ Resume ' + hms(p.t) + '</button><button class="chip" data-link="' + i + '" data-from="start">↺ From the start</button></span>' : '') + '</div>';
         }).join('') + '</div>' : '<span style="font-size:20px;color:#8D9AAB">Share a YouTube video, playlist or any web page to the car and it shows here.</span>') + '</div>';
     },
     onClick: function (e) {
@@ -422,7 +445,7 @@ var Panels = (function () {
       if (at('find')) { ytOpen('https://m.youtube.com/results?search_query=' + encodeURIComponent(FINDS[vtab][+at('find')][1]) + (vtab === 'talk' ? '&sp=EgIYAg%253D%253D' : ''), vtab); return; }
       if (at('chan')) { ytOpen('https://m.youtube.com/@' + encodeURIComponent(chans.pick[+at('chan')][0]) + '/videos', ''); return; }
       if (at('site') === 'youtube') { ytOpen('https://m.youtube.com/', ''); return; }
-      if (b.hasAttribute('data-link')) { playLink(PANELS.Video.links[+b.getAttribute('data-link')]); return; }
+      if (b.hasAttribute('data-link')) { playLink(PANELS.Video.links[+b.getAttribute('data-link')], at('from')); return; }
       if (b.hasAttribute('data-chrome')) { videoOn = { name: 'Chrome', pkg: 'com.android.chrome' }; renderPanel(); Host.video(false, 0, 0, 0, 0, 1); Host.appBeside.apply(Host, ['com.android.chrome'].concat(videoRect())); return; }
       var site = b.getAttribute('data-site');
       if (site) {
@@ -625,7 +648,15 @@ var Panels = (function () {
     resize: function () { if (window.Explore) Explore.resize(); if (S.panel === 'Video' && videoOn && Host) { if (videoOn.id === 'filmai') Host.films.apply(Host, [''].concat(videoRect())); else if (videoOn.id === 'cast') Host.cast.apply(Host, videoRect()); else if (videoOn.pkg) Host.appBeside.apply(Host, [videoOn.pkg].concat(videoRect())); else if (Host.videoMove) Host.videoMove.apply(Host, videoRect()); } if (S.panel === "What's here") renderPanel(); if (S.panel === 'Bookmarks' && !PV.p) { BV.v = null; renderPanel(); } },
     /** Back key: a held place's map goes first. */
     closePlace: function () { if (!PV.p) return false; pvClose(); return true; },
-    onVideo: function (d) { if (d.id !== YT.id) mark = ''; YT = d; ytHead(); },
+    onVideo: function (d) { if (d.id !== YT.id) mark = ''; YT = d; ytHead(); videoFull(); },
+    onFilm: function (on) { film = on; videoFull(); },
+    /** The player's own ☰ menu. */
+    videoMenu: function (what) {
+      if (S.panel !== 'Video' || !videoOn) return;
+      if (what === 'close') { closePanel(); return; }
+      var b = document.createElement('i'); b.setAttribute({ save: 'data-mark', back: 'data-ytback', list: 'data-pick' }[what], '1');
+      PANELS.Video.onTool({ target: b });
+    },
     onMark: function (id, ok) { if (id !== YT.id) return; mark = ok ? '' : 'fail'; loading.sent = 0; load('sent'); ytHead(); },
     /** From the radio's Videos list: open Video and play it there. */
     playSent: function (l) { if (S.panel === 'Video') playLink(l); else { videoPending = l; openPanel('Video'); } },

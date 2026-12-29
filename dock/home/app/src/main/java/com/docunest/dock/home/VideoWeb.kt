@@ -20,7 +20,7 @@ import org.json.JSONObject
  * may not be embedded plays on YouTube's page. Main thread only.
  */
 @SuppressLint("SetJavaScriptEnabled")
-class VideoWeb(private val context: Context, private val root: ViewGroup, /** {id, list, title, browse, player, back, clean} for the panel's header. */ private val tell: (JSONObject) -> Unit) {
+class VideoWeb(private val context: Context, private val root: ViewGroup, /** {id, list, title, browse, player, back, clean} for the panel's header. */ private val tell: (JSONObject) -> Unit, /** The player's ☰ menu: "save", "back", "list" or "close". */ private val act: (String) -> Unit) {
     private var browser: WebView? = null
     private var player: WebView? = null
     private var lp = FrameLayout.LayoutParams(0, 0)
@@ -80,6 +80,10 @@ class VideoWeb(private val context: Context, private val root: ViewGroup, /** {i
             }.start()
         }
     }
+
+    private val pos = VideoPos(prefs.getString("pos", null))
+    /** For the player's menu: is it saved, is there a list to go back to. */
+    fun info(json: String) { player?.evaluateJavascript("window.Y&&Y.info($json)", null) }
 
     fun toFront() { browser?.bringToFront(); player?.bringToFront() }
 
@@ -180,6 +184,11 @@ class VideoWeb(private val context: Context, private val root: ViewGroup, /** {i
             if (id.length != 11 || player == null) return@post
             now = YtLink(id, now?.list, 0); title = name.take(200); report()
         }
+        @JavascriptInterface fun at(id: String, t: Int, d: Int) = post {
+            if (id.length != 11 || player == null) return@post
+            if (pos.at(id, now?.list, t, d, System.currentTimeMillis())) prefs.edit().putString("pos", pos.toString()).apply()
+        }
+        @JavascriptInterface fun menu(what: String) = post { if (player != null && what in setOf("save", "back", "list", "close")) act(what) }
         @JavascriptInterface fun log(s: String) = HomeLog.add("VIDEO", s.take(160))
         /** May not be embedded: on YouTube's own page then. */
         @JavascriptInterface fun ownPage(id: String) = post {

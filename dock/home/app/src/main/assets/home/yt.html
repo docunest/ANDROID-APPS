@@ -2,8 +2,25 @@
 <style>html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:sans-serif;color:#E6ECF3}
 #p,iframe{position:absolute;left:0;top:0;width:100%;height:100%;border:0}
 #m{position:absolute;left:0;top:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:18px;background:#000;text-align:center}
-#m button{margin-top:16px;min-height:48px;padding:0 22px;border-radius:24px;border:1px solid #3a4656;background:#1F2937;color:#fff;font-size:17px}</style></head>
-<body><div id="h"></div><div id="m"></div><script>
+#m button{margin-top:16px;min-height:48px;padding:0 22px;border-radius:24px;border:1px solid #3a4656;background:#1F2937;color:#fff;font-size:17px}
+/* Our own controls: YouTube's are too small for a car and its bar can't be dragged there. A tap shows them, they go by themselves. */
+.t{position:absolute;left:0;right:0;top:0;bottom:0}#t2{top:auto;height:130px;right:170px}#t1{bottom:130px} /* free at the right: YouTube's "Skip ad" */
+#c{position:absolute;left:0;top:0;right:0;bottom:0;display:none;background:linear-gradient(180deg,rgba(0,0,0,.75),rgba(0,0,0,.25) 30%,rgba(0,0,0,.25) 60%,rgba(0,0,0,.85))}
+#c.on{display:block}#c button{border:none;color:#fff;background:rgba(17,24,33,.82);font-family:inherit;padding:0}
+#hd{position:absolute;left:18px;right:12px;top:10px;display:flex;align-items:center}#nm{flex:1;min-width:0;font-size:20px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#ck{font-size:20px;margin:0 14px;opacity:.85}
+#bg{width:60px;height:60px;border-radius:16px;font-size:28px}
+#mid{position:absolute;left:0;right:0;top:50%;margin-top:-42px;display:flex;justify-content:center;align-items:center}#mid button{width:72px;height:72px;border-radius:36px;margin:0 12px;font-size:19px;font-weight:600}#pp{width:84px!important;height:84px!important;border-radius:42px!important;background:#2E8BFF!important}
+#sk{position:absolute;left:18px;right:18px;bottom:0;height:78px;display:flex;align-items:center;font-size:18px}#sk span{flex:none;min-width:58px;text-align:center}
+#tr{flex:1;height:78px;position:relative;touch-action:none;margin:0 14px}#tr i{position:absolute;left:0;top:34px;height:10px;border-radius:5px;background:rgba(255,255,255,.3);width:100%}#tr #dn{background:#2E8BFF;width:0}#kn{position:absolute;top:23px;width:32px;height:32px;margin-left:-16px;border-radius:16px;background:#fff;left:0}#tr.drag #kn{transform:scale(1.25)}
+@media(max-width:560px){#mid button{width:58px;height:58px;margin:0 6px;font-size:16px}#pp{width:72px!important;height:72px!important}#nm{font-size:17px}#ck{margin:0 8px;font-size:17px}#sk{left:8px;right:8px;font-size:15px}#sk span{min-width:50px}#tr{margin:0 20px}}
+#mn{position:absolute;max-height:calc(100% - 84px);overflow-y:auto;box-sizing:border-box;right:12px;top:76px;width:270px;display:none;border-radius:18px;background:rgba(11,16,23,.97);padding:8px;border:1px solid rgba(255,255,255,.16)}#mn.on{display:block}#mn button{display:block;width:100%;height:60px;text-align:left;padding:0 18px;font-size:20px;background:none;border-radius:12px}
+</style></head>
+<body><div id="h"></div><div id="t1" class="t"></div><div id="t2" class="t"></div>
+<div id="c"><div id="hd"><span id="nm"></span><span id="ck"></span><button id="bg" aria-label="Menu">☰</button></div>
+<div id="mid"><button id="pv" aria-label="Previous video">⏮︎</button><button id="b10" aria-label="10 seconds back">−10 s</button><button id="pp" aria-label="Pause"><svg width="44" height="44" viewBox="0 0 24 24" fill="#fff"><path id="ppi" d="M6 5h4v14H6z M14 5h4v14h-4z"/></svg></button><button id="f30" aria-label="30 seconds on">+30 s</button><button id="nx" aria-label="Next video">⏭︎</button></div>
+<div id="sk"><span id="t0">0:00</span><div id="tr"><i></i><i id="dn"></i><b id="kn"></b></div><span id="te">0:00</span></div>
+<div id="mn"><button data-m="save" id="ms"></button><button data-m="start">↺ From the start</button><button data-m="back" id="mb">◀ YouTube</button><button data-m="list">◀ My videos</button><button data-m="close">✕ Close video</button></div></div>
+<div id="m"></div><script>
 /* The car's YouTube page: the embedded player over everything. Told what to play by VideoWeb.kt (Y.load), steered by the wheel (Y.key). */
 var Y = (function () {
   var P = null, o = null, api = false, wait = 0, skipped = 0, noList = false;
@@ -24,16 +41,58 @@ var Y = (function () {
   function make() {
     if (P) { try { P.destroy(); } catch (e) {} P = null; }
     $('h').innerHTML = '<div id="p"></div>';
-    var v = { autoplay: 1, playsinline: 1, rel: 0, fs: 0, iv_load_policy: 3, origin: location.origin };
+    var v = { autoplay: 1, playsinline: 1, rel: 0, fs: 0, controls: 0, disablekb: 1, iv_load_policy: 3, origin: location.origin };
     if (o.start) v.start = o.start;
     if (o.list && !noList) { v.list = o.list; v.listType = 'playlist'; }
     var c = { width: '100%', height: '100%', playerVars: v, events: { onReady: function () { P.playVideo(); }, onStateChange: state, onError: error } };
     if (o.id) c.videoId = o.id;
     P = new YT.Player('p', c);
   }
+  // ---- controls ----
+  var hideT = 0, drag = null, info = {}, cPath = '';
+  function clock(s) { s = Math.max(0, Math.floor(s || 0)); var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (x < 10 ? '0' : '') + x; }
+  function dur() { return (P && P.getDuration && P.getDuration()) || 0; }
+  function live() { var d = P && P.getVideoData && P.getVideoData(); return !!(d && d.isLive) || !dur(); }
+  function many() { return !!(P && P.getPlaylist && (P.getPlaylist() || []).length > 1); }
+  function playing() { return !!P && !!P.getPlayerState && (P.getPlayerState() === 1 || P.getPlayerState() === 3); }
+  function draw() {
+    if (!P || !P.getPlayerState || $('c').className !== 'on') return;
+    var d = dur(), t = drag !== null ? drag : P.getCurrentTime() || 0, v = P.getVideoData() || {}, n = new Date();
+    $('nm').textContent = v.title || ''; $('ck').textContent = n.getHours() + ':' + (n.getMinutes() < 10 ? '0' : '') + n.getMinutes();
+    $('sk').style.display = live() ? 'none' : 'flex'; $('t0').textContent = clock(t); $('te').textContent = clock(d);
+    var pc = d ? Math.min(100, t / d * 100) + '%' : '0'; $('dn').style.width = pc; $('kn').style.left = pc;
+    $('ppi').setAttribute('d', playing() ? 'M6 5h4v14H6z M14 5h4v14h-4z' : 'M7 4v16l13-8z'); $('pp').setAttribute('aria-label', playing() ? 'Pause' : 'Play');
+    $('pv').style.display = $('nx').style.display = many() ? '' : 'none';
+    $('ms').textContent = info.busy ? '\u2026' : info.saved ? '\u2605 Saved: remove' : '\u2606 Save'; $('mb').style.display = info.browse ? '' : 'none';
+  }
+  /** They go 4 s after the last touch; the menu too. Paused: they stay, the menu still goes. */
+  function show() { $('c').className = 'on'; draw(); clearTimeout(hideT); hideT = setTimeout(hide, 4000); }
+  function hide() { clearTimeout(hideT); $('mn').className = ''; if (drag !== null) { show(); return; } if (P && P.getPlayerState && P.getPlayerState() === 2) return; $('c').className = ''; }
+  function gone() { clearTimeout(hideT); $('mn').className = ''; $('c').className = ''; }
+  function where(e) { var r = $('tr').getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * dur(); }
+  function seek(t) { P.seekTo(Math.max(0, Math.min(t, dur() - 1)), true); }
+  /** Where it is now, for Resume. */
+  function mark() { if (!P || !P.getVideoData || live()) return; var d = P.getVideoData() || {}, t = P.getCurrentTime(); if (d.video_id && t) try { Car.at(d.video_id, Math.floor(t), Math.floor(dur())); } catch (e) {} }
+  $('t1').onclick = $('t2').onclick = show;
+  $('c').onclick = function (e) { if (e.target === this || e.target.id === 'mid') gone(); else show(); };
+  $('pp').onclick = function () { if (playing()) P.pauseVideo(); else P.playVideo(); };
+  $('b10').onclick = function () { seek(P.getCurrentTime() - 10); }; $('f30').onclick = function () { seek(P.getCurrentTime() + 30); };
+  $('pv').onclick = function () { P.previousVideo(); }; $('nx').onclick = function () { P.nextVideo(); };
+  $('bg').onclick = function () { $('mn').className = $('mn').className ? '' : 'on'; };
+  $('mn').onclick = function (e) {
+    var m = e.target.getAttribute('data-m'); if (!m) return; $('mn').className = '';
+    if (m === 'start') { seek(0); P.playVideo(); } else { mark(); car('menu', m); }
+  };
+  $('tr').addEventListener('pointerdown', function (e) { if (!P || !dur()) return; e.preventDefault(); try { this.setPointerCapture(e.pointerId); } catch (x) {} this.className = 'drag'; drag = where(e); show(); });
+  $('tr').addEventListener('pointermove', function (e) { if (drag === null) return; drag = where(e); show(); });
+  $('tr').addEventListener('pointerup', function (e) { if (drag === null) return; var t = where(e); drag = null; this.className = ''; seek(t); mark(); show(); });
+  $('tr').addEventListener('pointercancel', function () { drag = null; this.className = ''; });
+  setInterval(function () { if (drag === null) draw(); }, 500); setInterval(function () { if (playing()) mark(); }, 5000);
+
   function state(e) {
     if (e.data === 1 || e.data === 2 || e.data === 5) { clearTimeout(wait); say(''); }
-    if (e.data === 1) { skipped = 0; var d = P.getVideoData() || {}; if (d.video_id) car('playing', d.video_id, d.title || ''); }
+    if (e.data === 2) { mark(); show(); }
+    if (e.data === 1) { skipped = 0; if ($('c').className) show(); var d = P.getVideoData() || {}; if (d.video_id) car('playing', d.video_id, d.title || ''); }
   }
   function error(e) {
     clearTimeout(wait); var d = (P.getVideoData && P.getVideoData()) || {}, id = d.video_id || o.id, c = e.data;
@@ -44,7 +103,7 @@ var Y = (function () {
     if (id && (c === 101 || c === 150 || c === 153)) { say('This one plays only on YouTube\u2019s own page\u2026'); car('ownPage', id); return; }
     say('YouTube can\u2019t play this here (' + c + ').', true);
   }
-  return { load: load, key: function (k) {
+  return { load: load, info: function (i) { info = i || {}; draw(); }, key: function (k) {
     if (!P || !P.getPlayerState) return;
     if (k === 'toggle') { if (P.getPlayerState() === 1) P.pauseVideo(); else P.playVideo(); }
     else if (k === 'next') { if (P.getPlaylist && (P.getPlaylist() || []).length > 1) P.nextVideo(); }

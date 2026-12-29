@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 /** The film player inside Car home's Video page: its screens, and the video on top of them while one plays. */
 @SuppressLint("ViewConstructor")
-class FiView(private val activity: ComponentActivity) : FrameLayout(activity) {
+class FiView(private val activity: ComponentActivity, /** A film is open: it gets the whole secondary area. */ private val playing: (Boolean) -> Unit) : FrameLayout(activity) {
     private val fi = Fi.of(activity)
     private var player: FiPlayer? = null
     /** Opened by a link: which tab to show, and an add-on address for the sign-in form. */
@@ -41,7 +41,8 @@ class FiView(private val activity: ComponentActivity) : FrameLayout(activity) {
         fi.onPlay = { p ->
             com.docunest.dock.home.radio.Radio.pause() // no double audio; it comes back when Video closes
             player?.close()
-            player = FiPlayer(activity, fi, p) { f -> removeView(f); if (player === f) player = null; fi.sync() }.also { addView(it, LayoutParams(-1, -1)); it.begin() }
+            player = FiPlayer(activity, fi, p) { f -> removeView(f); if (player === f) { player = null; playing(false) }; fi.sync() }.also { addView(it, LayoutParams(-1, -1)); it.begin() }
+            playing(true)
         }
         fi.sync()
     }

@@ -855,7 +855,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         fun films(link: String, l: Double, t: Double, r: Double, b: Double, dpr: Double) {
             main.post {
                 val rect = rectOf(l, t, r, b, dpr)
-                val v = films ?: com.docunest.dock.home.fi.ui.FiView(this@HomeActivity).also { films = it; rootView.addView(it); videoKeys(true) }
+                val v = films ?: com.docunest.dock.home.fi.ui.FiView(this@HomeActivity) { on -> web.evaluateJavascript("window.Panels && Panels.onFilm($on)", null) }.also { films = it; rootView.addView(it); videoKeys(true) }
                 v.layoutParams = android.widget.FrameLayout.LayoutParams(rect.width(), rect.height()).apply { leftMargin = rect.left; topMargin = rect.top }
                 if (link.isNotEmpty()) v.open(link)
             }
@@ -944,11 +944,18 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
             main.post {
                 videoKeys(true)
                 val rect = rectOf(l, t, r, b, dpr)
-                val v = video ?: VideoWeb(this@HomeActivity, rootView) { d -> web.evaluateJavascript("window.Panels && Panels.onVideo(" + d + ")", null) }.also { video = it }
+                val v = video ?: VideoWeb(this@HomeActivity, rootView,
+                    tell = { d -> web.evaluateJavascript("window.Panels && Panels.onVideo($d)", null) },
+                    act = { what -> web.evaluateJavascript("window.Panels && Panels.videoMenu('$what')", null) }).also { video = it }
                 v.place(rect.left, rect.top, rect.width(), rect.height())
                 v.open(url)
             }
         }
+
+        /** Where videos stopped: {playlist or video id: {v, t, d, at}}. */
+        @JavascriptInterface fun videoPos(): String = getSharedPreferences("video", MODE_PRIVATE).getString("pos", null) ?: "{}"
+        /** For the player's own menu: {saved, browse}. */
+        @JavascriptInterface fun videoInfo(json: String) { val o = runCatching { JSONObject(json) }.getOrNull() ?: return; main.post { video?.info(o.toString()) } }
 
         /** The zones changed size while a website plays: only its place, not its page. */
         @JavascriptInterface
