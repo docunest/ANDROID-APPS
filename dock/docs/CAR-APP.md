@@ -124,3 +124,17 @@ The unit dims when the headlights are on. `ScreenLight` sets KSW's `Brightness` 
 to -6°, 90 % at -9°, 80 % at -12° and below (`NightDim`), switch `night.dim`, and sends it again when the headlights change. The factory setting
 "Backlight auto control" (`Backlight_auto_set`, controller `70 13-NN`) was 0; set to 1 on the car 2026-12-29 20:00 as a try, effect with
 headlights not seen yet.
+
+## Trip cost (owner, 2026-12-29)
+
+"Is 90 worth it against 80", "arriving 1 hour or 10 minutes before closing is different", "up at 80 and down at 100 against steady 90", "what
+do changing limits cost". `core/car/RoadSim.kt` drives the road second by second with `EngineModel` (weight, air, slope, speeding up; engine braking
+burns nothing); `core/CarPlan.kt` makes the three pages; in litres, and in euros at the last refuel's price (`FuelBook.price`).
+- **My route**: the rest of the way to Waze's destination at each cruising speed. Speeds of the stretches and heights come with the route
+  (MapPal `/api/dock/road`: OSRM, EU-DEM). OSRM expects less than the limit on open roads, so those count x 1.22 (a guess). No traffic, no stops.
+  Closing time: the place at the destination in the offline packs, else set by hand. `SpeedChoice.pick`: the slowest speed that leaves 30 min;
+  else the earliest arrival while it's open; closed anyway = the cheapest. Without a closing time nothing is recommended.
+- **Hills**, **Changing limits**: any slope, length and speeds. "Ask Claude" hands the page's numbers to Claude on the unit.
+- **How sure**: litres are the model x `engine.calibration` (tank gauge) until the car's own fuel counter has counted 3 l at over 30 km/h, then x
+  counter / model, with and without the caravan apart. Recordings until 29 December can't fix the scale: 88 km used 4-6 l by the gauge, 4.7 l by the model.
+- Model, car alone / with the caravan (3.3 t), 100 km flat: 80 km/h 4.1 / 9.5 l, 90 4.5 / 11.0, 100 4.9 / 12.7, 120 5.9 / 16.6.

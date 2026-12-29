@@ -2,7 +2,7 @@
    what keeps the car awake. Numbers: core/CarFeed.kt; what's measured and what's estimated: dock/docs/CAR-APP.md. */
 'use strict';
 var CarApp = (function () {
-  var TABS = ['Engine', 'G-force', 'Sensors', 'Charts', 'Fuel test', 'Refuels', 'Awake', 'Teach'], tab = 'Engine', D = null, timer = 0, range = 30, was = '', form = null, hideUntil = 0, armed = 0;
+  var TABS = ['Engine', 'Trip cost', 'G-force', 'Sensors', 'Charts', 'Fuel test', 'Refuels', 'Awake', 'Teach'], tab = 'Engine', D = null, timer = 0, range = 30, was = '', form = null, hideUntil = 0, armed = 0;
   var RANGES = [[30, '30 min'], [120, '2 h'], [480, '8 h'], [1440, '24 h'], [10080, '7 days']];
   function n(x, d) { return x == null || isNaN(x) ? '–' : (+x).toFixed(d || 0); }
   function money(x) { return x == null ? '–' : (+x).toFixed(2) + ' €'; }
@@ -10,11 +10,11 @@ var CarApp = (function () {
   function small(t) { return '<span class="upnote">' + t + '</span>'; }
   function stat(l, v, c) { return '<div class="stat"><span>' + l + '</span><b' + (c ? ' style="color:' + c + '"' : '') + '>' + v + '</b></div>'; }
   function open() { return S.panel === 'Car'; }
-  function want() { return !open() ? '' : tab === 'Charts' ? 'chart ' + range : tab === 'Refuels' ? 'fuel' : tab === 'Fuel test' ? 'burn' : tab === 'Awake' ? 'awake' : tab === 'Teach' ? 'teach' : tab === 'Sensors' ? 'sensors' : ''; }
+  function want() { return !open() ? '' : tab === 'Charts' ? 'chart ' + range : tab === 'Refuels' ? 'fuel' : tab === 'Fuel test' ? 'burn' : tab === 'Awake' ? 'awake' : tab === 'Teach' ? 'teach' : tab === 'Sensors' ? 'sensors' : tab === 'Trip cost' ? planAsk() : ''; }
   function poll() {
     clearTimeout(timer);
     if (Host && Host.car) { Host.car(want()); if (open() && tab === 'Charts') Host.car('modes'); }
-    timer = setTimeout(poll, open() ? (tab === 'Charts' ? 5000 : 1000) : 5000);
+    timer = setTimeout(poll, open() ? (tab === 'Charts' || tab === 'Trip cost' ? 5000 : 1000) : 5000);
   }
   function act(o) { if (Host && Host.carDo) Host.carDo(JSON.stringify(o)); clearTimeout(timer); timer = setTimeout(poll, 400); }
 
@@ -46,6 +46,61 @@ var CarApp = (function () {
       '<g id="gDot"><circle r="19" fill="#2E8BFF"></circle><circle r="19" fill="none" stroke="#FFFFFF" stroke-width="4"></circle></g></svg>' +
       '<div class="gside"><b id="gNow">–</b><span id="gSay"></span><b id="gKw" class="gkw"></b><div class="castats">' + [['up', 'Braking'], ['down', 'Speeding up'], ['left', 'Right bends'], ['right', 'Left bends']].map(function (k) {
         return '<div class="stat"><span>Most, ' + k[1].toLowerCase() + '</span><b id="g_' + k[0] + '"></b></div>'; }).join('') + '</div><button class="chip" data-greset="1">Start again</button></div></div>' + small('The dot goes where you are pushed: forward when braking, right in a left bend. Hills count too. The scale is about right, not calibrated.');
+  }
+
+  // ---- Trip cost (owner, 2026-12-29): what a speed costs and saves, in litres and euros at the last refuel's price ----
+  var P = { what: 'route', by: -1, g: 4, km: 5, up: 80, down: 100, hi: 120, lo: 80, len: 2 }, plan = null;
+  var LIM = { g: [1, 12, 1], km: [1, 30, 1], up: [40, 130, 5], down: [40, 130, 5], hi: [50, 130, 10], lo: [30, 120, 10], len: [0.5, 20, 0.5], by: [0, 1425, 15] };
+  function planAsk() { return 'plan ' + (P.what === 'hill' ? ['hill', P.g, P.km, P.up, P.down] : P.what === 'steps' ? ['steps', P.hi, P.lo, P.len] : ['route', P.by]).join(' '); }
+  function hm(m) { return two(Math.floor(m / 60)) + ':' + two(m % 60); }
+  function dur(m) { m = Math.round(m); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + two(m % 60); }
+  function eur(l) { return plan && plan.price ? ' · ' + (l * plan.price).toFixed(2) + ' €' : ''; }
+  function cost(l) { return n(l, 1) + ' l' + eur(l); }
+  function step(k, label, v) { return '<div class="castep"><span>' + label + '</span><button class="chip" data-p="' + k + ':-1" aria-label="' + label + ' less">−</button><b>' + v + '</b><button class="chip" data-p="' + k + ':1" aria-label="' + label + ' more">+</button></div>'; }
+  function left(m) { return m < 0 ? ['closed', '#FF6B6B'] : m < 30 ? [m + ' min left', '#F2C46B'] : m >= 1440 ? ['open', '#3DDC97'] : [dur(m) + ' left', '#3DDC97']; }
+  /** One sentence: is hurrying worth it? */
+  function verdict(p) {
+    var r = p.rows, a = r[0], z = r[r.length - 1], pick = r.filter(function (x) { return x.kmh === p.pick; })[0], end = p.deadline ? hhmm(p.deadline) : p.shop ? p.shop + ' closes' : '';
+    if (z.min > a.min - 3) return ['Speed hardly matters here', 'The roads on this route are slower than that: ' + z.kmh + ' saves ' + n(a.min - z.min) + ' min.'];
+    if (!pick) return ['Every 10 km/h more saves less and costs more', a.kmh + ' to ' + r[1].kmh + ': ' + n(r[1].saved) + ' min earlier for ' + cost(r[1].more) + '.'];
+    if (pick.margin < 0) return ['Too late at every speed', 'Hurrying gains nothing. ' + a.kmh + ' is the cheapest.'];
+    if (pick.margin < 30) return [pick.kmh + ' gets you there just in time', 'Only ' + pick.margin + ' min before ' + end + ', arriving ' + hhmm(pick.at) + '.'];
+    return [pick.kmh + ' is enough', (pick.margin >= 1440 ? 'It’s open whenever you arrive' : dur(pick.margin) + ' before ' + end) + ', arriving ' + hhmm(pick.at) + '. Faster only gets you there sooner.'];
+  }
+  function routeCost(p) {
+    if (p.none) return '<div class="empty">' + esc(p.none) + '</div>';
+    var v = verdict(p), m = p.rows.some(function (r) { return r.margin != null; });
+    return '<div class="uprow"><div class="upall"><b class="upst cahead">' + esc(v[0]) + '</b>' + small(esc(v[1])) + '</div></div><div class="uprow"><b class="cah">' + esc(p.to) + ' · ' + n(p.km) + ' km left' + (p.hills ? ' · climbs ' + p.up + ' m, drops ' + p.down + ' m' : '') + '</b>' +
+      '<div class="catab" role="table"><div class="catr cath" role="row"><span>Speed</span><span>Arrive</span><span>Drive</span>' + (m ? '<span>Before closing</span>' : '') + '<span>Fuel</span><span>10 km/h more</span><span>An hour saved</span><span>Tank then</span></div>' +
+      p.rows.map(function (r) { var q = r.margin == null ? null : left(r.margin);
+        return '<div class="catr' + (r.kmh === p.pick ? ' on' : '') + '" role="row"><b>' + r.kmh + '</b><b>' + hhmm(r.at) + '</b><span>' + dur(r.min) + '</span>' + (m ? '<span' + (q ? ' style="color:' + q[1] + '">' + q[0] : '>–') + '</span>' : '') + '<span>' + cost(r.l) + '</span><span>' +
+          (r.saved == null ? '' : r.saved < 0.5 ? 'saves nothing' : '−' + n(r.saved) + ' min, +' + cost(Math.max(0, r.more))) + '</span><span>' + (r.lPerH == null ? '' : cost(Math.max(0, r.lPerH))) + '</span><span' + (r.tank != null && r.tank < 6 ? ' style="color:#FF6B6B">' : '>') + (r.tank == null ? '–' : r.tank < 6 ? 'refuel on the way' : '~' + n(r.tank) + ' l') + '</span></div>'; }).join('') + '</div></div>' +
+      '<div class="uprow">' + step('by', 'Be there by', P.by < 0 ? (p.shop ? 'closing time' : 'any time') : hm(P.by)) + (P.by >= 0 ? '<button class="chip" data-p="by:x">' + (p.shop ? 'Use closing time' : 'Any time') + '</button>' : '') + '</div>' +
+      small('Cruising speed where the road allows it, without traffic and stops: Waze knows the traffic.' + (p.hills ? '' : ' Hills on this route aren’t known yet, so it’s counted as flat.') + (p.rough ? ' Only the average speed of this road is known.' : ''));
+  }
+  function ways(p, base) {
+    var a = p.ways[base || 0];
+    return '<div class="catab" role="table"><div class="catr cath" role="row"><span class="wide">Way of driving</span><span>Time</span><span>Fuel</span><span>Against the first</span></div>' + p.ways.map(function (w, i) {
+      var dm = w.min - a.min, dl = w.l - a.l; return '<div class="catr" role="row"><span class="wide"><b>' + esc(w.name) + '</b>' + (w.note ? '<small>' + esc(w.note) + '</small>' : '') + '</span><span>' + n(w.min, 1) + ' min</span><span>' + n(w.l, 2) + ' l' + eur(w.l) + '</span><span>' +
+        (i === (base || 0) ? '' : (dm < 0 ? '−' : '+') + n(Math.abs(dm), 1) + ' min, <i style="color:' + (dl > 0.005 ? '#FF8FA3' : '#3DDC97') + '">' + (dl < 0 ? '−' : '+') + n(Math.abs(dl), 2) + ' l' + eur(Math.abs(dl)) + '</i>') + '</span></div>'; }).join('') + '</div>';
+  }
+  function planTab() {
+    var p = plan && plan.what === P.what ? plan : null, W = [['route', 'My route'], ['hill', 'Hills'], ['steps', 'Changing limits']];
+    var h = '<div class="hg8 upbtns">' + W.map(function (w) { return '<button class="chip' + (w[0] === P.what ? ' sel' : '') + '" data-plan="' + w[0] + '">' + w[1] + '</button>'; }).join('') + (p && !p.none ? '<button class="chip go" data-claude="1">Ask Claude</button>' : '') + '</div>';
+    if (P.what === 'hill') h += '<div class="uprow castepper">' + step('g', 'Slope', P.g + ' %') + step('km', 'Length', P.km + ' km') + step('up', 'Up', P.up) + step('down', 'Down', P.down) + '</div>';
+    if (P.what === 'steps') h += '<div class="uprow castepper">' + step('hi', 'Fast part', P.hi) + step('lo', 'Slow part', P.lo) + step('len', 'Each', P.len + ' km') + '</div>';
+    if (!p) return h + '<div class="empty">Working it out…</div>';
+    if (P.what === 'route') h += routeCost(p);
+    else if (P.what === 'hill') h += '<div class="uprow"><div class="castats">' + stat('One climb, ' + p.m + ' m', n(p.climb.l, 2) + ' l' + eur(p.climb.l)) + stat('One descent', n(p.descent.l, 2) + ' l' + eur(p.descent.l)) + stat('Same length, flat', n(p.flat.l, 2) + ' l' + eur(p.flat.l)) + '</div></div><div class="uprow"><b class="cah">100 km of such hills</b>' + ways(p) + '</div>';
+    else h += '<div class="uprow"><b class="cah">' + n(p.km) + ' km with ' + p.changes + ' changes of speed</b>' + ways(p) + '</div>';
+    return h + (p.none ? '' : small((p.towing ? 'With the caravan, ' : 'Car alone, ') + n(p.kg / 1000, 1) + ' t. ' + (p.sure ? 'Set to your car’s own fuel counter.' : 'The litres may still be a quarter off until your car’s fuel counter has been learned; the differences are surer.') +
+      (p.price ? ' ' + n(p.price, 3) + ' €/l from your last refuel.' : ' Euros appear once a refuel has a price (Refuels tab).')));
+  }
+  function askClaude() {
+    if (!plan || !Host || !Host.claudeAsk) return;
+    Host.claudeAsk('Analyse how to drive this for time, fuel and money. The numbers below are my car app’s own simulation (litres, minutes, € at my last refuel’s price; margin = minutes left before closing on arrival). Say which way of driving is worth it and why, what an hour saved really costs, and what else would change the answer. Short, for a driver. Question: ' +
+      (P.what === 'hill' ? 'steady speed or slower up and faster down on hills' : P.what === 'steps' ? 'following changing speed limits or one steady speed' : 'which cruising speed to the destination') + '. Data: ' + JSON.stringify(plan), 'Car');
+    openPanel('Claude');
   }
 
   // ---- Sensors ----
@@ -195,7 +250,7 @@ var CarApp = (function () {
   function html() {
     if (!D) return '<div class="empty">The background part isn’t answering.</div>';
     return '<div class="vg10"><div class="hg8 upbtns">' + TABS.map(function (t) { return '<button class="sect' + (t === tab ? ' on' : '') + '" data-tab="' + t + '">' + t + '</button>'; }).join('') + '</div>' +
-      (tab === 'Engine' ? engine() : tab === 'G-force' ? gTab() : tab === 'Sensors' ? sensorTab() : tab === 'Charts' ? charts() : tab === 'Fuel test' ? burnTab() : tab === 'Refuels' ? fuelTab() : tab === 'Teach' ? teachTab() : awakeTab()) + '</div>';
+      (tab === 'Engine' ? engine() : tab === 'Trip cost' ? planTab() : tab === 'G-force' ? gTab() : tab === 'Sensors' ? sensorTab() : tab === 'Charts' ? charts() : tab === 'Fuel test' ? burnTab() : tab === 'Refuels' ? fuelTab() : tab === 'Teach' ? teachTab() : awakeTab()) + '</div>';
   }
   function draw(force) { if (!open()) return; var h = html(); if (h === was && !force) return; was = h; var b = $('panelBody'), y = b.scrollTop; b.innerHTML = h; fixGaps(b); b.scrollTop = y; if (tab === 'G-force') { gDraw(); gAsk(); } }
 
@@ -207,6 +262,16 @@ var CarApp = (function () {
     onClick: function (e) {
       var b = e.target.closest('button'); if (!b) return; var g = function (k) { return b.getAttribute('data-' + k); }, f = g('f');
       if (g('tab')) { tab = g('tab'); form = null; $('panelBody').scrollTop = 0; poll(); }
+      else if (g('plan')) { P.what = g('plan'); poll(); }
+      else if (g('claude')) { askClaude(); return; }
+      else if (g('p')) {
+        var q = g('p').split(':'), k = q[0], L = LIM[k];
+        if (q[1] === 'x') P.by = -1;
+        else if (k === 'by' && P.by < 0) { var now = new Date(); P.by = (Math.ceil((now.getHours() * 60 + now.getMinutes()) / 60) * 60 + 60) % 1440; }
+        else P[k] = Math.max(L[0], Math.min(L[1], P[k] + q[1] * L[2]));
+        if (P.lo >= P.hi) { if (k === 'lo') P.hi = Math.min(130, P.lo + 10); else P.lo = P.hi - 10; }
+        clearTimeout(timer); timer = setTimeout(poll, 250);
+      }
       else if (g('greset')) { G.up = G.down = G.left = G.right = 0; G.trail = []; }
       else if (g('range')) { range = +g('range'); poll(); }
       else if (g('mode')) { D.mode = g('mode'); act({ do: 'mode', mode: D.mode }); }
@@ -245,7 +310,7 @@ var CarApp = (function () {
     on: function (json) {
       var d = d0(json); if (!d) { if (open()) { D = null; draw(); } return; }
       if (d.g !== undefined) { gOn(d); return; }
-      if (d.sensors) sensors = d.sensors;
+      if (d.sensors) sensors = d.sensors; if (d.plan) plan = d.plan;
       D = d; if (d.chart) chart = d.chart; if (d.modes) modes = d.modes; if (d.fuel) fuel = d.fuel; if (d.awake) awake = d.awake; if (d.burn) burn = d.burn; if (d.teach) teach = d.teach; if (window.GpsPick) GpsPick.on(d);
       card(); draw();
     }

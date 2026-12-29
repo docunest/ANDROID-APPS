@@ -25,7 +25,9 @@ import java.io.File
 object Trip {
     data class Dest(val lat: Double, val lng: Double, val title: String, val source: String, val at: Long)
 
-    class Route(val lat: DoubleArray, val lng: DoubleArray, val straight: Boolean, val distanceM: Double, val durationS: Long?, val builtAt: Long) {
+    class Route(val lat: DoubleArray, val lng: DoubleArray, val straight: Boolean, val distanceM: Double, val durationS: Long?, val builtAt: Long,
+                /** [km, km/h] stretch by stretch as the router expects them, and [km, m] heights; empty = not known. For [CarPlan]. */
+                val speeds: List<Pair<Double, Double>> = emptyList(), val heights: List<Pair<Double, Double>> = emptyList()) {
         val cum: DoubleArray = RouteGeo.cumulative(lat, lng)
         val lengthM get() = if (cum.isEmpty()) 0.0 else cum.last()
     }
@@ -219,8 +221,10 @@ object Trip {
         if (line.length() < 2) throw IllegalStateException("empty route")
         val la = DoubleArray(line.length()) { line.getJSONArray(it).getDouble(0) }
         val ln = DoubleArray(line.length()) { line.getJSONArray(it).getDouble(1) }
-        return Route(la, ln, false, j.optDouble("distanceM", 0.0), j.optLong("durationS"), System.currentTimeMillis())
+        return Route(la, ln, false, j.optDouble("distanceM", 0.0), j.optLong("durationS"), System.currentTimeMillis(), pairs(j, "speeds"), pairs(j, "heights"))
     }
+    private fun pairs(j: JSONObject, k: String): List<Pair<Double, Double>> = j.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getJSONArray(it).getDouble(0) to a.getJSONArray(it).getDouble(1) } }.orEmpty()
+    private fun json(l: List<Pair<Double, Double>>) = JSONArray(l.map { JSONArray().put(it.first).put(it.second) })
 
     /** Waze's current destination: newest RECENTS row, if Waze's database changed since the last look. */
     private fun pollWaze(app: Context) {
@@ -276,7 +280,7 @@ object Trip {
         start?.let { j.put("start", JSONArray().put(it.first).put(it.second)) }
         if (r != null) j.put("route", JSONObject()
             .put("lat", JSONArray(r.lat.toList())).put("lng", JSONArray(r.lng.toList()))
-            .put("straight", r.straight).put("distanceM", r.distanceM).put("durationS", r.durationS ?: 0).put("builtAt", r.builtAt))
+            .put("straight", r.straight).put("distanceM", r.distanceM).put("durationS", r.durationS ?: 0).put("builtAt", r.builtAt).put("speeds", json(r.speeds)).put("heights", json(r.heights)))
         runCatching { file(app).writeText(j.toString()) }
     }
 
@@ -290,7 +294,7 @@ object Trip {
         j.optJSONObject("route")?.let { r ->
             val la = r.getJSONArray("lat"); val ln = r.getJSONArray("lng")
             route = Route(DoubleArray(la.length()) { la.getDouble(it) }, DoubleArray(ln.length()) { ln.getDouble(it) },
-                r.optBoolean("straight"), r.optDouble("distanceM"), r.optLong("durationS").takeIf { it > 0 }, r.optLong("builtAt"))
+                r.optBoolean("straight"), r.optDouble("distanceM"), r.optLong("durationS").takeIf { it > 0 }, r.optLong("builtAt"), pairs(r, "speeds"), pairs(r, "heights"))
         }
         route?.let { r -> if (OfflinePois.available(app)) pois = OfflinePois.corridor(app, r.lat, r.lng, r.cum, OfflinePois.RADIUS.keys) }
         say("Trip to ${dest!!.title} (saved)")

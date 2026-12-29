@@ -108,6 +108,8 @@ class FuelBook(text: String?) {
         return true
     }
 
+    /** The last known € per litre. */
+    fun price(): Double? = (list.length() - 1 downTo 0).map { list.getJSONObject(it) }.firstOrNull { it.optString("state") == "done" && it.optDouble("price") > 0 }?.optDouble("price")
     fun asking(): JSONObject? = last()?.takeIf { it.optString("state") == "ask" }
     fun newestFirst(n: Int): JSONArray = JSONArray((list.length() - 1 downTo 0).map { list.getJSONObject(it) }.filter { it.optString("state") != "no" }.take(n))
     override fun toString() = list.toString()

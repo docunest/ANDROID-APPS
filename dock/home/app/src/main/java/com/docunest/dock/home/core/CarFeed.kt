@@ -101,6 +101,7 @@ object CarFeed {
             fuelCount = FuelCounter(p.getFloat("mlPerStep", 0f).takeIf { it > 0 }?.toDouble())
             factor.value = p.getFloat("speedFactor", 1f).toDouble()
             stop = p.getInt("stop", 0); mode = p.getString("mode", mode)!!
+            for (t in listOf(true, false)) use[t] = doubleArrayOf(p.getFloat("useReal$t", 0f).toDouble(), p.getFloat("useModel$t", 0f).toDouble())
             // The last power-on's scores go to the list.
             p.getString("gpsNow", null)?.let { gpsFile().appendText(it + "\n"); p.edit().remove("gpsNow").apply() }
             burn = runCatching { BurnTest.load(burnFile().readText()) }.getOrNull()
@@ -239,7 +240,11 @@ object CarFeed {
             val height = fix?.takeIf { it.hasAltitude() && it.accuracy < 30 }?.altitude
             out = engine.step(speed, rpm, a, motion.grade(height), mass, towing)
             if (fuelCount.gauge(d!!.fuel)) { sp().edit().putFloat("mlPerStep", fuelCount.mlPerStep!!.toFloat()).apply(); DebugLog.log("CARAPP", "fuel counter: ${fuelCount.mlPerStep} ml a step") }
-            fuelCount.lph(now)?.takeIf { it < 60 }?.let { out = out.copy(lph = it) }
+            fuelCount.lph(now)?.takeIf { it < 60 }?.let { real ->
+                // The model against the car's own counter, with and without the caravan apart: Trip cost uses it.
+                if (speed > 30) use.getOrPut(towing) { doubleArrayOf(0.0, 0.0) }.let { u -> u[0] += real * dt / 3600; u[1] += out.lph / engine.calibration * dt / 3600 }
+                out = out.copy(lph = real)
+            }
             if (d.fuel > 0) { tank.addLast(d.fuel); if (tank.size > 60) tank.removeFirst() }
             burn?.step(dt, m, out.lph, out.loadPct, tankNow(), d.avgPer100, height)
             estFill += out.lph * dt / 3600
@@ -295,7 +300,16 @@ object CarFeed {
         return JSONObject().put("unit", one(unitScore)).put("car", one(carScore))
     }
 
+    /** Litres while driving, by the car's counter and by the model: [towing] → (real, model). */
+    private val use = java.util.concurrent.ConcurrentHashMap<Boolean, DoubleArray>()
+    /** From 3 litres on the car's own numbers count; before that the tank gauge's calibration. */
+    private fun rig(): CarPlan.Rig {
+        val u = use[towing]; val sure = u != null && u[0] > 3 && u[1] > 0.5
+        return CarPlan.Rig(towing, mass, if (sure) (u!![0] / u[1]).coerceIn(0.5, 2.5) else engine.calibration, sure, ask { book.price() }, level.level ?: drive?.fuel?.toDouble())
+    }
+
     private fun save(now: Long, outside: Double) {
+        use.forEach { (t, u) -> if (u[0] > 0) sp().edit().putFloat("useReal$t", u[0].toFloat()).putFloat("useModel$t", u[1].toFloat()).apply() }
         savedAt = now
         burn?.let { b -> runCatching { burnFile().writeText(b.save()) } }
         sp().edit().putFloat("fuelBase", (fuel.keep ?: -1.0).toFloat()).putFloat("calibration", engine.calibration.toFloat()).putFloat("speedFactor", factor.value.toFloat())
@@ -403,6 +417,7 @@ object CarFeed {
             "trackLive" -> o.put("trackNew", ask { track.since(p.getOrNull(1)?.toIntOrNull() ?: 0, p.getOrNull(2)?.toIntOrNull() ?: 0) } ?: JSONObject.NULL)
             "track" -> o.put("track", track.json(p.getOrNull(1)?.toLongOrNull() ?: 0))
             "awake" -> o.put("awake", AwakeCheck.json(app))
+            "plan" -> o.put("plan", CarPlan.json(app, p.drop(1), rig()))
             "sensors" -> o.put("sensors", sensors.json(SystemClock.elapsedRealtime()))
             "teach" -> o.put("teach", ask { teachJson() })
             "burn" -> o.put("burn", ask { JSONObject().put("now", burn?.json() ?: JSONObject.NULL).put("runs", burns()) })
