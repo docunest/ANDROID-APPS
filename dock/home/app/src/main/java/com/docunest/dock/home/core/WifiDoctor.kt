@@ -376,8 +376,8 @@ object WifiDoctor {
 
     /**
      * Wi-Fi still says "connected" but the iPhone hasn't answered for [STALL_MS] AND the internet check
-     * failed twice in a row: reconnect by itself (owner 2026-12-28; before: asked, 2026-11-20 — never
-     * by itself any more). Lost pings or one failed check (tunnel, slow web) are not enough.
+     * failed twice in a row: reconnect by itself (owner 2026-12-28).
+     * Lost pings or one failed check (tunnel, slow web) are not enough.
      */
     private fun recoverStall() {
         val gw = gateway ?: return
