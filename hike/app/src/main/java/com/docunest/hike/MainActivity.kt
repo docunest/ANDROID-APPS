@@ -62,11 +62,15 @@ class MainActivity : Activity(), SensorEventListener {
             }
         }
         setContentView(web)
+        Remote.page = this
         load()
     }
+    /** Really on the screen: visible, not under the lock screen or the camera. */
+    @Volatile var shown = false; private set
+    fun runJs(code: String) = web.evaluateJavascript(code, null)
 
     /** Opens the page. A downloaded page that doesn't come up within 60 s is dropped for the one inside the app. */
-    private fun load() {
+    fun load() {
         ready = false; WebFiles.pick(this)
         web.loadUrl("$origin/hike/index.html")
         val v = WebFiles.version
@@ -95,15 +99,15 @@ class MainActivity : Activity(), SensorEventListener {
     private fun mime(n: String) = when (n.substringAfterLast('.')) { "html" -> "text/html"; "js" -> "application/javascript"; "css" -> "text/css"; "json", "webmanifest" -> "application/json"; "jpg" -> "image/jpeg"; "png" -> "image/png"; else -> "application/octet-stream" }
 
     override fun onResume() {
-        super.onResume(); web.onResume(); web.resumeTimers(); bars()
+        super.onResume(); shown = true; web.onResume(); web.resumeTimers(); bars()
         TrackService.send(this, "look")
         val sm = getSystemService(SensorManager::class.java)
         val rot = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) ?: sm.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR)
         if (rot != null) sm.registerListener(this, rot, 100_000)
         else for (t in intArrayOf(Sensor.TYPE_ACCELEROMETER, Sensor.TYPE_MAGNETIC_FIELD)) sm.getDefaultSensor(t)?.let { sm.registerListener(this, it, 100_000) }
     }
-    override fun onPause() { getSystemService(SensorManager::class.java).unregisterListener(this); web.onPause(); super.onPause() }
-    override fun onDestroy() { (web.parent as? android.view.ViewGroup)?.removeView(web); web.destroy(); super.onDestroy() }
+    override fun onPause() { shown = false; getSystemService(SensorManager::class.java).unregisterListener(this); web.onPause(); super.onPause() }
+    override fun onDestroy() { if (Remote.page === this) Remote.page = null; (web.parent as? android.view.ViewGroup)?.removeView(web); web.destroy(); super.onDestroy() }
     override fun onRequestPermissionsResult(c: Int, p: Array<out String>, g: IntArray) { TrackService.start(this) }
     override fun onWindowFocusChanged(f: Boolean) { super.onWindowFocusChanged(f); if (f) bars() }
     @Suppress("DEPRECATION") private fun bars() {
@@ -141,6 +145,7 @@ class MainActivity : Activity(), SensorEventListener {
         /** "Radau!": here, or where the page says when there is no GPS. */
         @JavascriptInterface fun mark(item: String, lon: Double, lat: Double) { val t = System.currentTimeMillis(); db.addFind("n-$item-$t", item, t, lon, lat); Sync.soon() }
         @JavascriptInterface fun unmark(id: String) { db.dropFind(id); Sync.soon() }
+        @JavascriptInterface fun remoteAnswer(id: String, ok: Boolean, text: String) = Remote.answer(id, ok, text)
         @JavascriptInterface fun ready() { ready = true }
         @JavascriptInterface fun reload() { runOnUiThread { load() } }
         @JavascriptInterface fun others(): String = runCatching { Sync.othersFile(ctx).readText() }.getOrDefault("{}")

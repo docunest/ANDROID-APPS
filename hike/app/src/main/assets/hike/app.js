@@ -481,6 +481,13 @@ async function start() {
   const fit = { padding: { top: 90, bottom: 120, left: 30, right: 70 } };
   map = new maplibregl.Map({ container: "map", style: style(), bounds: bb, fitBoundsOptions: fit, minZoom: 5, maxZoom: 19, maxPitch: 70, attributionControl: { compact: true }, fadeDuration: 0, ...(N ? { pixelRatio: Math.min(2, devicePixelRatio), maxTileCacheSize: 60 } : {}), localIdeographFontFamily: false });
   window._map = map; map.touchZoomRotate.enableRotation();
+  if (N) {   // the phone may take the picture memory away while the screen is off: if the map doesn't get it back, start the page again
+    const gone = () => map.getCanvas().getContext("webgl2")?.isContextLost();
+    const heal = () => setTimeout(() => { if (!document.hidden && gone()) { console.error("map picture lost, starting again"); location.reload(); } }, 4000);
+    map.getCanvas().addEventListener("webglcontextlost", () => { console.error("map picture lost, hidden: " + document.hidden); heal(); });
+    map.getCanvas().addEventListener("webglcontextrestored", () => console.error("map picture back"));
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) heal(); });
+  }
   await new Promise((ok) => map.once("style.load", ok));
   arrowIcon();
   map.getSource("route").setData(FC([line(ls.map((q) => [q[0], q[1]]))]));

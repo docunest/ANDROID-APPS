@@ -34,6 +34,15 @@ control, alarm or dictaphone.**
 `./gradlew testReleaseUnitTest`. Debug builds can walk the route by themselves:
 `adb shell am broadcast -n com.docunest.hike/.FakeWalk`.
 
+## Remote control
+
+A Claude session can look at and fix this app from anywhere: MapPal's agent tool `hike_remote` (screenshot, tap, swipe, code in the
+page, log, info, wake, restart, sync). `Remote.kt` gets commands with the normal sync and answers to `/api/hike/remote`. Needs
+internet and the hike to be on (in camper mode: `camper_status/update/logs`). A note appears on the screen when it starts. It
+never opens the camera or the microphone.
+
+The screen stays dark until the power button is pressed, then shows the lock screen; only the remote `wake` lights it.
+
 ## Battery
 
 - **Rest** (`RestFilter`, `TrackService`): the phone still for 2 min after a fix (or 15 min without one), or "Pauzė" on the
