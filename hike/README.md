@@ -33,3 +33,11 @@ control, alarm or dictaphone.**
 
 `./gradlew testReleaseUnitTest`. Debug builds can walk the route by themselves:
 `adb shell am broadcast -n com.docunest.hike/.FakeWalk`.
+
+## Battery
+
+- **Rest** (`RestFilter`, `TrackService`): the phone still for 2 min after a fix (or 15 min without one), or "Pauzė" on the
+  page → GPS off, wake lock released. The motion sensor chip wakes it when he walks; an alarm looks every ~10 min as a
+  backup. Opening the map ends an automatic rest, not a pause he asked for.
+- **While paused for a hike the camper app** switches Bluetooth off and the screen timeout to 30 s, and puts both back on return.
+- The page moves the map only after 3 m or 8°: redrawing is what costs.

@@ -15,7 +15,8 @@ const day = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(
 // ---------- access (web only): /hike#t=<token>, kept on this device
 if (!N) {
   const t = new URLSearchParams(location.hash.slice(1)).get("t");
-  if (t) { localStorage.setItem("hike.token", t); history.replaceState(null, "", location.pathname); }
+  if (t) { localStorage.setItem("hike.token", t); /* the link stays in the address: an iPhone Home Screen icon has its own storage and opens exactly this address */ }
+  addEventListener("hashchange", () => { if (location.hash.includes("t=")) location.reload(); });   // the link opened again in the same tab
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/hike/sw.js", { scope: "/hike" }).catch(() => {});
 }
 const token = N ? "" : localStorage.getItem("hike.token") || "";
@@ -25,7 +26,7 @@ const photoUrl = (p) => (N && p.local ? `${O}/photo/${p.id}` : N ? `${O}/remote-
 // ---------- state
 let route, places, eleAt, map, info = { online: navigator.onLine, gps: null };
 let myTrack = [], others = { people: [], points: {}, photos: [], finds: {} }, photos = [], myRows = [], finds = {}, nature = { groups: [], items: [] }, hint = null, follow = true, turn = false, three = false, wasOnRoute = false;
-let who = N ? "" : store.get("who", ""), sharing = !N && store.get("sharing", false), chosenDay = null, viewer = null, scrub = null, sheetNow = null;
+let who = N ? "" : store.get("who", ""), sharing = !N && store.get("sharing", false), chosenDay = null, viewer = null, picked = false, scrub = null, sheetNow = null;
 const layers = Object.assign({ base: "map", paths: true, water: true, houses: true, contours: true, cliffs: true, power: false, places: true, names: true, seen: false, relief: true, photos: true, found: true }, store.get("layers", {}));
 
 const IGN = (path, layer) => `https://www.ign.es/wmts/${path}?layer=${layer}&style=default&tilematrixset=GoogleMapsCompatible&Service=WMTS&Request=GetTile&Version=1.0.0&Format=image/jpeg&TileMatrix={z}&TileCol={x}&TileRow={y}`;
@@ -153,6 +154,7 @@ function drawTracks() {
 }
 const whoMarks = {};
 function drawPeople() {
+  for (const k of Object.keys(whoMarks)) if (!others.people.some((p) => p.who === k)) { whoMarks[k].remove(); delete whoMarks[k]; }
   for (const p of others.people) {
     if (p.lon == null || p.who === (info.who || who)) continue;
     let m = whoMarks[p.who];
@@ -174,6 +176,7 @@ const allPhotos = () => { const mine = new Set(photos.map((p) => p.id)); return 
 
 // ---------- me
 let meMark, located = false;
+let backAt = "";
 function drawMe() {
   const g = info.gps; if (!g || !map) return;
   if (N && !located) { located = true; if (Geo.onRoute(route.pts, [g.lon, g.lat]).off < 3000) { follow = true; map.jumpTo({ zoom: Math.max(map.getZoom(), 15.5) }); sideState(); } }
@@ -181,25 +184,31 @@ function drawMe() {
   meMark.setLngLat([g.lon, g.lat]).addTo(map);
   const el = meMark.getElement(); el.classList.toggle("old", Date.now() - g.t > 60000);
   el.querySelector("u").hidden = info.heading == null; if (info.heading != null) meMark.setRotation(info.heading);
-  if (follow && !scrub) map.easeTo({ center: [g.lon, g.lat], ...(turn && info.heading != null ? { bearing: info.heading } : {}), duration: 700 });
+  // moving the map costs the most battery: only when he has really moved or turned
+  if (follow && !scrub) {
+    const c = map.getCenter(), b = turn && info.heading != null ? info.heading : null, dB = b == null ? 0 : Math.abs(((b - map.getBearing() + 540) % 360) - 180);
+    if (Geo.dist([c.lng, c.lat], [g.lon, g.lat]) > 3 || dB > 8) map.easeTo({ center: [g.lon, g.lat], ...(b != null ? { bearing: b } : {}), duration: 500 });
+  }
   const r = Geo.onRoute(route.pts, [g.lon, g.lat], hint);
   if (r.off < 60) { hint = r.m; wasOnRoute = true; }
   const lost = wasOnRoute && r.off > 90 + (g.acc || 0) && r.off < 5000 && Date.now() - g.t < 120000;
   $("#banner").hidden = !lost;
   if (lost) $("#banner").textContent = `Nutolai nuo maršruto ${km(r.off)}. Eik raudonos linijos link.`;
-  map.getSource("back").setData(FC(lost ? [line([[g.lon, g.lat], r.p])] : []));
+  const way = lost ? g.lon + "," + g.lat : "";
+  if (way !== backAt) { backAt = way; map.getSource("back").setData(FC(lost ? [line([[g.lon, g.lat], r.p])] : [])); }
   info.route = r;
 }
 function chips() {
   const c = [], g = info.gps, fresh = g && Date.now() - g.t < 60000;
   if (N) {
-    c.push(info.recording ? (fresh ? `<span class="chip">🛰️ ±${Math.round(g.acc)} m</span>` : `<span class="chip warn">🛰️ Ieškau palydovų… ${info.sats || 0}</span>`) : `<span class="chip warn">⏸️ Kelias neįrašomas</span>`);
+    if (info.rest) c.push(`<button class="chip" onclick="rest(false)">😴 GPS miega · Pažadinti</button>`);
+    else c.push(info.recording ? (fresh ? `<span class="chip">🛰️ ±${Math.round(g.acc)} m</span>` : `<span class="chip warn">🛰️ Ieškau palydovų… ${info.sats || 0}</span>`) : `<span class="chip warn">⏸️ Kelias neįrašomas</span>`);
     c.push(`<span class="chip ${info.battery < 20 ? "warn" : ""}">🔋 ${info.battery}%</span>`);
     c.push(info.online ? `<span class="chip">🌐 ${info.pending ? "Siunčiu " + info.pending : "Prisijungta"}</span>` : `<span class="chip dim">✈️ Be interneto</span>`);
   } else {
     const p = others.people.find((x) => x.who === viewer);
     if (!token) c.push('<span class="chip warn">🔑 Reikia šeimos nuorodos</span>');
-    else if (p) c.push(`<button class="chip" onclick="person('${esc(p.who)}')">🧒 ${esc(p.who)} · ${ago(p.t)}${p.battery != null ? ` · 🔋 ${p.battery}%` : ""}</button>`);
+    else if (p) c.push(`<button class="chip" onclick="person('${esc(p.who)}')">🧒 ${esc(p.who)} · ${p.t ? ago(p.t) : "vietos dar nėra"}${p.battery != null ? ` · 🔋 ${p.battery}%` : ""}</button>`);
     else c.push('<span class="chip dim">🧒 Z1 dar nieko neatsiuntė</span>');
     if (!info.online) c.push('<span class="chip dim">✈️ Be interneto</span>');
     if (sharing) c.push('<span class="chip">📍 Daliniesi vieta</span>');
@@ -239,11 +248,14 @@ function layersSheet() {
   $("#body").querySelectorAll("[data-base]").forEach((b) => (b.onclick = () => { layers.base = b.dataset.base; applyLayers(); layersSheet(); }));
   $("#body").querySelectorAll("[data-layer]").forEach((b) => (b.onclick = () => { layers[b.dataset.layer] = !layers[b.dataset.layer]; b.classList.toggle("on"); applyLayers(); }));
 }
+// GPS sleeps until he walks or taps (older app versions have no pause)
+window.rest = (on) => { N.pause(on); info.rest = on ? "asked" : null; chips(); if (on) { close(); popup(`<div class="star">😴</div><h2 style="margin:6px 0">Pauzė</h2><p>GPS miega ir taupo bateriją. Pradėsi eiti – pabus pats.</p><p>Išjunk ekraną šoniniu mygtuku.</p><button class="big" onclick="unpop()">Gerai</button>`); } else if (sheetNow === "more") moreSheet(); };
 function moreSheet() {
   const g = info.gps, ps = allPhotos();
   open("more", `<h2>Daugiau</h2>
   <button class="row" onclick="photosSheet()"><span class="e">🖼️</span><span class="g"><b>Nuotraukos</b><span class="mut">${ps.length}</span></span></button>
   ${N ? `<button class="row ${info.recording ? "on" : ""}" id="mRec"><span class="e">🥾</span><span class="g"><b>Įrašyti mano kelią</b><span class="mut">Veikia ir išjungus ekraną</span></span><span class="sw"></span></button>
+  ${N.pause && info.recording ? `<button class="row ${info.rest ? "on" : ""}" onclick="rest(${!info.rest})"><span class="e">😴</span><span class="g"><b>Pauzė: ilsimės</b><span class="mut">Taupo bateriją, pabunda pradėjus eiti</span></span><span class="sw"></span></button>` : ""}
   <button class="row" id="mSync"><span class="e">🔄</span><span class="g"><b>Siųsti tėvams ir atsinaujinti</b><span class="mut">${info.online ? (info.pending ? `Liko išsiųsti: ${info.pending}` : `Viskas išsiųsta${info.lastSync ? " " + ago(info.lastSync) : ""}`) : `Išsius pats, kai bus Wi-Fi (${info.pending || 0})`}</span></span></button>
   <button class="row" onclick="HikeNative.wifi()"><span class="e">📶</span><span class="g"><b>Wi-Fi</b><span class="mut">${info.online ? "Prisijungta" : "Prisijunk prie tėvų telefono"}</span></span></button>`
   : `<h3>Mano vieta</h3><input id="mWho" placeholder="Tavo vardas" maxlength="20" value="${esc(who)}"><button class="row ${sharing ? "on" : ""}" id="mShare"><span class="e">📍</span><span class="g"><b>Rodyti mane šeimai</b><span class="mut">Kol šis puslapis atidarytas</span></span><span class="sw"></span></button>`}
@@ -255,11 +267,11 @@ function moreSheet() {
     $("#mSync").onclick = () => { N.syncNow(); setTimeout(() => sheetNow === "more" && moreSheet(), 3000); };
     $("#mCamper").onclick = () => popup(`<h2 style="margin:0">Grąžinti kemperio ekraną?</h2><p>Kelio įrašymas sustos. Nuotraukos ir kelias liks.</p><button class="big" onclick="HikeNative.backToCamper()">Taip, grąžinti</button><button class="big alt" onclick="unpop()">Ne, tęsti žygį</button>`);
   } else {
-    $("#mWho").onchange = (e) => { who = e.target.value.trim().replace(/[<>"'&]/g, "").slice(0, 20); store.set("who", who); };
+    $("#mWho").onchange = (e) => { who = e.target.value.trim().replace(/[<>"'&]/g, "").slice(0, 20); if (who === "Z1") who = e.target.value = ""; store.set("who", who); };   // Z1 is the kid's own name
     $("#mShare").onclick = () => { if (!who || who === "Z1") return $("#mWho").focus(); sharing = !sharing; store.set("sharing", sharing); watchMe(); moreSheet(); };
   }
 }
-window.person = (name) => { const p = others.people.find((x) => x.who === name); if (!p || p.lon == null) return; if (!N) { viewer = name; chosenDay = null; drawTracks(); if (sheetNow === "profile") profileSheet("walk"); } goto([p.lon, p.lat], 15.5); };
+window.person = (name) => { const p = others.people.find((x) => x.who === name); if (!p || p.lon == null) return; if (!N) { viewer = name; picked = true; chosenDay = null; drawTracks(); if (sheetNow === "profile") profileSheet("walk"); } goto([p.lon, p.lat], 15.5); };
 window.photosSheet = () => {
   const ps = allPhotos();
   open("photos", `<h2>🖼️ Nuotraukos</h2>${ps.length ? "" : "<p>Dar nėra. Spausk oranžinį mygtuką 📷!</p>"}<div class="grid">${ps.map((p, i) => `<button data-i="${i}"><img loading="lazy" src="${photoUrl(p)}${N && p.local ? "?s=1" : ""}">${p.kind === "video" ? "<span>▶️</span>" : ""}</button>`).join("")}</div>`);
@@ -314,7 +326,7 @@ function drawProfile(cv, pts, color, here, sel) {
   g.strokeStyle = color; g.lineWidth = 2; g.lineJoin = "round"; g.stroke();
   g.lineTo(X(total), H - B); g.lineTo(X(pts[0][0]), H - B); g.closePath(); g.globalAlpha = 0.16; g.fillStyle = color; g.fill(); g.globalAlpha = 1;
   const dot = (p, c) => { g.beginPath(); g.arc(X(p[0]), Y(p[1]), 6, 0, 7); g.fillStyle = c; g.fill(); g.lineWidth = 2; g.strokeStyle = "#fff"; g.stroke(); };
-  if (here) { dot(here, "#1a73e8"); if (!sel) { g.fillStyle = "#1d2420"; g.font = "600 12px system-ui,sans-serif"; g.textAlign = X(here[0]) > W - 70 ? "right" : X(here[0]) < 90 ? "left" : "center"; g.fillText("Tu čia", X(here[0]), Math.max(8, Y(here[1]) - 15)); } }
+  if (here) { dot(here, "#1a73e8"); if (!sel) { g.fillStyle = "#1d2420"; g.font = "600 12px system-ui,sans-serif"; g.textAlign = X(here[0]) > W - 70 ? "right" : X(here[0]) < 90 ? "left" : "center"; g.fillText(N || color === PLAN || viewer === me() ? "Tu čia" : viewer, X(here[0]), Math.max(8, Y(here[1]) - 15)); } }
   if (sel) {
     g.strokeStyle = "#8b948d"; g.lineWidth = 1; g.beginPath(); g.moveTo(X(sel[0]), T); g.lineTo(X(sel[0]), H - B); g.stroke(); dot(sel, color);
     const t = `${Math.round(sel[1])} m · ${km(sel[0])}`; g.font = "600 13px system-ui,sans-serif"; const tw = g.measureText(t).width + 14, x = Math.max(L, Math.min(W - tw - 2, X(sel[0]) - tw / 2));
@@ -344,10 +356,13 @@ let natGroup = "all";
 function natureSheet() {
   const n = {}; for (const [, r] of natRows()) n[r[1]] = (n[r[1]] || 0) + 1;
   const list = nature.items.filter((x) => natGroup === "all" || (natGroup === "mine" ? n[x.id] : x.g === natGroup));
+  const left = sheetNow === "nature" ? $(".slide").scrollLeft : 0;
   open("nature", `<h2>🌿 Gamta: rasta ${Object.keys(n).length} iš ${nature.items.length}</h2><p class="mut">Pamatei? Surask paveikslėlį ir spausk „Radau!“. Viršuje – ką lengviausia sutikti.</p>
-  <div class="seg"><button data-g="all" class="${natGroup === "all" ? "on" : ""}">Viskas</button><button data-g="mine" class="${natGroup === "mine" ? "on" : ""}">✅ Mano</button>${nature.groups.map((g) => `<button data-g="${g.id}" class="${natGroup === g.id ? "on" : ""}">${g.e} ${esc(g.n)}</button>`).join("")}</div>
+  <div class="seg slide"><button data-g="all" class="${natGroup === "all" ? "on" : ""}">Viskas</button><button data-g="mine" class="${natGroup === "mine" ? "on" : ""}">✅ Mano</button>${nature.groups.map((g) => `<button data-g="${g.id}" class="${natGroup === g.id ? "on" : ""}">${g.e} ${esc(g.n)}</button>`).join("")}</div>
   ${list.length ? "" : "<p>Čia dar tuščia.</p>"}<div class="cards">${list.map((x) => `<button onclick="natureCard('${x.id}')"><img loading="lazy" src="${photoOf(x)}">${n[x.id] ? `<em>✅${n[x.id] > 1 ? " " + n[x.id] : ""}</em>` : ""}${x.d ? "<u>⚠️</u>" : ""}<b>${esc(x.n)}</b></button>`).join("")}</div>`);
   $("#body").querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => { natGroup = b.dataset.g; natureSheet(); }));
+  const row = $(".slide"), on = row.querySelector(".on"); row.scrollLeft = left;   // the chosen group stays in view
+  if (on.offsetLeft < row.scrollLeft + 40 || on.offsetLeft + on.offsetWidth > row.scrollLeft + row.clientWidth - 40) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
 }
 const chance = (p) => (p >= 60 ? "🟢 Beveik tikrai pamatysi" : p >= 30 ? "🟡 Gali pamatyti" : p >= 10 ? "🟠 Reikia sėkmės" : "🔴 Labai reta staigmena");
 window.natureCard = (id) => {
@@ -359,7 +374,7 @@ window.natureCard = (id) => {
 };
 window.natureSheet = natureSheet;
 function markFound(x) {
-  if (!N && (!token || !who)) { moreSheet(); $("#mWho")?.focus(); return; }
+  if (!N && (!token || !who || who === "Z1")) { moreSheet(); $("#mWho")?.focus(); return; }
   const g = info.gps, near = g && Date.now() - g.t < 120000, c = map.getCenter(), lon = near ? g.lon : c.lng, lat = near ? g.lat : c.lat;
   if (N) { N.mark(x.id, lon, lat); myRows = J(N.finds(), myRows); }
   else { const t = Date.now(); myRows.push([`n-${x.id}-${t}`, x.id, t, +lon.toFixed(6), +lat.toFixed(6), 0]); keepRows(); }
@@ -405,12 +420,12 @@ async function pull() {
     info.online = true;
     if (r.status === 401) { $("#banner").hidden = false; $("#banner").textContent = "Ši nuoroda nebegalioja. Paprašyk naujos."; return; }
     if (!r.ok) return;
-    const s = await r.json(), pts = { ...others.points };
+    const s = await r.json(), there = new Set(s.people.map((p) => p.who)), pts = Object.fromEntries(Object.entries(others.points).filter(([k]) => there.has(k)));   // a person removed on the server goes here too
     for (const [k, v] of Object.entries(s.points)) pts[k] = [...(pts[k] || []), ...v];
-    const nPh = others.photos.length;
+    const nPh = others.photos.map((p) => p.id).join();
     others = { people: s.people, photos: s.photos, finds: s.finds, points: pts }; store.set("others", others);
-    if (!viewer) viewer = pts.Z1 ? "Z1" : Object.keys(pts)[0] || null;
-    setFinds(); drawTracks(); drawPeople(); if (s.photos.length !== nPh) drawPhotos();
+    if (!picked || !pts[viewer]) viewer = pts.Z1 ? "Z1" : Object.keys(pts)[0] || null;
+    setFinds(); drawTracks(); drawPeople(); if (s.photos.map((p) => p.id).join() !== nPh) drawPhotos();
     if (sheetNow === "profile" && profTab === "walk" && !scrub) profileSheet();
   } catch { info.online = navigator.onLine; } finally { pulling = false; chips(); }
 }
@@ -490,6 +505,14 @@ async function start() {
     document.addEventListener("visibilitychange", () => { if (!document.hidden) pull(); });
     addEventListener("online", () => { info.online = true; pull(); push(); }); addEventListener("offline", () => { info.online = false; chips(); });
     if (sharing) watchMe();
+    setTimeout(keepPictures, 6000);
+  }
+}
+/** Web: the pictures of places and nature go into the service worker's copy too, so the cards work with no signal. */
+async function keepPictures() {
+  if (!("caches" in window) || !navigator.serviceWorker || !navigator.serviceWorker.controller) return;
+  for (const u of [...new Set(places.pois.filter((p) => p.im).map((p) => `/hike/data/img/${p.im}.jpg`)), ...nature.items.map(photoOf)]) {
+    try { if (!(await caches.match(u))) await fetch(u); } catch { return; }
   }
 }
 start().catch((e) => { document.body.insertAdjacentHTML("beforeend", `<p style="position:absolute;top:40%;left:20px;right:20px">Nepavyko atidaryti žemėlapio: ${esc(e.message)}</p>`); });

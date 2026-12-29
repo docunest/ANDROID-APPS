@@ -61,7 +61,9 @@ object Pause {
     }.onFailure { Log.e(TAG, "open hike", it) }
 
     @Synchronized private fun set(ctx: Context, on: Boolean) {
+        val was = prefs(ctx).getBoolean("on", false)
         prefs(ctx).edit().putBoolean("on", on).commit()
+        if (on != was) saveBattery(ctx, on)
         runCatching {
             val dpm = ctx.getSystemService(DevicePolicyManager::class.java)
             if (!dpm.isDeviceOwnerApp(ctx.packageName)) return
@@ -72,6 +74,22 @@ object Pause {
             dpm.addPersistentPreferredActivity(admin, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_HOME); addCategory(Intent.CATEGORY_DEFAULT) },
                 if (on) hikeHome else ComponentName(ctx, MainActivity::class.java))
         }.onFailure { Log.e(TAG, "home screen", it) }
+    }
+
+    /** On the walk nothing uses Bluetooth and the screen is the biggest drain; both are put back for the camper. */
+    @Suppress("DEPRECATION", "MissingPermission") private fun saveBattery(ctx: Context, on: Boolean) {
+        val p = prefs(ctx)
+        runCatching {
+            val bt = ctx.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter
+            if (on) Handler(Looper.getMainLooper()).postDelayed({ bt.disable() }, 2500)   // after the service let go of the heater
+            else bt.enable()
+        }.onFailure { Log.e(TAG, "bluetooth", it) }
+        runCatching {
+            val dpm = ctx.getSystemService(DevicePolicyManager::class.java); val admin = ComponentName(ctx, AdminReceiver::class.java)
+            val key = android.provider.Settings.System.SCREEN_OFF_TIMEOUT
+            if (on) p.edit().putString("screen", android.provider.Settings.System.getString(ctx.contentResolver, key)).commit()
+            dpm.setSystemSetting(admin, key, if (on) "30000" else p.getString("screen", null) ?: "60000")
+        }.onFailure { Log.e(TAG, "screen time", it) }
     }
 
     /** Device owner installs without a tap; the session accepts nothing but the hike package, and Android checks its signature. */

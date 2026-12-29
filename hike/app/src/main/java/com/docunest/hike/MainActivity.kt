@@ -96,7 +96,7 @@ class MainActivity : Activity(), SensorEventListener {
 
     override fun onResume() {
         super.onResume(); web.onResume(); web.resumeTimers(); bars()
-        TrackService.start(this)
+        TrackService.send(this, "look")
         val sm = getSystemService(SensorManager::class.java)
         val rot = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) ?: sm.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR)
         if (rot != null) sm.registerListener(this, rot, 100_000)
@@ -131,7 +131,7 @@ class MainActivity : Activity(), SensorEventListener {
             val bm = ctx.getSystemService(BatteryManager::class.java)
             return JSONObject().put("who", "Z1").put("version", BuildConfig.VERSION_NAME).put("online", Net.online(ctx)).put("battery", bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY))
                 .put("gps", TrackService.fix?.let { JSONObject().put("lon", it.lon).put("lat", it.lat).put("alt", it.alt ?: JSONObject.NULL).put("acc", it.acc).put("t", it.t) } ?: JSONObject.NULL)
-                .put("sats", TrackService.sats).put("recording", TrackService.recording(ctx)).put("heading", heading?.let { Math.round(it) } ?: JSONObject.NULL)
+                .put("sats", TrackService.sats).put("recording", TrackService.recording(ctx)).put("rest", TrackService.rest ?: JSONObject.NULL).put("heading", heading?.let { Math.round(it) } ?: JSONObject.NULL)
                 .put("pending", db.count("point WHERE sent=0") + db.count("photo WHERE sent=0") + db.count("find WHERE sent=0")).put("photos", db.count("photo")).put("finds", "${db.count("find")}/${db.count("find WHERE gone=1")}")
                 .put("lastSync", Sync.lastOk).put("othersAt", Sync.othersAt).put("pack", tiles.packed)
                 .put("page", WebFiles.version).put("newPage", WebFiles.waiting(ctx)).put("update", Updater.status).toString()
@@ -152,6 +152,8 @@ class MainActivity : Activity(), SensorEventListener {
         @JavascriptInterface fun google(lon: Double, lat: Double) = go(Intent(ctx, GoogleMapsActivity::class.java).putExtra("lon", lon).putExtra("lat", lat))
         @JavascriptInterface fun wifi() = go(Intent(Settings.ACTION_WIFI_SETTINGS))
         @JavascriptInterface fun setRecording(on: Boolean) { TrackService.prefs(ctx).edit().putBoolean("recording", on).apply(); TrackService.start(ctx) }
+        /** GPS sleeps until he walks or taps. */
+        @JavascriptInterface fun pause(on: Boolean) { if (on) TrackService.send(ctx, "pause") else TrackService.start(ctx) }
         @JavascriptInterface fun syncNow() = Sync.soonAll()
         @JavascriptInterface fun backToCamper() {
             ctx.sendOrderedBroadcast(Intent("com.docunest.camper.RESUME").setComponent(ComponentName("com.docunest.camper", "com.docunest.camper.PauseReceiver")).addFlags(Intent.FLAG_RECEIVER_FOREGROUND), null, object : android.content.BroadcastReceiver() {

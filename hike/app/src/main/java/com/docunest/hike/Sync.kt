@@ -32,11 +32,13 @@ class Sync(private val ctx: Context) {
     private val cm = ctx.getSystemService(ConnectivityManager::class.java)
     private val back = object : ConnectivityManager.NetworkCallback() {
         override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) {
-            val v = c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED); if (v && !valid) soonAll(); valid = v
+            val v = c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED); if (v && !valid) { up.acquire(15_000); soonAll() }; valid = v
         }
         override fun onLost(n: Network) { valid = false }
     }
     @Volatile private var valid = false
+    // during a rest the processor sleeps: stay up long enough to send (the limit frees it if the network hangs)
+    private val up = ctx.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hike:sync").apply { setReferenceCounted(false) }
 
     fun start() {
         now = this
@@ -45,8 +47,10 @@ class Sync(private val ctx: Context) {
         Thread({
             while (on) {
                 if (Net.online(ctx)) {
+                    up.acquire(180_000)
                     runCatching { round() }.onFailure { Log.w("hike", "sync: $it") }
                     updates()   // on its own: a sync that fails must never keep the fix for it away
+                    up.release()
                 }
                 synchronized(lock) {
                     val screen = ctx.getSystemService(PowerManager::class.java).isInteractive
