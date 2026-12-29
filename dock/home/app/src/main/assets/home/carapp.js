@@ -10,7 +10,7 @@ var CarApp = (function () {
   function small(t) { return '<span class="upnote">' + t + '</span>'; }
   function stat(l, v, c) { return '<div class="stat"><span>' + l + '</span><b' + (c ? ' style="color:' + c + '"' : '') + '>' + v + '</b></div>'; }
   function open() { return S.panel === 'Car'; }
-  function want() { return !open() ? '' : tab === 'Charts' ? 'chart ' + range : tab === 'Refuels' ? 'fuel' : tab === 'Fuel test' ? 'burn' : tab === 'Awake' ? 'awake' : tab === 'Teach' ? 'teach' : tab === 'Drives' ? 'drives' : tab === 'G-force' ? 'sprint' : tab === 'Sensors' ? 'sensors' : tab === 'Trip cost' ? planAsk() : ''; }
+  function want() { return !open() ? '' : tab === 'Charts' ? 'chart ' + range : tab === 'Refuels' ? 'fuel' : tab === 'Fuel test' ? 'burn' : tab === 'Awake' ? 'awake' : tab === 'Teach' ? 'teach' : tab === 'Drives' ? (rep ? (rep.d ? '' : 'replay ' + rep.from + ' ' + rep.to) : 'drives') : tab === 'G-force' ? 'sprint' : tab === 'Sensors' ? 'sensors' : tab === 'Trip cost' ? planAsk() : ''; }
   function poll() {
     clearTimeout(timer);
     if (Host && Host.car) { Host.car(want()); if (open() && tab === 'Charts') Host.car('modes'); }
@@ -57,10 +57,45 @@ var CarApp = (function () {
   // ---- Drives: a report after each, and what the dashboard warned about ----
   var drives = null, driveNow = null, dash = [];
   function drive(d, now) {
-    return '<div class="uprow"><div class="uphead"><b>' + (now ? 'This drive, since ' + hhmm(d.from) : when(d.from) + ' – ' + hhmm(d.to)) + '</b><span class="upst">' + (d.tow ? 'With the caravan · ' : '') + esc(d.mode || '') + '</span></div><div class="castats">' +
+    return '<div class="uprow"><div class="uphead"><button class="chip" data-rep="' + d.from + ' ' + d.to + '" style="order:9">Map</button><b>' + (now ? 'This drive, since ' + hhmm(d.from) : when(d.from) + ' – ' + hhmm(d.to)) + '</b><span class="upst">' + (d.tow ? 'With the caravan · ' : '') + esc(d.mode || '') + '</span></div><div class="castats">' +
       stat('Distance', n(d.km, 1) + ' km') + stat('Driving', dur(d.min)) + stat('Fuel', '~' + n(d.l, 1) + ' l') + stat('Cost', d.eur == null ? '–' : '~' + money(d.eur)) + stat('Per 100 km', d.per100 == null ? '–' : '~' + n(d.per100, 1) + ' l') + stat('Average', d.avg == null ? '–' : n(d.avg) + ' km/h') +
       stat('Climbed', n(d.up || 0) + ' m') + stat('Score', d.score == null ? '–' : n(d.score)) + (d.oil ? stat('Hottest oil', n(d.oil) + '°') : '') + (d.coolant ? stat('Hottest coolant', n(d.coolant) + '°') : '') + (d.idleMin >= 3 ? stat('Idling', dur(d.idleMin)) : '') + (d.slips ? stat('Wheel slips', n(d.slips)) : '') + (d.sways ? stat('Caravan sway', n(d.sways), '#FF6B6B') : '') + '</div></div>';
   }
+  // Replay: the drive on the map, coloured by one value; a tap shows everything at that moment.
+  var rep = null, REP = [['Speed', 3, ' km/h', [30, 60, 90, 110]], ['Fuel', 4, ' l/h', [2, 5, 9, 15]], ['Engine load', 5, ' %', [15, 35, 55, 75]], ['Force', 6, ' g', [8, 15, 25, 35]]], RC = ['#4DA3FF', '#3DDC97', '#F2E46B', '#FF9F45', '#FF5C5C'];
+  function repHtml() {
+    return '<div class="catrk"><div id="repMap" class="osm"></div><div class="trkback hg8"><button class="chip" data-r="back">◀ Back</button>' + REP.map(function (r, i) { return '<button class="chip' + (i === rep.k ? ' sel' : '') + '" data-r="' + i + '">' + r[0] + '</button>'; }).join('') + '</div><div id="repInfo" class="trkinfo"></div></div>';
+  }
+  function repBin(p) { var L = REP[rep.k][3], v = p[REP[rep.k][1]], i = 0; while (i < 4 && v >= L[i]) i++; return i; }
+  function repDraw() {
+    var el = $('repMap'), d = rep && rep.d; if (!el || !d || !rep.v) return; var m = drawTiles(el, rep.v.z, rep.v.cx, rep.v.cy), s = '', run = '', c = -1, q0 = null;
+    function end() { if (run) s += '<path d="' + run + '" fill="none" stroke="' + RC[c] + '" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"></path>'; run = ''; }
+    rep.on = d.map(function (p, i) {
+      var q = m.p(p[1] / 1e6, p[2] / 1e6), b = repBin(p), gap = i && p[0] - d[i - 1][0] > 60; if (gap) { end(); q0 = null; c = b; }
+      if (b !== c) { end(); c = b; if (q0) run = 'M' + q0[0].toFixed(1) + ' ' + q0[1].toFixed(1); }
+      run += (run ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); q0 = q; return q; });
+    end(); var a = rep.sel == null ? null : rep.on[rep.sel]; if (a) s += '<circle cx="' + a[0].toFixed(1) + '" cy="' + a[1].toFixed(1) + '" r="12" fill="#04060A" stroke="#FFFFFF" stroke-width="4"></circle>';
+    m.svg.innerHTML = s;
+  }
+  function repInfo() {
+    var el = $('repInfo'), d = rep && rep.d, h; if (!el) return; var R = REP[rep.k], f = rep.k === 3 ? 100 : 1, p = d && d[rep.sel];
+    if (!d) h = 'Loading…'; else if (!d.length) h = 'No positions were kept for this drive. They are from version 2.227 on.';
+    else if (p) h = '<b>' + hhmm(rep.from + p[0] * 1000) + '</b><span class="upall">' + n(p[3]) + ' km/h · ' + n(p[4], 1) + ' l/h · load ' + n(p[5]) + ' % · ' + n(p[6] / 100, 2) + ' g' + (p[7] == null ? '' : ' · ' + n(p[7]) + ' m high') + '</span><button class="chip" data-r="prev" aria-label="Before">‹</button><button class="chip" data-r="next" aria-label="After">›</button>';
+    else h = RC.map(function (c, i) { return '<span style="color:' + c + '">● ' + (i === 4 ? 'over ' + n(R[3][3] / f, rep.k === 3 ? 2 : 0) + R[2] : 'to ' + n(R[3][i] / f, rep.k === 3 ? 2 : 0)) + '</span>'; }).join('') + '<span>Tap the line</span>';
+    el.innerHTML = '<div class="repline">' + h + '</div>';
+  }
+  function repReady() {
+    var el = $('repMap'), d = rep.d; if (!el) return;
+    mapGestures(el, function () { return rep && rep.v; }, function (v) { rep.v = v; repDraw(); }, 5, 20, { free: true, tap: function (x, y) {
+      var best = null, bd = 40; (rep.on || []).forEach(function (q, i) { var k = Math.sqrt((q[0] - x) * (q[0] - x) + (q[1] - y) * (q[1] - y)); if (k < bd) { bd = k; best = i; } }); rep.sel = best; repDraw(); repInfo(); } });
+    if (d && d.length && !rep.v) rep.v = Panels.fitView(d.map(function (p) { return [p[1] / 1e6, p[2] / 1e6]; }), el.clientWidth, el.clientHeight, 40, 80, 80, 17);
+    repDraw(); repInfo();
+  }
+  function repDo(k) {
+    if (k === 'back') rep = null; else if (k === 'prev' || k === 'next') { rep.sel = Math.max(0, Math.min(rep.d.length - 1, rep.sel + (k === 'next' ? 1 : -1))); repDraw(); repInfo(); return; } else rep.k = +k;
+    was = ''; draw(true); if (!rep) poll();
+  }
+
   function drivesTab() {
     if (!drives) return '<div class="empty">Loading…</div>';
     var h = driveNow && driveNow.km > 0.1 ? drive(driveNow, true) : '';
@@ -156,7 +191,7 @@ var CarApp = (function () {
       small(D.measured ? 'Read from the car’s engine messages. Not checked against a diagnostic tool yet: the car’s own warning comes first.' : 'Estimated from fuel use and outside temperature. An estimate can’t see overheating: watch the car’s own warning.') + '</div>' +
       '<div class="uprow"><div class="castats">' + stat('Load', '~' + n(D.load) + '%') + stat('Power', '~' + n(D.kw) + ' kW') + stat('Fuel now', (D.fuelMeasured ? '' : '~') + n(D.lph, 1) + ' l/h') +
       stat('Per 100 km', D.speed > 10 ? '~' + n(D.lph / D.speed * 100, 1) + ' l' : '–') + stat('Speed', n(D.speed)) + stat('Rpm', n(D.rpm)) +
-      stat('Tank', D.fuelFine ? '~' + n(D.fuelFine, 1) + ' l' : n(D.fuelL) + ' l') + stat('Gear', D.gearNow || '–') + stat('Range', n(D.range) + ' km') + stat('Outside', n(D.outside, 1) + '°') + '</div></div>' +
+      stat('Tank', D.fuelFine ? '~' + n(D.fuelFine, 1) + ' l' : n(D.fuelL) + ' l') + stat('Gear', D.gearNow || '–') + stat('Range, BMW', n(D.range) + ' km') + stat('Range, real', D.reach == null ? '–' : '~' + n(D.reach) + ' km', D.reach != null && D.reach < 70 ? '#FF6B6B' : '') + stat('Outside', n(D.outside, 1) + '°') + '</div></div>' +
       '<div class="uprow"><b class="cah">Mountains</b><div class="castats">' + stat('Slope', D.grade == null ? '–' : (D.grade > 0.5 ? '↑ ' : D.grade < -0.5 ? '↓ ' : '') + n(Math.abs(D.grade)) + ' %') + stat('Height', D.height == null ? '–' : n(D.height) + ' m') + stat('Oil per min', rate(D.oilMin)) + stat('Coolant per min', rate(D.coolantMin)) + '</div>' + small('Says so by itself when the engine is getting too hot on a climb.') + '</div>' +
       '<div class="uprow"><div class="castats">' + stat('Driving score', n(D.score), D.score > 80 ? '#3DDC97' : D.score > 55 ? '#F2C46B' : '#FF6B6B') + stat('This trip', n(D.trip)) + '</div>' +
       small(D.modeAuto ? 'BMW driving mode, read from the car' : 'BMW driving mode (tap when you change it, so the charts can compare; or show it once on the Teach tab)') + '<div class="hg8 upbtns">' +
@@ -202,10 +237,15 @@ var CarApp = (function () {
       '<button class="chip go casave" data-f="save">Save</button></div><div class="cakeys">' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'].map(function (k) { return '<button data-f="k:' + k + '">' + k + '</button>'; }).join('') + '</div></div></div>';
   }
   var fuel = [];
+  /** Per month, from the refuels that have their sums. */
+  function fuelSum() {
+    var M = {}, order = []; fuel.forEach(function (e) { if (e.state !== 'done' || !e.litres) return; var d = new Date(e.at), k = d.getFullYear() + '-' + two(d.getMonth() + 1); if (!M[k]) { M[k] = { l: 0, t: 0, km: 0, u: 0 }; order.push(k); } var m = M[k]; m.l += +e.litres; m.t += +(e.total || 0); if (e.km && e.usedL > 3) { m.km += e.km; m.u += e.usedL; } });
+    return !order.length ? '' : '<div class="uprow"><b class="cah">By month</b>' + order.slice(0, 4).map(function (k) { var m = M[k]; return '<div class="camode"><b>' + k.slice(5) + '.' + k.slice(0, 4) + '</b><span>' + n(m.l, 1) + ' l</span><span>' + money(m.t) + '</span><span>' + (m.t ? n(m.t / m.l, 3) + ' €/l' : '') + '</span><span>' + (m.km > 50 ? n(m.u / m.km * 100, 1) + ' l/100 km' : '') + '</span></div>'; }).join('') + '</div>';
+  }
   function fuelTab() {
     var h = form ? fillForm() : '';
     if (!fuel.length) return h + '<div class="empty">No refuel noticed yet. After the next one Car home asks for the price by itself.</div>';
-    return h + fuel.map(function (e) {
+    return h + fuelSum() + fuel.map(function (e) {
       var open = e.state !== 'done', r = e.guessed ? '~' : '';
       return '<div class="uprow"><div class="uphead"><b>' + when(e.at) + '</b><span class="upst' + (open ? ' new' : '') + '">' + (open ? '~' + n(e.gaugeL) + ' l, no price yet' : r + n(e.litres, 1) + ' l · ' + r + n(e.price, 3) + ' €/l · ' + r + money(e.total)) + '</span>' +
         '<button class="chip' + (open ? ' go' : '') + '" data-edit="' + e.id + '">' + (open ? 'Add price' : 'Change') + '</button>' + (open ? '<button class="chip" data-no="' + e.id + '">Not a refuel</button>' : '') + '</div>' +
@@ -271,19 +311,22 @@ var CarApp = (function () {
   }
 
   function html() {
+    if (rep) return repHtml();
     if (!D) return '<div class="empty">The background part isn’t answering.</div>';
     return '<div class="vg10"><div class="hg8 upbtns">' + TABS.map(function (t) { return '<button class="sect' + (t === tab ? ' on' : '') + '" data-tab="' + t + '">' + t + '</button>'; }).join('') + '</div>' +
       (tab === 'Engine' ? engine() : tab === 'Trip cost' ? planTab() : tab === 'Drives' ? drivesTab() : tab === 'G-force' ? gTab() + sprintBox() : tab === 'Sensors' ? sensorTab() : tab === 'Charts' ? charts() : tab === 'Fuel test' ? burnTab() : tab === 'Refuels' ? fuelTab() : tab === 'Teach' ? teachTab() : awakeTab()) + '</div>';
   }
-  function draw(force) { if (!open()) return; var h = html(); if (h === was && !force) return; was = h; var b = $('panelBody'), y = b.scrollTop; b.innerHTML = h; fixGaps(b); b.scrollTop = y; if (tab === 'G-force') { gDraw(); gAsk(); } }
+  function draw(force) { if (!open()) return; var h = html(); if (h === was && !force) return; was = h; var b = $('panelBody'), y = b.scrollTop; b.innerHTML = h; fixGaps(b); b.scrollTop = y; if (rep) repReady(); else if (tab === 'G-force') { gDraw(); gAsk(); } }
 
   PANELS.Car = {
     title: 'Car',
     enter: function () { was = ''; setTimeout(poll, 0); },
-    leave: function () { form = null; },
+    leave: function () { form = null; rep = null; },
     render: function () { draw(true); },
     onClick: function (e) {
       var b = e.target.closest('button'); if (!b) return; var g = function (k) { return b.getAttribute('data-' + k); }, f = g('f');
+      if (g('r')) { repDo(g('r')); return; }
+      if (g('rep')) { var z = g('rep').split(' '); rep = { from: +z[0], to: +z[1], k: 0, sel: null, v: null, d: null }; poll(); draw(true); return; }
       if (g('tab')) { tab = g('tab'); form = null; $('panelBody').scrollTop = 0; poll(); }
       else if (g('plan')) { P.what = g('plan'); poll(); }
       else if (g('claude')) { askClaude(); return; }
@@ -312,13 +355,15 @@ var CarApp = (function () {
   };
 
   // ---- Over any page: too hot, turbo cool-down, a refuel without a price. Questions only while standing. ----
-  var towSaid = false;
+  var towSaid = false, hideLow = 0;
+  function el0() { return $('carAsk').getAttribute('data-k'); }
   function card() {
     var el = $('carAsk'), k = '', h = '', still = D && !(D.speed > 5), q = D && D.ask;
     if (D && (D.hot === 'STOP' || D.hot === 'WARM')) { var a = advice(); k = 'hot' + D.hot; h = '<span class="t">' + a[1] + '</span><span class="i">' + a[2] + '</span><div class="b"><button class="chip" data-c="hide">OK</button></div>'; }
     else if (D && D.alert) { k = 'al' + D.alert.k; h = '<span class="t">' + esc(D.alert.t) + '</span><span class="i">' + esc(D.alert.i) + '</span>'; }
     else if (D && D.askTow && !towSaid) { k = 'tow'; h = '<span class="t">' + (D.askTow.on ? 'Towing the caravan?' : 'Caravan off?') + '</span><span class="i">' + (D.askTow.on ? 'It uses that much more fuel' + (D.askTow.kg ? ', about ' + n(D.askTow.kg / 1000, 1) + ' t in total' : '') + '. Caravan mode is off.' : 'It uses as little as without it. Caravan mode is on.') + '</span><div class="b"><button class="chip" data-c="towno">No</button><button class="chip go" data-c="tow">' + (D.askTow.on ? 'Turn it on' : 'Turn it off') + '</button></div>'; }
     else if (D && D.live && still && D.rpm > 300 && D.handbrake && D.cooldown && !open()) { k = 'cool' + D.cooldown; h = '<span class="t">Let it idle ' + D.cooldown + ' s</span><span class="i">The turbo is still hot. Then switch off.</span><div class="b"><button class="chip" data-c="hide">Hide</button></div>'; }
+    else if (D && D.live && D.reach != null && D.reach < 70 && Date.now() > hideLow) { k = 'low'; h = '<span class="t">Refuel within ' + n(D.reach) + ' km</span><span class="i">At the way you drive now, ' + n(D.reachPer100, 1) + ' l/100 km, with 4 l kept back.</span><div class="b"><button class="chip" data-c="hide">OK</button></div>'; }
     else if (q && still && !(open() && tab === 'Refuels')) { k = 'ask' + q.id + n(q.gaugeL); h = '<span class="t">Refuelled about ' + n(q.gaugeL) + ' l?</span><span class="i">Add litres, price per litre or the total. Any two are enough.</span><div class="b"><button class="chip" data-c="no">No</button><button class="chip" data-c="later">Later</button><button class="chip go" data-c="add">Add price</button></div>'; }
     if (Date.now() < hideUntil && k.indexOf('ask') && k.indexOf('al')) k = '';
     if (el.getAttribute('data-k') === k) return; el.setAttribute('data-k', k); el.style.display = k ? 'flex' : 'none'; if (!k) return;
@@ -326,6 +371,7 @@ var CarApp = (function () {
   }
   $('carAsk').addEventListener('click', function (e) {
     var b = e.target.closest('[data-c]'); if (!b) return; var c = b.getAttribute('data-c'), q = D && D.ask;
+    if (el0() === 'low') hideLow = Date.now() + 30 * 60000;
     if (c === 'tow' || c === 'towno') { if (c === 'tow' && Host && Host.caravan) Host.caravan(D.askTow.on); towSaid = true; act({ do: 'tow' }); }
     else if (c === 'hide') hideUntil = Date.now() + 5 * 60000;
     else if (q && (c === 'no' || c === 'later')) { act({ do: 'answer', id: q.id, what: c }); D.ask = null; }
@@ -337,7 +383,7 @@ var CarApp = (function () {
     on: function (json) {
       var d = d0(json); if (!d) { if (open()) { D = null; draw(); } return; }
       if (d.g !== undefined) { gOn(d); return; }
-      if (d.sensors) sensors = d.sensors; if (d.plan) plan = d.plan; if (d.sprint) sprint = d.sprint; if (d.drives) { drives = d.drives; driveNow = d.driveNow; dash = d.dash || []; }
+      if (d.sensors) sensors = d.sensors; if (d.plan) plan = d.plan; if (d.sprint) sprint = d.sprint; if (d.replay && rep && rep.from === d.replayOf && !rep.d) { rep.d = d.replay; was = ''; } if (d.drives) { drives = d.drives; driveNow = d.driveNow; dash = d.dash || []; }
       D = d; if (d.chart) chart = d.chart; if (d.modes) modes = d.modes; if (d.fuel) fuel = d.fuel; if (d.awake) awake = d.awake; if (d.burn) burn = d.burn; if (d.teach) teach = d.teach; if (window.GpsPick) GpsPick.on(d);
       card(); draw();
     }

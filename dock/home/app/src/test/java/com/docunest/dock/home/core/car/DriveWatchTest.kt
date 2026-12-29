@@ -71,5 +71,34 @@ class DriveWatchTest {
         at += 60 * 60_000; drive(10); val r = done.single()
         assertEquals(3.0, r.getDouble("l"), 0.01); assertEquals(6.0, r.getDouble("per100"), 0.05); assertEquals(4.5, r.getDouble("eur"), 0.02); assertEquals(200.0, r.getDouble("up"), 10.0); assertEquals("Eco Pro", r.getString("mode")); assertEquals(80.0, r.getDouble("score"), 0.1)
     }
+    @Test fun `range from the last kilometres`() {
+        val r = RangeLeft(); assertNull(r.left(30.0)); repeat(60) { r.step(1.0, 0.07, false) }; assertEquals(371.0, r.left(30.0)!!, 2.0)
+        repeat(20) { r.step(1.0, 0.13, true) }; assertEquals("hooked up: only the towing counts", 200.0, r.left(30.0)!!, 2.0); assertEquals(0.0, r.left(3.0)!!, 0.0)
+    }
+
+    @Test fun `phones hear about parking, locking and driving on`() {
+        assertEquals(Locks.State("locked", emptyList()), Locks.read(intArrayOf(0x82, 0)))
+        assertEquals(Locks.State("unlocked", listOf("both front doors", "rear door")), Locks.read(intArrayOf(0x81, 0x15)))
+        val r = ParkedRule(); val u = Locks.State("unlocked", emptyList()); val l = Locks.State("locked", emptyList()); val out = ArrayList<String>()
+        fun s(from: Int, to: Int, engine: Boolean, v: Double, k: Locks.State?) { for (i in from until to) r.step(i * 1000L, engine, v, k)?.let { out += "$i ${it.name}" } }
+        s(0, 5, false, 0.0, u); assertTrue("the unit starts in a parked car", out.isEmpty())
+        s(5, 20, true, 0.0, u); s(20, 60, true, 50.0, u); s(60, 80, false, 0.0, u); s(80, 81, false, 0.0, Locks.State("partly", emptyList())); s(81, 100, false, 0.0, l); s(100, 130, true, 30.0, u)
+        assertEquals(listOf("20 DRIVING", "63 PARKED", "83 PARKED", "100 DRIVING"), out)
+    }
+
+    @Test fun `score tells brisk from calm`() {
+        val calm = DriveScore(); val brisk = DriveScore()
+        for (i in 0 until 1200) { calm.step(1.0, 90.0, if (i % 60 < 5) 0.8 else 0.0, 1900.0, false, 0.8); brisk.step(1.0, 60.0, if (i % 150 < 3) 2.4 else if (i % 150 in 70..72) -2.4 else 0.0, 2300.0, false, if (i % 100 < 4) 3.0 else 0.0) }
+        assertEquals(100.0, calm.trip!!, 0.1); assertTrue("${brisk.trip}", brisk.trip!! in 40.0..85.0)
+    }
+
+    @Test fun `replay rows keep the place`() {
+        val r = CarHistory.Row(1000, 50.0, 1800.0, 20.0, 4.0, 90.0, 92.0, true, 97.0, "Comfort", 0.07, 22.0, 39.47012, -0.37654, 24.0, 0.31)
+        val b = CarHistory.parse(CarHistory.line(r))!!; assertEquals(39.47012, b.lat, 1e-9); assertEquals(-0.37654, b.lng, 1e-9); assertEquals(0.31, b.g, 1e-9)
+        assertTrue(CarHistory.parse(CarHistory.line(r.copy(lat = Double.NaN)))!!.lat.isNaN())
+        val a = CarHistory.replay((0 until 4000).map { r.copy(at = it * 5000L, g = if (it == 7) 0.9 else 0.1) } + r.copy(lat = Double.NaN)); assertTrue(a.length() in 1000..1500)
+        assertEquals("a short jolt isn't averaged away", 90, (0 until a.length()).maxOf { a.getJSONArray(it).getInt(6) }); assertEquals(39470120, a.getJSONArray(0).getInt(1))
+    }
+
     private val done = ArrayList<org.json.JSONObject>()
 }

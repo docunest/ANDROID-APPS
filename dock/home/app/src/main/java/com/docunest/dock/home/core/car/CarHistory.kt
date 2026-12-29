@@ -10,7 +10,9 @@ import java.util.Locale
 /** One line every 5 s while the engine runs, a file per day (about 150 KB for four hours). Never deleted by itself. */
 class CarHistory(private val dir: File) {
     data class Row(val at: Long, val speed: Double, val rpm: Double, val load: Double, val lph: Double, val coolant: Double, val oil: Double,
-                   val measured: Boolean, val score: Double, val mode: String, val km: Double, val kw: Double = 0.0)
+                   val measured: Boolean, val score: Double, val mode: String, val km: Double, val kw: Double = 0.0,
+                   /** Where, how high and the strongest force in these 5 s (g), for the replay; NaN = not known. */
+                   val lat: Double = Double.NaN, val lng: Double = Double.NaN, val alt: Double = Double.NaN, val g: Double = 0.0)
 
     private val day = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 
@@ -29,11 +31,21 @@ class CarHistory(private val dir: File) {
     companion object {
         const val STEP_S = 5.0
 
-        fun line(r: Row) = "%d,%.0f,%.0f,%.0f,%.2f,%.0f,%.0f,%d,%.0f,%s,%.3f,%.0f".format(Locale.US, r.at, r.speed, r.rpm, r.load, r.lph, r.coolant, r.oil, if (r.measured) 1 else 0, r.score, r.mode, r.km, r.kw)
+        fun line(r: Row) = "%d,%.0f,%.0f,%.0f,%.2f,%.0f,%.0f,%d,%.0f,%s,%.3f,%.0f".format(Locale.US, r.at, r.speed, r.rpm, r.load, r.lph, r.coolant, r.oil, if (r.measured) 1 else 0, r.score, r.mode, r.km, r.kw) +
+            (if (r.lat.isNaN()) "" else ",%.5f,%.5f,%s,%.2f".format(Locale.US, r.lat, r.lng, if (r.alt.isNaN()) "" else "%.0f".format(Locale.US, r.alt), r.g))
+
+        /** For the map: [s since the first, lat and lng in millionths, km/h, l/h, load %, force in hundredths of g, height]; at most [most] points, the strongest force of those joined. */
+        fun replay(rows: List<Row>, most: Int = 1500): JSONArray {
+            val l = rows.filter { !it.lat.isNaN() }; val per = maxOf(1, (l.size + most - 1) / most)
+            return JSONArray(l.chunked(per).map { c -> val r = c.first()
+                JSONArray(listOf((r.at - l.first().at) / 1000, Math.round(r.lat * 1e6), Math.round(r.lng * 1e6), Math.round(c.map { it.speed }.average()), Math.round(c.map { it.lph }.average() * 10) / 10.0,
+                    Math.round(c.map { it.load }.average()), Math.round(c.maxOf { it.g } * 100), if (r.alt.isNaN()) null else Math.round(r.alt))) })
+        }
 
         fun parse(s: String): Row? = runCatching {
             val p = s.split(',')
-            Row(p[0].toLong(), p[1].toDouble(), p[2].toDouble(), p[3].toDouble(), p[4].toDouble(), p[5].toDouble(), p[6].toDouble(), p[7] == "1", p[8].toDouble(), p[9], p[10].toDouble(), p.getOrNull(11)?.toDouble() ?: 0.0)
+            Row(p[0].toLong(), p[1].toDouble(), p[2].toDouble(), p[3].toDouble(), p[4].toDouble(), p[5].toDouble(), p[6].toDouble(), p[7] == "1", p[8].toDouble(), p[9], p[10].toDouble(), p.getOrNull(11)?.toDouble() ?: 0.0,
+                p.getOrNull(12)?.toDoubleOrNull() ?: Double.NaN, p.getOrNull(13)?.toDoubleOrNull() ?: Double.NaN, p.getOrNull(14)?.toDoubleOrNull() ?: Double.NaN, p.getOrNull(15)?.toDoubleOrNull() ?: 0.0)
         }.getOrNull()
 
         /** At most [most] points (averages), columns of numbers; a stop of more than a minute = a gap (null). */

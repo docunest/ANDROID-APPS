@@ -42,3 +42,15 @@ class TripLog(saved: String? = null) {
         }
     }
 }
+
+/** How far the tank really goes: litres per km of the last [OVER_KM] or so, not BMW's guess (owner, 2026-12-29). Hooking up starts anew. Pure. */
+class RangeLeft(var km: Double = 0.0, var l: Double = 0.0, var towing: Boolean = false) {
+    fun step(kmNow: Double, litres: Double, tow: Boolean) {
+        if (tow != towing) { towing = tow; km = 0.0; l = 0.0 }
+        val k = Math.exp(-kmNow / OVER_KM); km = km * k + kmNow; l = l * k + litres
+    }
+    val per100 get() = if (km < 3 || l <= 0) null else l / km * 100
+    /** Until [RESERVE_L] are left. */
+    fun left(tankL: Double?): Double? = per100?.let { p -> tankL?.let { maxOf(0.0, it - RESERVE_L) / p * 100 } }
+    companion object { const val OVER_KM = 40.0; const val RESERVE_L = 4.0 }
+}

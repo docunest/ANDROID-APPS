@@ -150,3 +150,16 @@ burns nothing); `core/CarPlan.kt` makes the three pages; in litres, and in euros
 - **Gear and revs, timer** (G-force tab): 0-50, 0-100, 80-120, braking 100-0 by the car's own speed (`1A1`), bests kept.
 - **Drives**: a report per drive (`trips.jsonl`; under 20 min off = the same drive) and the dashboard's messages (`5C0`, `dash-messages.jsonl`).
 - **Tyre pressure isn't sent here**: `31D` was `000000000000C0F0` in all 265 messages, `369` only a counter and a fixed state.
+
+## Replay, real range, score, parked car, lost link (owner, 2026-12-29)
+
+- **Replay** (Drives, "Map"): the 5-second history rows now carry position, height and the strongest force; the line is coloured by speed, fuel, load or
+  force, a tap shows everything. Only for drives from this version on. Positions stay on the unit.
+- **Range, real** (Engine tab): tank less 4 l over the litres per km of the last 40 km or so (`RangeLeft`); starts anew when the caravan goes on or off. A
+  card under 70 km.
+- **Driving score**: the first formula gave 100 to every recorded drive. Now over 1.2 m/s² pulling away, 1.5 braking, 2.0 sideways, 2,900 rpm: 84 and 86 for the
+  brisk recorded drives, 99 and 100 for the calm ones. Older rows keep their old scores.
+- **Refuels**: totals per month. The detector gave no false refuel on four recorded drives; a real one hasn't been seen yet.
+- **Parked car**: `ParkedCar` sends place, locks, open doors, tank and range to MapPal (`/api/dock/parked`) 3 s after the engine stops and at every change of the locks
+  while the unit lives. The phones read `/parked` with their MapPal login only.
+- **Lost link**: Waze didn't take it = sent once more by itself; only when that's lost too, Waze is restarted.

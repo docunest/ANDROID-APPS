@@ -845,6 +845,10 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
             if (!again) Thread {
                 if (DockLink.call(this@HomeActivity, "wazeSent", url)?.getString("verdict") == "STUCK") {
                     if (justSend) { HomeLog.add("NAV", "Waze didn't take $name, sent again by hand"); return@Thread }
+                    // The link once more by itself (owner, 2026-12-29: "resend a lost link"); only when that's lost too, Waze is restarted.
+                    HomeLog.add("NAV", "Waze didn't take $name: sending it again")
+                    toWaze(name, address, lat, lng, again = true, justSend = true)
+                    if (DockLink.call(this@HomeActivity, "wazeSent", url)?.getString("verdict") != "STUCK") return@Thread
                     HomeLog.add("NAV", "Waze didn't take $name: restarting it")
                     restartMap(LastLink.place(name, address, lat, lng))
                 }

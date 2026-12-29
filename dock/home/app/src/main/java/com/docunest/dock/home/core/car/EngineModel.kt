@@ -131,7 +131,10 @@ class Heat {
     }
 }
 
-/** 100 = calm. Hard pulls, hard braking, high revs (worse while cold) and long idling cost points; they come back over 5 minutes. */
+/**
+ * 100 = calm. Hard pulls, hard braking, fast bends, high revs (worse while cold) and long idling cost points; they come back over 4 minutes.
+ * Set on the drives of 27-29 December 2026: brisk ones on small roads came to 84 and 86, calm ones to 99 (the first formula gave 100 to all).
+ */
 class DriveScore {
     private var minus = 0.0
     private var idleS = 0.0
@@ -140,14 +143,16 @@ class DriveScore {
     val now get() = (100 - minus).coerceIn(0.0, 100.0)
     val trip get() = if (sumS < 60) null else sum / sumS
 
-    fun step(dt: Double, speedKmh: Double, accel: Double, rpm: Double, cold: Boolean) {
+    fun step(dt: Double, speedKmh: Double, accel: Double, rpm: Double, cold: Boolean, sideways: Double = 0.0) {
         idleS = if (speedKmh < 1 && rpm > 300) idleS + dt else 0.0
         var p = 0.0
-        if (accel > 2.0) p += (accel - 2.0) * 5
-        if (accel < -2.8) p += (-accel - 2.8) * 6
-        if (rpm > 3500) p += 1.0 else if (cold && rpm > 2700) p += 1.0
+        if (accel > 1.2) p += (accel - 1.2) * 2.5
+        if (accel < -1.5) p += (-accel - 1.5) * 2.5
+        if (accel < -2.8) p += (-accel - 2.8) * 4
+        if (abs(sideways) > 2.0) p += (abs(sideways) - 2.0) * 1.5
+        if (cold && rpm > 2700) p += 1.0 else if (rpm > 2900) p += 0.5
         if (idleS > 180) p += 0.15
-        minus = (minus * exp(-dt / 300) + p * dt).coerceIn(0.0, 100.0)
+        minus = (minus * exp(-dt / 240) + p * dt).coerceIn(0.0, 100.0)
         if (speedKmh > 3) { sum += now * dt; sumS += dt }
     }
 
