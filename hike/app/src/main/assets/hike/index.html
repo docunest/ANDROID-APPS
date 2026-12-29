@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="lt"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>Žygis</title><link rel="manifest" href="/hike/manifest.webmanifest"><link rel="apple-touch-icon" href="/hike/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="/hike/lib/maplibre-gl.css"><link rel="stylesheet" href="/hike/style.css"></head>
+<body>
+<div id="map"></div>
+<div id="top"><div id="chips"></div><div id="banner" hidden></div></div>
+<div id="side">
+  <button id="bLayers" aria-label="Sluoksniai">🗺️</button>
+  <button id="b3d" aria-label="3D">3D</button>
+  <button id="bRoute" aria-label="Visas maršrutas">🏁</button>
+  <button id="bMe" aria-label="Kur aš">🎯</button>
+</div>
+<div id="dock">
+  <button id="bFinds"><i>⭐</i><span id="nFinds">0/0</span></button>
+  <button id="bProfile"><i>⛰️</i><span>Aukštis</span></button>
+  <button id="bCam" aria-label="Fotoaparatas">📷</button>
+  <button id="bNature"><i>🦎</i><span>Gamta</span></button>
+  <button id="bMore"><i>☰</i><span>Daugiau</span></button>
+</div>
+<div id="sheet" hidden><button id="close" aria-label="Uždaryti">✕</button><div id="body"></div></div>
+<div id="pop" hidden></div>
+<script src="/hike/lib/maplibre-gl.js"></script><script src="/hike/geo.js"></script><script src="/hike/app.js"></script>
+</body></html>

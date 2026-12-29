@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.Hike" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:colorPrimary">#7A3FF0</item>
+        <item name="android:colorAccent">#7A3FF0</item>
+        <item name="android:windowBackground">@android:color/white</item>
+    </style>
+</resources>
