@@ -2,7 +2,7 @@
    with one on, it says what it is and asks first. Marks that would lie on each other become dots; a tap where several
    are close zooms in on them instead of guessing. */
 var Marks = (function () {
-  var all = [], on = [], last = '', tip = null, tipT = 0, asked = 0, gone = 0;
+  var all = [], camp = null, on = [], last = '', tip = null, tipT = 0, asked = 0, gone = 0;
   function el() { return $('travelMap'); }
   /** A route is on: Waze's, or our own navigation's. */
   function busy() { return !!(H.trip && H.trip.dest) || !!(H.nav && H.nav.on) || Date.now() - gone < 15000; } // Waze's new route takes some seconds to show up here
@@ -11,6 +11,7 @@ var Marks = (function () {
     if (json === last || json === 'null') return; last = json;
     try {
       var d = JSON.parse(json), rank = {}; (d.short || []).forEach(function (id, i) { rank[id] = i; });
+      var c0 = (d.places || []).filter(function (p) { return p.id === (d.short || [])[0]; })[0]; camp = c0 && c0.camp ? c0 : null;
       // The short list's order first (campsites, new ones, near ones), then the latest.
       all = (d.places || []).filter(function (p) { return p.lat != null && p.lng != null; }).sort(function (a, b) {
         var x = rank[a.id] == null ? 1e6 : rank[a.id], y = rank[b.id] == null ? 1e6 : rank[b.id]; return x - y || Math.max(b.opened, b.created) - Math.max(a.opened, a.created); });
@@ -61,5 +62,5 @@ var Marks = (function () {
   function hide() { clearTimeout(tipT); if (tip) tip.style.display = 'none'; }
   setTimeout(load, 3000);
   setInterval(function () { if (!S.page && !S.panel && Date.now() - asked > 25000) load(); }, 30000); // sent from a phone: here within half a minute
-  return { svg: svg, tap: tap, onData: onData, load: load, hide: hide };
+  return { svg: svg, tap: tap, onData: onData, load: load, hide: hide, camp: function () { return camp; }, go: go };
 })();

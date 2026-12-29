@@ -32,7 +32,7 @@ var Explore = (function () {
   var DISC = { parking: ['#1565E8', 'P'], toilets: ['#6B3FD4', 'WC'], fuel: ['#D9480F', ''], water: ['#0B7EA8', ''], rest: ['#7A4B24', ''], dump: ['#4B5A6B', ''], pastry: ['#C2447F', ''], ice_cream: ['#C2447F', ''], fastfood: ['#C77700', ''], grocery: ['#1E7F4D', ''], small_shop: ['#1E7F4D', ''], bazaar: ['#B3212D', '中'], mall: ['#4350B8', ''] };
   function disc(p) { return DISC[p.kind] || ['#26323F', '']; }
   function badge(p) { var l = logo(p); return l ? '<img class="exlogo" src="' + l + '" alt="">' : '<span class="ic disc" style="background:' + disc(p)[0] + '">' + (disc(p)[1] || icon(p)) + '</span>'; }
-  var tab = 'pit', kind = {}, D = null, sel = null, week = false, more = {}, V = null, marks = [], google = false, asked = 0, last = '', area = '', areaT = 0;
+  var lay = 'peek', tab = 'pit', kind = {}, D = null, sel = null, week = false, more = {}, V = null, marks = [], google = false, asked = 0, last = '', area = '', areaT = 0;
 
   function load() { asked = Date.now(); if (Host && Host.exploreLoad) Host.exploreLoad(tab, kind[tab] || '', area); }
   /** The map was moved: list what's on it now (owner: scrolling to Málaga lists Málaga's shops). */
@@ -67,13 +67,25 @@ var Explore = (function () {
   }
   /** Is a folded group open? Untouched: only when there's nothing better to show (at night: what opens when). */
   function folded(k) { if (k === 1 && more[1] == null && (tab === 'snack' || tab === 'shopping')) return false; return more[k] == null ? !(D && !D.list.some(function (p) { return p.group === 0 && D.doubled === 0; }) && k !== 2 && tab !== 'pit') : !more[k]; }
-  function head() {
+  /** What the list covers, in a few words. */
+  function note() {
     var s = D.area ? 'On the map · ' + Math.round(D.reachKm) + ' km around its middle' : tab === 'explore' ? (D.centerName ? 'Around ' + esc(D.centerName) : 'Around you') + ' · about 1 h'
       : (D.route ? 'On your way' : 'Around you') + (D.doubled && !D.list.some(function (p) { return p.group === 0; }) ? '' : ' · ' + (D.doubled ? 'nothing closer, so ' : '') + Math.round(D.reachKm) + ' km');
-    return '<div class="exchips">' + CHIPS[tab].map(function (c) { return '<button class="chip' + ((kind[tab] || '') === c[0] ? ' sel' : '') + '" data-ek="' + c[0] + '" aria-label="' + (WORD[c[0]] || 'All') + '">' + c[1] + '</button>'; }).join('') + '</div><span class="exnote">' + s + '</span>';
+    return s;
+  }
+  /** The kind filter: floats over the map, always in reach (owner, 2026-12-29). */
+  function chips() { return CHIPS[tab].map(function (c) { return '<button class="chip' + ((kind[tab] || '') === c[0] ? ' sel' : '') + '" data-ek="' + c[0] + '" aria-label="' + (WORD[c[0]] || 'All') + '">' + c[1] + '</button>'; }).join(''); }
+  function count() { return D ? D.list.filter(function (p) { return p.group === 0 || (tab === 'explore' && p.group === 1); }).length : 0; }
+  /** The map's foot: the two best, and the way to the whole list. */
+  function peek() {
+    if (!D) return '<div class="expk"><span class="exnote">' + (H.pos ? 'Looking…' : 'Waiting for the car\'s position…') + '</span></div>';
+    var use = D.list.filter(function (p) { return p.group === 0; }); if (!use.length) use = D.list.filter(function (p) { return p.group === 1; });
+    var n = wide() > 1 ? 3 : 2;
+    return '<div class="expk"><span class="exnote ell">' + note() + '</span><button class="chip" data-lay="list">☰ List (' + D.list.length + ')</button><button class="chip exsq" data-lay="map" aria-label="Map only">▾</button></div>' +
+      (use.length ? use.slice(0, n).map(row).join('') : '<span class="exnone">Nothing open here. Open the list for what opens later.</span>');
   }
   function list() {
-    var g = [[], [], [], []], s = head(); D.list.forEach(function (p) { g[p.group].push(p); });
+    var g = [[], [], [], []], s = '<div class="expk"><span class="exnote ell">' + note() + '</span><button class="chip" data-lay="peek">▾ Map</button></div>'; D.list.forEach(function (p) { g[p.group].push(p); });
     if (!D.packs) { Panels.askPacks(); s += Panels.packsView(); }
     else if (D.old && (!D.here || D.old.split(',').indexOf(D.here) >= 0) && (tab === 'snack' || tab === 'shopping')) { Panels.askPacks(); s += oldView(); }
     if (tab === 'explore') {
@@ -125,12 +137,17 @@ var Explore = (function () {
     else { if (c) pts.push([c[0], c[1]]); (D.line || []).forEach(function (q) { pts.push(q); }); var use = D.list.filter(function (p) { return p.group === 0; }); if (!use.length) use = D.list.filter(function (p) { return p.group !== 2; });
       use.slice().sort(function (a, b) { return a.km - b.km; }).slice(0, D.line ? 4 : 12).forEach(function (p) { pts.push([p.lat, p.lng]); }); }
     if (!pts.length) return null;
-    return Panels.fitView(pts, el.clientWidth, el.clientHeight, 40, 60, sel ? 150 : 40, 15);
+    return Panels.fitView(pts, el.clientWidth, el.clientHeight, 40, 80, sel ? 150 : lay === 'peek' ? peekH() + 20 : 40, 15);
+  }
+  function peekH() { var k = $('exPeek'); return k && k.offsetHeight ? k.offsetHeight : 200;
   }
   function draw() {
     var el = $('exMap'); if (!el || !D || !el.clientWidth) return;
     if (!V) V = view(); if (!V) return;
     var m = drawTiles(el, V.z, V.cx, V.cy), s = '', top = '', w = el.clientWidth, h = el.clientHeight; marks = [];
+    var R0 = window.route || [];
+    if (R0.length > 1) s += '<path d="' + R0.map(function (q, i) { var x = m.p(q[0], q[1]); return (i ? 'L' : 'M') + x[0].toFixed(1) + ' ' + x[1].toFixed(1); }).join('') + '" fill="none" stroke="#2E8BFF" stroke-opacity="0.55" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"></path>';
+    var dst = H.trip && H.trip.dest; if (dst && dst.lat != null) { var dq = m.p(dst.lat, dst.lng); s += '<g transform="translate(' + dq[0].toFixed(1) + ' ' + dq[1].toFixed(1) + ')"><circle r="13" fill="#FFFFFF" stroke="#04060A" stroke-width="3"></circle><text y="7" font-size="18" text-anchor="middle">🏁</text></g>'; }
     if (D.line) s += '<path d="' + D.line.map(function (q, i) { var x = m.p(q[0], q[1]); return (i ? 'L' : 'M') + x[0].toFixed(1) + ' ' + x[1].toFixed(1); }).join('') + '" fill="none" stroke="#2E8BFF" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" opacity="0.85"></path>';
     // Chains first (their logo, big), then the rest smaller; folded-away and crowded ones only as dots.
     var taken = [], show = D.list.map(function (p) { return { p: p, l: logo(p) }; });
@@ -162,6 +179,8 @@ var Explore = (function () {
     var x = lon2x(p.lng, V.z), y = lat2y(p.lat, V.z), dy = y - V.cy + m.clientHeight / 2;
     if (Math.abs(x - V.cx) > m.clientWidth / 2 - 50 || dy < 50 || dy > m.clientHeight - 170) { V = { z: V.z, cx: x, cy: y + 60 }; draw(); }
   }
+  /** peek = map with the best two at its foot · list = the whole list beside or under the map · map = the map alone. */
+  function setLay(l) { if (l === lay) return; lay = l; if (!area) V = null; renderPanel(); }
   function setTab(t) { tab = t; D = null; sel = null; week = false; more = {}; if (!area) V = null; google = false; last = ''; renderPanel(); load(); }
 
   function tabs() {
@@ -178,25 +197,29 @@ var Explore = (function () {
 
   PANELS.Explore = {
     title: ' ',
-    enter: function () { home(); tab = 'pit'; kind = {}; D = null; sel = null; more = {}; V = null; google = false; last = ''; $('second').classList.add('exmode'); load(); },
+    enter: function () { home(); lay = 'peek'; tab = 'pit'; kind = {}; D = null; sel = null; more = {}; V = null; google = false; last = ''; $('second').classList.add('exmode'); load(); },
     leave: function () { $('second').classList.remove('exmode'); Panels.gHide(); google = false; },
     render: function (body) {
       var n = wide(), p = sel && find(sel); if (sel && D && !p) sel = null; tabs();
       if (!$('exList') || body.getAttribute('data-n') !== '' + n) {
         body.setAttribute('data-n', n);
-        body.innerHTML = '<div class="exwrap c' + n + '"><div id="exList" class="exlist scrolly"></div><div class="exmap"><div id="exMap" class="osm"></div><button class="chip bmfit" data-fit="1">Around me</button><div id="exSel" class="exsel"></div></div><div id="exG" class="exg"></div></div>';
-        mapGestures($('exMap'), function () { return V; }, function (v) { V = v; draw(); look(); }, 5, 18, { free: true, tap: function (x, y) {
+        body.innerHTML = '<div id="exWrap" class="exwrap c' + n + '"><div id="exList" class="exlist scrolly"></div><div class="exmap"><div id="exMap" class="osm"></div>' +
+          '<div id="exChips" class="exchips exfloat"></div><button class="chip bmfit" data-fit="1">Around me</button><button class="chip exmaponly" data-lay="peek">☰</button><div id="exPeek" class="expeek"></div><div id="exSel" class="exsel"></div></div><div id="exG" class="exg"></div></div>';
+        mapGestures($('exMap'), function () { return V; }, function (v) { V = v; if (lay === 'list' && wide() === 1) setLay('peek'); draw(); look(); }, 5, 18, { free: true, tap: function (x, y) {
           var best = null, bd = 46; marks.forEach(function (k) { var d = Math.sqrt((k.x - x) * (k.x - x) + (k.y - y) * (k.y - y)) + (k.small ? 12 : 0); if (d < bd) { bd = d; best = k; } }); if (best) choose(best.id);
         } });
       }
-      $('exG').style.display = n === 3 && p ? 'block' : 'none'; $('exList').style.display = p ? 'none' : ''; $('exSel').style.display = p ? '' : 'none'; $('exSel').innerHTML = p ? bar(p) : '';
-      $('exMap').parentNode.classList.toggle('full', !!p);
-      $('exList').innerHTML = !H.pos && !D ? '<div class="empty">Waiting for the car\'s position…</div>' : D === null ? '<div class="empty">Looking…</div>' : list();
+      var L = p ? 'sel' : lay, W = $('exWrap'); ['peek', 'list', 'map', 'sel'].forEach(function (k) { W.classList.toggle('lay-' + k, k === L); });
+      $('exG').style.display = n === 3 && p ? 'block' : 'none'; $('exSel').innerHTML = p ? bar(p) : '';
+      var ch = chips(); if ($('exChips').getAttribute('data-h') !== ch + tab) { $('exChips').setAttribute('data-h', ch + tab); $('exChips').innerHTML = ch; }
+      if (L === 'peek') { $('exPeek').innerHTML = peek(); fixGaps($('exPeek')); }
+      if (L === 'list') $('exList').innerHTML = !H.pos && !D ? '<div class="empty">Waiting for the car\'s position…</div>' : D === null ? '<div class="empty">Looking…</div>' : list();
       draw(); gmap();
     },
     onClick: function (e) {
       var q = function (a) { var b = e.target.closest('[data-' + a + ']'); return b && b.getAttribute('data-' + a); }, x;
-      if (q('fit')) { home(); last = ''; draw(); load(); }
+      if ((x = q('lay'))) setLay(lay === 'map' && x === 'peek' ? 'peek' : x);
+      else if (q('fit')) { home(); last = ''; draw(); load(); }
       else if (q('back')) choose(null);
       else if (q('go')) { var p = find(sel); if (p && Host) { Host.navigate(p.title, p.addr || '', p.lat, p.lng); closePanel(); } }
       else if (q('week')) { week = !week; renderPanel(); }

@@ -248,6 +248,11 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .bm .km{flex:none;font-family:'Barlow Condensed',sans-serif;font-size:40px;font-weight:600;text-align:right}
 .bm .km small{font-size:24px;color:#8D9AAB}
 .bm.camp{border-color:rgba(61,220,151,0.5)}
+.bmcamp{flex:none;display:flex;flex-direction:column;gap:10px;padding:12px;margin-bottom:10px;border-radius:22px;background:rgba(61,220,151,0.10);border:2px solid rgba(61,220,151,0.55)}
+.bmcamp .bm{background:#0B1712;border-color:#3DDC97}
+.bmhd{flex:none;display:block;font-size:20px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;color:#8D9AAB;padding:4px 6px 0}
+.bmcamp .bmhd{color:#3DDC97}
+.bmhd small{font-size:18px;font-weight:500;letter-spacing:0;text-transform:none;color:#8D9AAB}
 .bm.new{border-color:#2E8BFF}
 .bm.held{border-color:#FFFFFF;background:rgba(46,139,255,0.25)}
 .bmmore{align-self:center;height:72px;font-size:26px;padding:0 44px;border-radius:36px}
@@ -298,18 +303,35 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 .clockbtn.armed{color:#F2C46B}
 
 /* Explore (explore.js): list | map | Google Maps, by how much room Waze leaves */
-.exwrap{position:absolute;left:0;top:0;right:0;bottom:0;display:flex;gap:14px}
-.exwrap.c1{flex-direction:column-reverse;gap:0}
-.c1 .exmap{margin-bottom:12px}
-.exlist{display:flex;flex-direction:column;gap:10px;min-width:0;min-height:0;overflow-y:auto}
-.c1 .exlist{flex:1}
-.c2 .exlist{flex:0 0 50%}
-.c3 .exlist{flex:0 0 38%}
-.exmap{position:relative;border-radius:18px;overflow:hidden;min-width:0}
-.c1 .exmap{flex:0 0 42%}
-.exwrap .exmap.full{flex:1;margin:0}
-.c2 .exmap,.c3 .exmap{flex:1}
+/* Map first (owner, 2026-12-29: "the list left the map too small, I couldn't see the route"). Layouts (explore.js lay):
+   peek = map + the best two at its foot · list = the list beside (wide) or under (narrow) the map · map = map alone · sel = one place. */
+.exwrap{position:absolute;left:0;top:0;right:0;bottom:0;display:flex;gap:12px}
+.exwrap.c1{flex-direction:column-reverse;gap:10px}
+.exlist{display:none;flex-direction:column;gap:10px;min-width:0;min-height:0;overflow-y:auto}
+.exwrap.lay-list .exlist{display:flex}
+.c1.lay-list .exlist{flex:0 0 56%}
+.c2.lay-list .exlist{flex:0 0 46%}
+.c3.lay-list .exlist{flex:0 0 36%}
+.exmap{position:relative;flex:1;border-radius:18px;overflow:hidden;min-width:0;min-height:0}
 .exmap .osm{position:absolute;left:0;top:0;width:100%;height:100%}
+.exfloat{position:absolute;left:10px;top:10px;right:190px;z-index:2}
+.exfloat .chip{background:rgba(6,10,16,0.88)}
+.exfloat .chip.sel{background:#2E8BFF;border-color:#2E8BFF;color:#FFFFFF}
+.exmap .bmfit{z-index:2}
+.expeek{display:none;position:absolute;left:10px;right:10px;bottom:10px;z-index:2;flex-direction:column;gap:8px;padding:10px;border-radius:18px;background:rgba(6,10,16,0.93);border:1px solid rgba(255,255,255,0.16)}
+.lay-peek .expeek{display:flex}
+.expeek .bm{min-height:84px;padding:6px 14px}
+.expeek .bm .t{font-size:27px}.expeek .bm .c{font-size:21px}.expeek .bm .km{font-size:32px}
+.c2 .expeek,.c3 .expeek{flex-direction:row;flex-wrap:wrap}
+.c2 .expeek .expk,.c3 .expeek .expk{flex:1 0 100%}
+.c2 .expeek .bm,.c3 .expeek .bm{flex:1 1 0;min-width:0}
+.expk{flex:none;display:flex;align-items:center;gap:10px}
+.expk .exnote{flex:1;min-width:0}
+.expk .chip{flex:none;height:56px;font-size:22px}
+.exlist .expk{position:sticky;top:0;z-index:1;background:#0B1017;padding-bottom:4px}
+.exmaponly{display:none;position:absolute;left:10px;bottom:10px;z-index:2;height:64px;width:64px;padding:0;justify-content:center;font-size:28px;background:rgba(6,10,16,0.88)}
+.lay-map .exmaponly{display:flex}
+.lay-sel .exfloat{display:none}
 .exg{flex:0 0 38%;border-radius:18px;background:#09101A}
 .exchips{flex:none;display:flex;gap:8px}
 .exchips .chip{flex:1;min-width:0;padding:0;justify-content:center;font-size:26px;height:60px}

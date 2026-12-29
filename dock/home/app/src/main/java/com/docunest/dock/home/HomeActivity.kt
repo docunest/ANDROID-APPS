@@ -729,6 +729,8 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
             io.post { DockLink.call(this@HomeActivity, if (which == "gps") "fixGps" else "fixWifi") }
         }
 
+        @JavascriptInterface fun toast(text: String) { main.post { android.widget.Toast.makeText(this@HomeActivity, text.take(160), android.widget.Toast.LENGTH_LONG).show() } }
+
         @JavascriptInterface fun openDoctor(which: String) { io.post { DockLink.call(this@HomeActivity, "openDoctor", which) } }
 
         /** Back to the old Dock (v1). */

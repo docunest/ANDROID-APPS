@@ -32,9 +32,9 @@ class PlacesTest {
         assertNull(BookmarkList.campHere(listOf(pino), torrox.first + 0.1, torrox.second))
     }
 
-    @Test fun otherPlacesNearOrRecentNewestUnopenedFirst() {
+    @Test fun otherPlacesNearOrRecentNewestFirst() {
         assertEquals(
-            listOf("new", "near", "far-recent"),
+            listOf("new", "far-recent", "near"),
             short(p("far-recent", 900.0, 100, usedH = 99), p("near", 5.0, 900, usedH = 800), p("new", 30.0, 2), p("gone", 250.0, 200, usedH = 190)),
         )
     }

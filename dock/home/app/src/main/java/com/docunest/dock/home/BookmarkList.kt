@@ -6,7 +6,7 @@ import org.json.JSONObject
 /**
  * Bookmarks (owner, 2026-12-22): readable from the driver's seat, and only what still matters.
  *  - the campsite used last, always first; a second one only if it was sent in the last 24 h;
- *  - other places: within 200 km, or sent in the last 7 days — new ones first, then the nearest;
+ *  - other places: within 200 km, or sent in the last 7 days — newest first: by when it was sent or last driven to (owner, 2026-12-29);
  *  - everything else behind "More". Sent videos and web pages are never places.
  * Pure rules, tested without a device.
  */
@@ -52,9 +52,8 @@ object BookmarkList {
         val last = camps.filter { used(it) > 0 }.maxByOrNull { used(it) } ?: camps.maxByOrNull { it.created }
         val next = camps.filter { it !== last && now - it.created < CAMP_NEW_MS }.maxByOrNull { it.created }
         val others = places.filter { p -> !p.camp && (now - p.created < RECENT_MS || (dist(p) ?: Double.MAX_VALUE) <= NEAR_M) }
-        val fresh = others.filter { it.opened == 0L && now - it.created < CAMP_NEW_MS }.sortedByDescending { it.created }
-        val rest = (others - fresh.toSet()).sortedBy { dist(it) ?: Double.MAX_VALUE }
-        return (listOfNotNull(last, next) + fresh + rest).map { it.id }
+        val recent = others.sortedByDescending { maxOf(it.created, it.opened) }
+        return (listOfNotNull(last, next) + recent).map { it.id }
     }
 
     /** The campsite the car stands in now, if any. */

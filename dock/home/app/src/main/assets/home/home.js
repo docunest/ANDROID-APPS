@@ -109,6 +109,9 @@ function buildRail() {
 var longPress = null, longFired = false;
 $('rail').addEventListener('pointerdown', function (e) {
   longFired = false; // also for the other buttons: the first tap after the Home menu was swallowed (2026-12-22)
+  if (e.target.closest('[data-rail="Bookmarks"]')) { // hold: drive to the campsite (owner, 2026-12-29)
+    longPress = setTimeout(function () { longFired = true; Panels.toCamp(); }, 800); return;
+  }
   var b = e.target.closest('[data-rail="Home"]'); if (!b) return;
   longPress = setTimeout(function () { longFired = true; HomeMenu.show(); }, 800);
 });

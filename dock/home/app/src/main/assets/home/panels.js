@@ -81,8 +81,12 @@ var Panels = (function () {
         $('bmQ').addEventListener('input', function () { bmQ = this.value; BV.v = null; bmFill(); });
         bmMapStart(); bmFill(); return;
       }
-      var l = bmList();
-      body.innerHTML = bmWrap((bmRows(l) || wait('Nothing near or new. Share a place from the phone to MapPal.')) + '<button class="chip bmmore" data-more="1">More</button>');
+      // The campsite(s) on top in their own block, then everything else newest first (owner, 2026-12-29).
+      var l = bmList(), k = 0; while (k < l.length && l[k].camp) k++;
+      var camps = l.slice(0, k), rest = l.slice(k);
+      body.innerHTML = bmWrap((camps.length ? '<div class="bmcamp"><span class="bmhd">⛺ Campsite <small>· hold Bookmarks in the menu to go</small></span>' + bmRows(camps) + '</div>' : '') +
+        (rest.length ? '<span class="bmhd">Newest first</span>' + bmRows(rest) : camps.length ? '' : wait('Nothing near or new. Share a place from the phone to MapPal.')) +
+        '<button class="chip bmmore" data-more="1">More</button>');
       bmMapStart(); bmPull(bmScroller());
     },
     onClick: function (e) {
@@ -605,6 +609,14 @@ var Panels = (function () {
 
   return {
     bmIcon: bmIcon, where: where,
+    /** Hold Bookmarks in the menu: drive to the campsite (the one on top of Bookmarks). */
+    toCamp: function () {
+      var d = data.bookmarks, p = d && d.places && (d.places.filter(function (x) { return x.id === (d.short || [])[0]; })[0]);
+      if (!(p && p.camp)) p = window.Marks && Marks.camp();
+      if (!p) { if (Host && Host.toast) Host.toast('No campsite saved yet: mark one ⛺ in Bookmarks'); return; }
+      if (S.panel) closePanel();
+      if (window.Marks) Marks.go(p); else bmGo(p);
+    },
     placeOpen: function () { return !!PV.p; },
     sentLinks: sentLinks, fitView: fitView, packsView: packsView, askPacks: askPacks, packs: function () { return packs; },
     packsInstall: function (cc) { Host.dockDo('packsInstall' + (cc ? ':' + cc : '')); packs = null; packsAsked = 0; askPacks(); },
