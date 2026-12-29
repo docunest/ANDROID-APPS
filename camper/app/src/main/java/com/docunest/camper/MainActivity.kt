@@ -29,6 +29,7 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Pause.on(this)) { Pause.openHike(this); finish(); return }
         CamperService.start(this)
         // Bluetooth scan for the diesel heater needs location on Android 11 (granted over adb on the Z1 anyway)
         val perms = if (Build.VERSION.SDK_INT >= 31) arrayOf("android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT")
@@ -60,6 +61,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (Pause.on(this)) { finish(); return }
         hideBars()
         // Android 11 opens the microphone only for a service started from the foreground: restart it from here.
         CamperService.start(this)

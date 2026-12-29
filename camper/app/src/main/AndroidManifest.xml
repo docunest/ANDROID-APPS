@@ -32,6 +32,10 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
+    <!-- Hike (docunest/hike) borrows the Z1 for a walk: only an app signed with our key may end the pause or hand over its update. -->
+    <permission android:name="com.docunest.camper.permission.PAUSE" android:protectionLevel="signature" />
+    <queries><package android:name="com.docunest.hike" /></queries>
+
     <application
         android:allowBackup="false"
         android:label="@string/app_name"
@@ -70,6 +74,14 @@
 
         <receiver
             android:name=".UpdateReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".PauseReceiver"
+            android:exported="true"
+            android:permission="com.docunest.camper.permission.PAUSE" />
+        <receiver
+            android:name=".HikeInstalled"
             android:exported="false" />
 
         <receiver

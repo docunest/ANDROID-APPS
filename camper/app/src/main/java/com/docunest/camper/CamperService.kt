@@ -27,6 +27,7 @@ class CamperService : Service() {
         @Volatile var security: com.docunest.camper.security.Security? = null
 
         fun start(ctx: Context) {
+            if (Pause.on(ctx)) return
             val i = Intent(ctx, CamperService::class.java)
             if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
         }

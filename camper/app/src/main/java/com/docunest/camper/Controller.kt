@@ -86,6 +86,7 @@ interface Plugin {
 }
 
 class Controller(private val ctx: Context) {
+    val appContext: Context get() = ctx.applicationContext
     /** More devices (camera & away mode); shown, set and commanded like the built-in ones. */
     val plugins = java.util.concurrent.CopyOnWriteArrayList<Plugin>()
     companion object {

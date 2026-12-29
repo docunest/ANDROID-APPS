@@ -106,6 +106,12 @@ Every push to `camper/` runs the protocol tests and builds; pushes to `main` pub
 The signing key `camper.keystore` is committed on purpose, so builds install over each other.
 Locally: `./gradlew testDebugUnitTest assembleRelease`.
 
+## Pause for a hike (`Pause.kt`)
+
+`POST /api/pause` hands the Z1 to the hike app (`../hike`): this app stops everything (control, dictaphone, camera,
+Bluetooth) and the hike app becomes the home screen, also after a restart. Refused while the diesel heater runs. It ends from
+the hike app's button, or by itself when the hike app is uninstalled. As device owner this app also installs the hike app's updates.
+
 ## Self-update
 
 The app checks GitHub releases (`camper-vN`, from `main` only) 2 minutes after start and then every 6 h; *App vX · check*

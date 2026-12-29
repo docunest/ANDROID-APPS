@@ -25,6 +25,7 @@ import java.util.concurrent.Executors
  *   POST /api/dictaphone/voices    -> {"action":"enroll"|"cancel"|"remove", "name"}: family voices
  *   POST /api/dictaphone/keep      -> {"id":"_maybe/<date>/<time>"}: keep an other-voice recording
  *   GET|POST /api/update           -> app version / check for a new release now (Updater.kt)
+ *   POST /api/pause                -> hand the Z1 to the hike app (Pause.kt); refused while the diesel heater runs
  *   /api/dictaphone/v1/...         -> REST API for the Mac (dictaphone/Api.kt)
  *   GET  /dictaphone/<date>/<file> -> a recording's .m4a (with Range, for seeking), .txt or .json
  * Serves the Z1's own kiosk (127.0.0.1) and phones on the camper Wi-Fi.
@@ -139,6 +140,10 @@ class HttpServer(private val assets: AssetManager, private val controller: Contr
                 path == "/api/update" -> {
                     if (method == "POST") Updater.checkSoon()
                     send(out, 200, "application/json", Updater.json().toString().toByteArray())
+                }
+                method == "POST" && path == "/api/pause" -> {
+                    val r = Pause.start(controller.appContext, controller.heater.status?.running == true)
+                    send(out, 200, "application/json", (if (r == null) JSONObject().put("ok", true) else JSONObject().put("ok", false).put("error", r)).toString().toByteArray())
                 }
                 method == "GET" && path == "/api/dictaphone" -> send(out, 200, "application/json", (dictaphone?.let {
                     val st = if (rawPath.contains("list=1")) it.status().put("recordings", it.recordings()) else it.status()

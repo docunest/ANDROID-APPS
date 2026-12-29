@@ -11,6 +11,8 @@ One folder per app; each has its own README (and rules where needed):
   Samsung Tizen. Its backend is `apps/api` in `docunest/monorepo`. See `reelbox/README.md`.
 - `camper/`: camper Z1 wall screen (climate, diesel heater, Victron). Backend `/api/camper/*` in
   MapPal. See `camper/README.md`.
+- `hike/`: Žygis, the Z1 as a kid's offline trail map (owner-approved second app on the Z1, pauses `camper/`).
+  Page and API in MapPal (`public/hike`, `domains/hike`). See `hike/README.md`.
 - `ponas/`: kid-tablet launcher plus HTML/JS games. **Before touching anything in `ponas/`,
   read `ponas/CLAUDE.md`.** To add or change a game, use the `ponas-game` skill
   (`.claude/skills/ponas-game/`). Game changes only touch `ponas/games/<id>/` and never need a
