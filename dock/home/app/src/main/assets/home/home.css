@@ -90,6 +90,18 @@ body.keys :focus{box-shadow:0 0 0 4px #2E8BFF !important}
 @keyframes eq{0%{transform:scaleY(.18)}45%{transform:scaleY(.7)}100%{transform:scaleY(1)}}
 .rbtn{flex:1;height:78px;border-radius:22px 22px 0 0;border:2px solid rgba(255,255,255,0.16);border-bottom:none;background:linear-gradient(0deg,rgba(255,255,255,0.13),rgba(255,255,255,0.03) 75%);display:flex;align-items:center;justify-content:center}
 .rbtn.play{color:#FFFFFF;background:linear-gradient(0deg,rgba(46,139,255,0.95),rgba(46,139,255,0.35) 85%);border-color:#2E8BFF;box-shadow:0 0 24px rgba(46,139,255,0.35)}
+.rbtn.play.wait{color:#1B1405;background:linear-gradient(0deg,rgba(242,196,107,0.95),rgba(242,196,107,0.4) 85%);border-color:#F2C46B;box-shadow:none}
+/* Radio page: the list, and under it the main view's own player bar (the same element), with room for a second line. */
+.page.rpage{height:100%;display:flex;flex-direction:column}
+#rList{flex:1;min-height:0;box-sizing:border-box;padding:12px 12px 0;display:flex;flex-direction:column}
+#rSecs .sect{flex:1 1 auto;padding:0 4px}#rSecs .chip{padding:0 16px}
+#rRows{flex:1;min-height:0;margin-top:10px}
+.rpage .radio{flex:none;margin-top:8px}
+.rpage .radiotop{height:62px}.rpage .radiotop .ell>span{display:block;overflow:hidden;text-overflow:ellipsis;line-height:30px}.rpage .rgo{display:none}
+.rst{width:44px;height:44px;flex:none;border-radius:22px;margin-left:12px;display:flex;align-items:center;justify-content:center;color:#8D9AAB;border:2px solid rgba(255,255,255,0.14)}
+.row>.rst+.main{padding-left:0}.rrow{display:flex;align-items:center;flex:1;min-width:0;border:none;background:transparent;padding:0;text-align:left;min-height:72px}
+.rrow>.tx{flex:1;min-width:0;padding-left:14px;display:flex;flex-direction:column}
+.row.on .rst{color:#FFFFFF;background:#2E8BFF;border-color:#2E8BFF}
 .rbtn.rec{border-color:rgba(255,107,107,0.6);background:rgba(255,107,107,0.12)}
 .travel{position:relative;overflow:hidden;min-height:0}
 .osm{position:relative;overflow:hidden;background:#09101A;touch-action:none}

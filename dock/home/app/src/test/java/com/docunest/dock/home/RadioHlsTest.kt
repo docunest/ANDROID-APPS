@@ -104,4 +104,15 @@ class RadioHlsTest {
         r.start(); Thread.sleep(15_000); r.stop(); out.close()
         println("LIVE ${b.written} bytes ${r.contentType} ${r.bitrate} $says")
     }
+
+    @Test fun saysWhyItIsSilent() {
+        fun t(s: RadioStatus.S, why: String = "", fails: Int = 1, wait: Long = 0, bad: String? = null) = RadioStatus.text(s, bad, fails, why, wait)
+        assertEquals("Connecting…", t(RadioStatus.S.CONNECTING)); assertEquals("Connecting… 5 s", t(RadioStatus.S.CONNECTING, wait = 5))
+        assertEquals("The station's link is dead (HTTP 404). Trying again (2)", t(RadioStatus.S.RETRYING, "IOException: HTTP 404", 2))
+        assertEquals("The station doesn't answer. Trying again (1)", t(RadioStatus.S.RETRYING, "SocketTimeoutException: timeout"))
+        assertTrue("sends no sound yet (12 s)" in t(RadioStatus.S.BUFFERING, wait = 12)); assertTrue(t(RadioStatus.S.NO_INTERNET).startsWith("No internet"))
+        assertEquals("Can't play: this station only sends video", t(RadioStatus.S.UNPLAYABLE, bad = "This station only sends video"))
+        assertTrue(RadioStatus.dead("IOException: HTTP 404", 3)); assertFalse(RadioStatus.dead("IOException: HTTP 404", 2))
+        assertFalse("passes by itself", RadioStatus.dead("IOException: HTTP 429", 9)); assertFalse(RadioStatus.dead("IOException: HTTP 503", 9)); assertFalse(RadioStatus.dead("SocketTimeoutException", 9))
+    }
 }

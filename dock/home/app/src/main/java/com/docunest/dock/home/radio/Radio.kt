@@ -117,6 +117,8 @@ object Radio {
     /** The player really moves on: sound goes out of the unit (the volume may still be down). */
     @Volatile private var sounding = false
     @Volatile private var internet = true
+    /** The Wi-Fi doctor's own measurement: Android keeps saying "internet" for a while on a hotspot without signal. Null = not known. */
+    @Volatile var netSays: Boolean? = null
     /** This play already told the unit that music comes from Android. */
     @Volatile private var sourceTold = false
     private var lastPos = -1; private var movedAt = 0L
@@ -466,6 +468,7 @@ object Radio {
                 if (live === l) {
                     if (!on) { fails++; if (why != streamWhy) HomeLog.add("RADIO", "${s.name}: $why") } else if (l.buffer.written > 32 * 1024) fails = 0
                     streamOnline = on; streamWhy = why
+                    if (!on && internet && netSays != false && RadioStatus.dead(why, fails)) io.post { if (live === l && playing) cantPlay(s, url, RadioStatus.reason(why)) }
                     // The better stream doesn't answer right at the start: back to the listed one.
                     if (!on && liveAlt.isNotBlank() && liveUrl == url && System.currentTimeMillis() - stationStartedAt < 15_000) io.post { fallBack(s, url, why, forGood = why.contains("HTTP 4")) }
                 }
@@ -761,12 +764,15 @@ object Radio {
 
     // ---------------- State for the page ----------------
 
-    private fun status() = RadioStatus.of(playing, mode == "offline", sounding, unplayable, internet, streamOnline, fails)
+    private fun status() = RadioStatus.of(playing, mode == "offline", sounding, unplayable, internet && netSays != false, streamOnline, fails)
+
+    /** Seconds without sound since play was pressed or the sound stopped. */
+    private fun silentS() = if (!playing || sounding) 0L else (System.currentTimeMillis() - maxOf(stationStartedAt, movedAt)).coerceAtLeast(0) / 1000
 
     /** What really comes in, measured; else what the directory or the station says. */
     private fun realBr(): Int = livePlayer?.kbps?.takeIf { it > 0 } ?: liveBr.takeIf { it > 0 } ?: reader?.bitrate ?: 0
 
-    fun state(): JSONObject = JSONObject().also { o -> val s = status(); o.put("status", s.name.lowercase()).put("say", RadioStatus.text(s, unplayable, fails)) }
+    fun state(): JSONObject = JSONObject().also { o -> val s = status(); o.put("status", s.name.lowercase()).put("say", RadioStatus.text(s, unplayable, fails, streamWhy, silentS())) }
         .put("station", station?.name ?: JSONObject.NULL).put("stationId", station?.id ?: JSONObject.NULL)
         .put("title", title ?: JSONObject.NULL).put("playing", playing).put("mode", mode).put("auto", autoOffline)
         .put("online", streamOnline).put("why", streamWhy).put("rec", recording)

@@ -461,6 +461,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         val ssid = st?.getString("ssid")
         val online = st == null || (st.getBoolean("wifiConnected") && (!st.containsKey("internet") || st.getBoolean("internet")))
         TileCache.online = online
+        com.docunest.dock.home.radio.Radio.netSays = if (st == null) null else online
         if (loc != null && pushCount % 5 == 1) {
             val ends = listOfNotNull(loc.latitude to loc.longitude, dest?.let { it.getDouble("lat") to it.getDouble("lng") })
             // Only what's still ahead: the route kept in Dock may have begun in another country.

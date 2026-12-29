@@ -101,12 +101,33 @@ object RadioStatus {
         else -> S.CONNECTING
     }
 
-    fun text(s: S, unplayable: String?, fails: Int): String = when (s) {
-        S.CONNECTING -> "Connecting…"
-        S.BUFFERING -> "Loading sound…"
-        S.NO_INTERNET -> "No internet, waiting"
-        S.RETRYING -> "Station doesn't answer, trying again ($fails)"
-        S.UNPLAYABLE -> unplayable.orEmpty()
+    /** For the person who tapped a station and hears nothing (owner, 2026-12-29): what's going on, and whose fault it is. [waitS]: silent for so long. */
+    fun text(s: S, unplayable: String?, fails: Int, why: String = "", waitS: Long = 0): String = when (s) {
+        S.CONNECTING -> "Connecting…" + if (waitS >= 3) " $waitS s" else ""
+        S.BUFFERING -> if (waitS < 8) "Loading sound…" else "The station answers but sends no sound yet ($waitS s)"
+        S.NO_INTERNET -> "No internet. Starts by itself when the signal is back"
+        S.RETRYING -> "${reason(why)}. Trying again ($fails)"
+        S.UNPLAYABLE -> "Can't play: " + unplayable.orEmpty().replaceFirstChar { it.lowercase() }
         else -> ""
     }
+
+    private val HTTP = Regex("HTTP (\\d{3})")
+
+    /** The stream reader's error in plain words. */
+    fun reason(why: String): String {
+        val code = HTTP.find(why)?.groupValues?.get(1)?.toInt()
+        return when {
+            code != null && code in 400..499 -> "The station's link is dead (HTTP $code)"
+            code != null -> "The station has a problem (HTTP $code)"
+            "UnknownHost" in why -> "Can't find the station's address"
+            "Timeout" in why -> "The station doesn't answer"
+            "ConnectException" in why || "refused" in why -> "Can't reach the station"
+            "SSL" in why || "Cert" in why -> "The station's secure connection fails"
+            "ended" in why -> "The station hung up"
+            else -> "The station doesn't answer"
+        }
+    }
+
+    /** Asking again can't help: the address is gone. Not "too many requests" or "too slow", which pass. */
+    fun dead(why: String, fails: Int) = fails >= 3 && HTTP.find(why)?.groupValues?.get(1)?.toInt()?.let { it in 400..499 && it != 408 && it != 425 && it != 429 } == true
 }

@@ -50,7 +50,7 @@
 
   <div id="pages" class="pages">
     <!-- 0 Overview: travel map on top, radio buttons below it (owner, 2026-12-21) -->
-    <div class="page grid2 home0">
+    <div class="page grid2 home0" id="homePage">
       <div class="tile span2 travel">
         <div id="travelMap" class="osm"></div>
         <button id="travelCenter" class="chip mapctr" style="display:none">Center</button>
@@ -64,7 +64,7 @@
         <button id="radioTop" class="radiotop" aria-label="Radio. Tap to browse stations">
           <span id="liveDot" class="dot12" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
           <span class="ell" style="flex:1;min-width:0"><span id="stName" style="font-size:30px;font-weight:600">Radio</span><span id="stSong" style="font-size:22px;color:#B6C1CE"></span></span>
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#8D9AAB" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+          <svg class="rgo" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#8D9AAB" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
         </button>
         <div class="hg10">
           <button id="playBtn" class="rbtn play" aria-label="Play"><svg width="40" height="40" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path id="playPath" d="M7 4v16l13-8z"></path></svg></button>
@@ -78,10 +78,7 @@
     </div>
 
     <!-- 1 Radio: directory -->
-    <div class="page tile vg12" id="radioPage" style="padding:16px">
-      <div class="hg8" id="radioSections"></div>
-      <div class="vg8 scrolly" id="radioRows" style="flex:1;min-height:0"></div>
-    </div>
+    <div class="page rpage" id="radioPage"><div class="tile" id="rList"></div><!-- the player bar (#radioMini) moves in here while this page is open --></div>
 
     <!-- 2 Caravan -->
     <div class="page tile caravan" id="caravanPage">

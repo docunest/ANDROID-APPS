@@ -51,6 +51,8 @@ To remove Dock for good: uninstall it; nothing else to do.
    Equalizer (`Sound.kt`, Sound page): one preset for music and one for movies; the radio is music, every other media sound a movie
    (Spotify and the like too). Per audio session, so Waze's voice isn't changed.
    The dot: grey off, yellow on its way (with the reason), red can't play, dancing bars only while the player really moves on.
+   The list has the main view's own player bar under it (`#radioMini` moves between the pages), and bar and row always say why it's silent:
+   paused, connecting, no internet, the station doesn't answer, a dead link (HTTP 4xx three times: it stops), no sound yet, volume at 0 (`RadioStatus`).
 4. **Bookmarks** (Dock's places), **Explore** (what's ahead and open: see below),
    **Video** (map shrinks, real m.youtube.com, other video apps beside), **What's here** (Wikipedia
    around the car, one sentence each), **Apps** with edit mode (hide/reorder) and **Car home

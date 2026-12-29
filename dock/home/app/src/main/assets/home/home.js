@@ -212,6 +212,7 @@ function scrollToPage(i, instant) {
   pages[i].classList.add('cur');
   if (!pages[i].spaced) { pages[i].spaced = true; fixGaps($('pages')); } // a hidden page has no rows to space yet
   S.page = i; markStatus();
+  if (i < 2 && window.Radio) Radio.place(i);
   if (i !== from || instant) onPage(i);
 }
 /** Status-bar items open their page at the end of the carousel; the same item again goes back (SPEC §2). */
@@ -230,7 +231,7 @@ $('wifiBtn').onclick = function () {
 $('gpsBtn').onclick = function () { var go = S.page !== 6; toggle(6); if (go && Host && !(window.GpsPick && GpsPick.holds())) Host.fix('gps'); };
 $('sndBtn').onclick = function () { toggle(7); };
 Array.prototype.forEach.call(document.querySelectorAll('.close'), function (b) { b.onclick = function () { scrollToPage(S.back || 0); }; });
-$('radioTop').onclick = function () { scrollToPage(1); onPage(1); };
+$('radioTop').onclick = function () { if (S.page === 1) { Radio.showNow(); return; } scrollToPage(1); onPage(1); };
 $('gpsDoctor').onclick = function () { if (Host) Host.openDoctor('gps'); };
 $('volDown').onclick = function () { if (Host) Host.volume(-1); };
 $('volUp').onclick = function () { if (Host) Host.volume(1); };
