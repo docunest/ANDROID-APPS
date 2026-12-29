@@ -388,7 +388,7 @@ function worldToLatLng(x, y, z) {
 // the route ahead (never all of Europe). History is drawn on a canvas, only when the view or the data changes.
 var path = [], route = [], routeEnd = null, wazeRoute = [[], null], navLine = null;
 var travelKey = '';
-var DRV = { p: -1, t: -1, past: [], before: [], boot: [] };
+var DRV = { p: -1, t: -1, past: [], before: [], boot: [], hikes: [] };
 /**
  * A drive's colour by its age in days (owner, 2026-12-23: two weeks in one town shouldn't be one green mess). Logarithmic:
  * yesterday and the day before differ as much as one week and two. Bright and wide when fresh, dark and thin when old.
@@ -437,9 +437,38 @@ function segsOf(list) {
 function loadDrives() {
   var v = H.drv; if (!v || !Host || !Host.drives) return;
   try {
-    if (v.p !== DRV.p) { var a = JSON.parse(Host.drives('past')); DRV.past = (a.days || []).map(function (d) { return { age: ageDays(d.k, a.today), segs: segsOf(d.s) }; }).sort(function (x, y) { return y.age - x.age; }); DRV.p = v.p; travelKey = ''; }
+    if (v.p !== DRV.p) { var a = JSON.parse(Host.drives('past')); DRV.hikes = hikesOf(a.days); DRV.past = (a.days || []).filter(function (d) { return !hikeKey(d.k); }).map(function (d) { return { age: ageDays(d.k, a.today), segs: segsOf(d.s) }; }).sort(function (x, y) { return y.age - x.age; }); DRV.p = v.p; travelKey = ''; }
     if (v.t !== DRV.t) { var b = JSON.parse(Host.drives('today')); DRV.before = segsOf(b.before); DRV.boot = segsOf(b.boot); DRV.t = v.t; travelKey = ''; }
   } catch (e) { if (Host) Host.log('drives: ' + e.message); }
+}
+/**
+ * A walk to come, coloured by height (owner, 2026-12-29: "show elevation in colors, purple to red"). It arrives like an import,
+ * one row per height band: "fp:hike|<name>|<band>|<bands>|<lowest m>|<highest m>"; band "s" = the steep parts (15 % or more).
+ */
+function hikeKey(k) { var a = String(k).split('|'); return a[0] === 'fp:hike' && a.length === 6 ? { name: a[1], band: a[2], n: +a[3], lo: +a[4], hi: +a[5] } : null; }
+function hikesOf(days) {
+  return (days || []).map(function (d) { var k = hikeKey(d.k); if (k) k.segs = segsOf(d.s); return k; }).filter(Boolean)
+    .sort(function (x, y) { return (x.band === 's' ? 1e6 : +x.band) - (y.band === 's' ? 1e6 : +y.band); });
+}
+/** 0 = the lowest (purple) … 1 = the highest (red), through magenta. */
+function heightColor(u) {
+  var S = [[0, 112, 48, 240], [0.5, 226, 40, 190], [1, 255, 30, 30]], i = u < 0.5 ? 0 : 1, a = S[i], b = S[i + 1], t = (u - a[0]) / 0.5;
+  return 'rgb(' + [1, 2, 3].map(function (k) { return Math.round(a[k] + (b[k] - a[k]) * t); }).join(',') + ')';
+}
+function drawHikes(ctx, hikes, m, w, h, z) {
+  if (!hikes.length) return;
+  var near = z >= 12;
+  hikes.forEach(function (d) { if (d.band !== 's') drawSegs(ctx, d.segs, m, w, h, 'rgba(255,255,255,.95)', near ? 12 : 6); });
+  hikes.forEach(function (d) { if (d.band !== 's') drawSegs(ctx, d.segs, m, w, h, heightColor(+d.band / Math.max(1, d.n - 1)), near ? 8 : 4); });
+  if (!near) return;
+  ctx.setLineDash([2, 9]); hikes.forEach(function (d) { if (d.band === 's') drawSegs(ctx, d.segs, m, w, h, '#fff', 4); }); ctx.setLineDash([]);
+  // the lowest and the highest height, written where they are
+  hikes.forEach(function (d) {
+    var top = +d.band === d.n - 1; if (d.band === 's' || !d.segs.length || !(top || +d.band === 0)) return;
+    var p = d.segs[0].pts, c = p[Math.floor(p.length / 2)], q = m.p(c[0], c[1]), t = (top ? d.hi : d.lo) + ' m';
+    ctx.font = 'bold 22px sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 6; ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#fff'; ctx.strokeText(t, q[0], q[1] - 16); ctx.fillStyle = heightColor(top ? 1 : 0); ctx.fillText(t, q[0], q[1] - 16);
+  });
 }
 function drawSegs(ctx, segs, m, w, h, color, width) {
   ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -616,6 +645,7 @@ function drawTravel(force) {
     DRV.past.forEach(function (d) { var st = ageStyle(d.age); drawSegs(ctx, d.segs, m, w, h, st.color, st.width); }); // the oldest first, the newest on top
     var st0 = ageStyle(0); drawSegs(ctx, DRV.before, m, w, h, st0.color, st0.width);
     drawSegs(ctx, DRV.boot, m, w, h, '#39FF6E', 7);
+    drawHikes(ctx, DRV.hikes, m, w, h, z);
   }
   if (LM) { lmDraw(el, m, z); return; }
   var c = m.p(H.pos[0], H.pos[1]);
