@@ -179,6 +179,7 @@ was failing … clicking it opens a full dash … Grafana style, not random logs
 - `NetHistory.kt`: every 2 s (the Wi-Fi doctor's pinger) state (online / no internet / down / Wi-Fi off), network, signal, iPhone ping (or lost),
   link speed, traffic in/out (all minus mobile), van speed + position; every internet check (iPhone / DNS / web ms, ok?); events (drop, back,
   Wi-Fi switched off, questions). 2 h in memory; each drop also saves its last 5 min + where it happened to `files/netdrops.json` (40 kept).
+- **Off since 2026-12-29** (it covered a video; no Wi-Fi pop-ups by themselves): the red Wi-Fi icon is the only sign, the dashboard keeps every drop. Settings turns it on.
 - `DropCard.kt`: on a drop, a see-through card at the left edge: signal, iPhone ping (red ticks = lost), internet checks (red ticks = failed)
   for the last 3 min, the reason once known, and a plain reading ("signal fine · iPhone answered · internet failing 40 s before → the iPhone's
   mobile data first"). Live while down, closes 15 s after it's back (4 min max). Tap = dashboard. Settings → Network: on/off.

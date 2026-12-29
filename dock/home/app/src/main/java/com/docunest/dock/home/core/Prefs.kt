@@ -19,8 +19,9 @@ class Prefs(context: Context) {
 
     /** See-through card with the last 3 minutes when Wi-Fi drops (owner 2026-11-25). */
     var dropCard: Boolean
-        get() = sp.getBoolean("dropCard", true)
-        set(value) = sp.edit().putBoolean("dropCard", value).apply()
+        // Off (owner, 2026-12-29: it covered the video). A new key, so an "on" stored before doesn't bring it back.
+        get() = sp.getBoolean("dropCardAsked", false)
+        set(value) = sp.edit().putBoolean("dropCardAsked", value).apply()
     /** Average speed section panel (owner 2026-11-25). */
     var avgZones: Boolean
         get() = sp.getBoolean("avgZones", true)
