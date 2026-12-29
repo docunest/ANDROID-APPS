@@ -25,4 +25,14 @@ class TrackFilterTest {
         for (s in 0..1800 step 10) { val f = at(s, s * 0.56); if (TrackFilter.keep(last, f, 0.56f)) { last?.let { m += f.metresTo(it) }; last = f; n++ } }
         assertEquals(1008.0, m, 15.0); assertTrue(m / n < 20)
     }
+
+    @Test fun inTheGorgeARoughFixIsBetterThanAHole() {
+        val a = Fix(1_000_000, -3.5150, 37.1270, null, 10.0)
+        fun f(s: Int, m: Double, acc: Double) = Fix(a.t + s * 1000L, a.lon, a.lat + m / 110_950, null, acc)
+        assertFalse(TrackFilter.keep(a, f(10, 40.0, 50.0), null))   // a better one may still come
+        assertTrue(TrackFilter.keep(a, f(40, 40.0, 50.0), null))
+        assertFalse(TrackFilter.keep(a, f(40, 20.0, 50.0), null))   // only wobble
+        assertFalse(TrackFilter.keep(a, f(40, 60.0, 95.0), null))   // useless
+        assertFalse(TrackFilter.keep(null, f(40, 60.0, 50.0), null))   // never the first point
+    }
 }
