@@ -386,4 +386,15 @@ class CarAppTest {
         val r = CaravanCam(); r.restore(500_000, 40_000); assertFalse(r.armed(40_000)) // stored before a reboot
         r.restore(30_000, 40_000); assertTrue(r.armed(40_000))
     }
+
+    /** Owner, 2026-12-29: on "BMW" with the raw data off, a tunnel had no position at all. */
+    @Test fun bmwChosenButNotArrivingStillGetsTheTunnelEstimate() {
+        val l = BackupLogic(); var t = 100_000L
+        fun go(sec: Int, gps: Boolean, car: Boolean) = repeat(sec) { t += 1000; if (gps) seen = t; l.tick(t, seen, 5f, car, !gps, 10.0, BackupLogic.Source.BMW) }
+        go(5, true, false); org.junit.Assert.assertEquals(BackupLogic.State.REAL, l.state); org.junit.Assert.assertEquals(BackupLogic.NO_BMW, l.why)
+        go(8, false, false); org.junit.Assert.assertEquals(BackupLogic.State.TUNNEL, l.state)
+        go(5, false, true); org.junit.Assert.assertEquals("it arrives after all", BackupLogic.State.CAR, l.state)
+        go(1, false, false); org.junit.Assert.assertEquals("and stops inside the tunnel", BackupLogic.State.TUNNEL, l.state)
+    }
+    private var seen = 0L
 }

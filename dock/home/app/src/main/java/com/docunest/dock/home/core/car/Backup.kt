@@ -32,12 +32,22 @@ class BackupLogic {
         if (source == Source.KSW) { if (state != State.REAL) stop("Only the unit's GPS"); why = "Only the unit's GPS"; return state }
         // The car's receiver is a separate one: no pauses to look for the unit's.
         if (source == Source.BMW) {
-            if (!carGps) { carSince = -1; if (state != State.REAL) stop(NO_BMW); why = NO_BMW; return state }
-            if (carSince < 0) carSince = t
-            if (state != State.CAR && t - carSince >= WAIT_MS) begin(State.CAR, t, "The BMW's GPS")
+            if (carGps) {
+                if (carSince < 0) carSince = t
+                if (state != State.CAR && t - carSince >= WAIT_MS) begin(State.CAR, t, "The BMW's GPS")
+                return state
+            }
+            // Not arriving (raw data off, link lost): as in Auto, so a tunnel still gets the estimate.
+            carSince = -1
+            if (state == State.CAR && fresh(t, realAt, realAcc)) stop(NO_BMW) else auto(t, realAt, realAcc, false, canReckon, errorM, still)
+            if (state == State.REAL) why = NO_BMW
             return state
         }
-        val good = realAt > 0 && t - realAt <= FRESH_MS && (realAcc ?: 999f) <= GOOD_M
+        return auto(t, realAt, realAcc, carGps, canReckon, errorM, still)
+    }
+
+    private fun auto(t: Long, realAt: Long, realAcc: Float?, carGps: Boolean, canReckon: Boolean, errorM: Double, still: Boolean): State {
+        val good = fresh(t, realAt, realAcc)
         when (state) {
             State.REAL -> {
                 // The unit's fixes come every second: the car's takes over before the apps notice. Also at power-on, before the unit has any.
@@ -62,6 +72,7 @@ class BackupLogic {
         return state
     }
 
+    private fun fresh(t: Long, realAt: Long, realAcc: Float?) = realAt > 0 && t - realAt <= FRESH_MS && (realAcc ?: 999f) <= GOOD_M
     private fun begin(s: State, t: Long, w: String) { startedAt = t; enter(s, t, w) }
     private fun enter(s: State, t: Long, w: String): State { state = s; since = t; why = w; return s }
     fun stop(w: String): State { state = State.REAL; badSince = -1; why = w; return state }
