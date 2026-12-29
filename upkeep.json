@@ -1,1 +1,1 @@
-{"lastAudit": "2026-12-28T10:54:29Z", "result": "no new advisories: reelbox 4 + native 3 moderate need majors (dev only); plist high gone; Gradle not re-checked"}
+{"lastAudit": "2026-12-29T10:33:54Z", "result": "hike app added (CameraX 1.4.2). node-forge patched in reelbox/native (high, dev tool); 4 + 3 moderate left need majors"}
