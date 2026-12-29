@@ -16,6 +16,9 @@ import android.widget.VideoView
 /** Google Maps' own website (satellite view), only with internet. Stays inside Google Maps: nothing else opens. */
 class GoogleMapsActivity : Activity() {
     private lateinit var web: WebView
+    override fun onUserInteraction() = Screen.touched(this)
+    override fun onResume() { super.onResume(); Screen.touched(this) }
+    override fun onPause() { Screen.left(this); super.onPause() }
     override fun onDestroy() { (web.parent as? android.view.ViewGroup)?.removeView(web); web.destroy(); super.onDestroy() }
 
     @SuppressLint("SetJavaScriptEnabled")

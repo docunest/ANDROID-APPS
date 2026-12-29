@@ -112,10 +112,10 @@ class CameraActivity : ComponentActivity() {
         val mic = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
         rec = video!!.output.prepareRecording(this, o).apply { if (mic) withAudioEnabled() }.start(mainExecutor) { e ->
             when (e) {
-                is VideoRecordEvent.Start -> { window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); film.text = "⏹"; shot.visibility = View.INVISIBLE; clock.visibility = View.VISIBLE }
+                is VideoRecordEvent.Start -> { filming = true; window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); film.text = "⏹"; shot.visibility = View.INVISIBLE; clock.visibility = View.VISIBLE }
                 is VideoRecordEvent.Status -> { val s = (SystemClock.elapsedRealtime() - began) / 1000; clock.text = "● %d:%02d".format(s / 60, s % 60) }
                 is VideoRecordEvent.Finalize -> {
-                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    filming = false; window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); if (hasWindowFocus()) Screen.touched(this)   // a full minute after the film
                     rec = null; busy = false; film.text = "🎬"; shot.visibility = View.VISIBLE; clock.visibility = View.GONE
                     if (e.hasError() && e.outputResults.outputUri == Uri.EMPTY) fail(RuntimeException("video ${e.error}"))
                     else { val u = e.outputResults.outputUri; io.execute { keep("v$t", t, at, "video", u) { MediaMetadataRetriever().run { setDataSource(this@CameraActivity, u); getFrameAtTime(0).also { release() } } } } }
@@ -144,12 +144,15 @@ class CameraActivity : ComponentActivity() {
 
     private fun fail(e: Throwable) { Log.e("hike", "camera", e); runOnUiThread { clock.text = "Kamera neveikia, bandyk dar kartą"; clock.visibility = View.VISIBLE } }
     override fun onKeyDown(k: Int, e: KeyEvent): Boolean = if (k == KeyEvent.KEYCODE_CAMERA || k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN) { if (e.repeatCount == 0) { if (rec != null) toggleVideo() else takePhoto() }; true } else super.onKeyDown(k, e)
+    override fun onUserInteraction() = Screen.touched(this)
+    override fun onResume() { super.onResume(); Screen.touched(this) }
+    override fun onPause() { Screen.left(this); super.onPause() }
     override fun onStart() { super.onStart(); open = true }
     @Suppress("DEPRECATION") override fun onWindowFocusChanged(f: Boolean) {
         super.onWindowFocusChanged(f)
         if (f) window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
     }
-    override fun onDestroy() { open = false; super.onDestroy() }
-    companion object { @Volatile var open = false }
+    override fun onDestroy() { open = false; filming = false; super.onDestroy() }
+    companion object { @Volatile var open = false; @Volatile var filming = false }
     override fun onStop() { rec?.stop(); super.onStop() }
 }

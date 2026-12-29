@@ -100,13 +100,14 @@ class MainActivity : Activity(), SensorEventListener {
 
     override fun onResume() {
         super.onResume(); shown = true; web.onResume(); web.resumeTimers(); bars()
-        TrackService.send(this, "look"); Screen.apply(this)
+        TrackService.send(this, "look"); Screen.touched(this); Screen.ask(this)
         val sm = getSystemService(SensorManager::class.java)
         val rot = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) ?: sm.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR)
         if (rot != null) sm.registerListener(this, rot, 100_000)
         else for (t in intArrayOf(Sensor.TYPE_ACCELEROMETER, Sensor.TYPE_MAGNETIC_FIELD)) sm.getDefaultSensor(t)?.let { sm.registerListener(this, it, 100_000) }
     }
-    override fun onPause() { shown = false; TrackService.live?.pace(); getSystemService(SensorManager::class.java).unregisterListener(this); web.onPause(); super.onPause() }
+    override fun onUserInteraction() = Screen.touched(this)
+    override fun onPause() { shown = false; Screen.left(this); TrackService.live?.pace(); getSystemService(SensorManager::class.java).unregisterListener(this); web.onPause(); super.onPause() }
     override fun onDestroy() { if (Remote.page === this) Remote.page = null; (web.parent as? android.view.ViewGroup)?.removeView(web); web.destroy(); super.onDestroy() }
     override fun onRequestPermissionsResult(c: Int, p: Array<out String>, g: IntArray) { TrackService.start(this) }
     override fun onWindowFocusChanged(f: Boolean) { super.onWindowFocusChanged(f); if (f) bars() }
@@ -164,7 +165,7 @@ class MainActivity : Activity(), SensorEventListener {
             ctx.sendOrderedBroadcast(Intent("com.docunest.camper.RESUME").setComponent(ComponentName("com.docunest.camper", "com.docunest.camper.PauseReceiver")).addFlags(Intent.FLAG_RECEIVER_FOREGROUND), null, object : android.content.BroadcastReceiver() {
                 // stop recording only once the camper app really answered
                 override fun onReceive(c: Context, i: Intent) {
-                    if (resultCode == 1) { Screen.back(c); TrackService.prefs(c).edit().putBoolean("active", false).apply(); c.stopService(Intent(c, TrackService::class.java)) }
+                    if (resultCode == 1) { TrackService.prefs(c).edit().putBoolean("active", false).apply(); c.stopService(Intent(c, TrackService::class.java)) }
                     else android.widget.Toast.makeText(c, "Nepavyko grąžinti kemperio ekrano", android.widget.Toast.LENGTH_LONG).show()
                 }
             }, null, 0, null, null)

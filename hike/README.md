@@ -41,8 +41,8 @@ page, log, info, restart, sync). `Remote.kt` gets commands with the normal sync 
 internet and the hike to be on (in camper mode: `camper_status/update/logs`). A note appears on the screen when it starts. It
 never opens the camera or the microphone.
 
-**Screen** (`Screen.kt`): dark after 60 s without a touch (needs one yes to "change system settings"), and only the lock button lights it: no
-activity turns it on, and remote control can't either.
+**Screen** (`Screen.kt`): the app locks it after 60 s without a touch (needs one yes to "device admin", which can only lock; to uninstall
+the app, switch that off first), and only the lock button lights it: no activity turns it on, and remote control can't either.
 
 ## Battery
 

@@ -1,33 +1,55 @@
 package com.docunest.hike
 
+import android.app.Activity
+import android.app.admin.DeviceAdminReceiver
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.util.Log
-import android.widget.Toast
 
-/** The screen goes dark after a minute without a touch, on the whole phone; only the lock button lights it. Back in the camper the old time returns. */
+/**
+ * The screen goes dark after a minute without a touch, and only the lock button lights it. The app does it itself: on this Z1
+ * Android's own timer (also 60 s) was seen not to work, something kept the screen on. Android wants one yes for it ("activate
+ * device admin": only to lock the screen). Without that yes the backlight goes down to almost nothing until a touch.
+ */
 object Screen {
-    private const val WALK = 60_000
-    private const val KEY = Settings.System.SCREEN_OFF_TIMEOUT
-    fun now(ctx: Context) = Settings.System.getInt(ctx.contentResolver, KEY, 0)
+    const val IDLE_MS = 60_000L
+    private val ui = Handler(Looper.getMainLooper())
+    private var top: Activity? = null
+    private val idle = Runnable { sleep() }
 
-    /** Android wants one yes for this ("change system settings"): asked once, when the time is too long. */
-    fun apply(ctx: Context) {
-        val p = TrackService.prefs(ctx); val old = now(ctx)
-        if (old in 1..WALK) return
-        if (Settings.System.canWrite(ctx)) {
-            runCatching { Settings.System.putInt(ctx.contentResolver, KEY, WALK); p.edit().putInt("screenBefore", old).apply(); Log.i("hike", "screen off after 60 s, was $old") }.onFailure { Log.e("hike", "screen time", it) }
-        } else if (!p.getBoolean("askedScreen", false)) {
-            p.edit().putBoolean("askedScreen", true).apply()
-            runCatching { ctx.startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${ctx.packageName}"))) }.onFailure { Log.e("hike", "ask", it); return }
-            Toast.makeText(ctx, "Įjunk jungiklį ir grįžk atgal: ekranas užges po minutės", Toast.LENGTH_LONG).show()
-        }
+    private fun admin(ctx: Context) = ComponentName(ctx, LockAdmin::class.java)
+    private fun dpm(ctx: Context) = ctx.getSystemService(DevicePolicyManager::class.java)
+    fun mayLock(ctx: Context) = dpm(ctx).isAdminActive(admin(ctx))
+    fun timeout(ctx: Context) = Settings.System.getInt(ctx.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, 0)
+
+    /** A touch, or the screen came up. */
+    fun touched(a: Activity) { top = a; light(a, -1f); ui.removeCallbacks(idle); ui.postDelayed(idle, IDLE_MS) }
+    fun left(a: Activity) { if (top === a) { top = null; ui.removeCallbacks(idle) } }
+
+    private fun sleep() {
+        val a = top ?: return
+        if (CameraActivity.filming) { ui.postDelayed(idle, IDLE_MS); return }
+        if (mayLock(a)) runCatching { Log.i("hike", "a minute without a touch: screen off"); dpm(a).lockNow() }.onFailure { Log.e("hike", "lock", it); light(a, 0.01f) }
+        else light(a, 0.01f)
     }
-    /** Only if nobody (the camper app) has changed it since. */
-    fun back(ctx: Context) {
-        val old = TrackService.prefs(ctx).getInt("screenBefore", 0)
-        if (old != 0 && now(ctx) == WALK) runCatching { Settings.System.putInt(ctx.contentResolver, KEY, old) }.onFailure { Log.e("hike", "screen time", it) }
+    private fun light(a: Activity, v: Float) { val p = a.window.attributes; if (p.screenBrightness != v) { p.screenBrightness = v; a.window.attributes = p } }
+
+    /** Asks for that yes, at most three times. */
+    fun ask(a: Activity) {
+        val p = TrackService.prefs(a); val n = p.getInt("askedLock", 0)
+        if (mayLock(a) || n >= 3) return
+        p.edit().putInt("askedLock", n + 1).apply()
+        runCatching {
+            a.startActivity(Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin(a))
+                .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Kad ekranas užgestų po minutės ir taupytų bateriją. Daugiau nieko."))
+        }.onFailure { Log.e("hike", "ask", it) }
     }
 }
+
+/** May lock the screen, nothing else (res/xml/lock_admin.xml). */
+class LockAdmin : DeviceAdminReceiver()
