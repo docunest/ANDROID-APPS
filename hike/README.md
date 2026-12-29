@@ -47,9 +47,8 @@ Android's lock screen.
 
 ## Battery
 
-- **GPS** (`TrackFilter.pace`): a position every 10 s on the walk, every 2 s while the map is open or the position is lost.
-
-- **Rest** (`RestFilter`, `TrackService`): the phone still for 2 min after a fix (or 15 min without one), or "Pauzė" on the
+- **GPS** runs every second and never sleeps by itself: 10 s steps and an automatic sleep were tried on 2026-12-29 and cost accuracy (60 m).
+- **Rest** (`RestFilter`, `TrackService`): only "Pauzė" on the
   page → GPS off, wake lock released. The motion sensor chip wakes it when he walks; an alarm looks every ~10 min as a
   backup. Opening the map ends an automatic rest, not a pause he asked for.
 - **While paused for a hike the camper app** switches Bluetooth off and the screen timeout to 60 s, and puts both back on return.

@@ -6,9 +6,6 @@ package com.docunest.hike
  */
 object TrackFilter {
     const val MAX_ACC = 35.0
-    const val FAST = 2_000L; const val SLOW = 10_000L
-    /** How often to ask GPS. A slow walk moves ~7 m in 10 s, enough for the line and the finds (40 m); often while he looks at the map or the position is lost. */
-    fun pace(mapShown: Boolean, goodFixAgeMs: Long) = if (mapShown || goodFixAgeMs > 30_000) FAST else SLOW
     fun keep(last: Fix?, f: Fix, speed: Float?): Boolean {
         if (f.acc > MAX_ACC || (speed ?: 0f) > 5f) return false
         // a long break, or a clock that was set back while the phone was off: start again

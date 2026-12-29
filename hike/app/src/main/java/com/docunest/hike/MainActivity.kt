@@ -107,7 +107,7 @@ class MainActivity : Activity(), SensorEventListener {
         else for (t in intArrayOf(Sensor.TYPE_ACCELEROMETER, Sensor.TYPE_MAGNETIC_FIELD)) sm.getDefaultSensor(t)?.let { sm.registerListener(this, it, 100_000) }
     }
     override fun onUserInteraction() = Screen.touched(this)
-    override fun onPause() { shown = false; Screen.left(this); TrackService.live?.pace(); getSystemService(SensorManager::class.java).unregisterListener(this); web.onPause(); super.onPause() }
+    override fun onPause() { shown = false; Screen.left(this); getSystemService(SensorManager::class.java).unregisterListener(this); web.onPause(); super.onPause() }
     override fun onDestroy() { if (Remote.page === this) Remote.page = null; (web.parent as? android.view.ViewGroup)?.removeView(web); web.destroy(); super.onDestroy() }
     override fun onRequestPermissionsResult(c: Int, p: Array<out String>, g: IntArray) { TrackService.start(this) }
     override fun onWindowFocusChanged(f: Boolean) { super.onWindowFocusChanged(f); if (f) bars() }
