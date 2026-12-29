@@ -106,7 +106,6 @@ object CarFeed {
             burn = runCatching { BurnTest.load(burnFile().readText()) }.getOrNull()
             kmFill = p.getFloat("kmFill", 0f).toDouble(); estFill = p.getFloat("estFill", 0f).toDouble()
         }
-        CaravanCamera.start(app)
         ReverseWatch.start(app)
         McuKeys.start(app)
         Relay.follow()
@@ -152,7 +151,6 @@ object CarFeed {
         val now = SystemClock.elapsedRealtime()
         anyAt = now
         if (Switches.on("drive.recorder")) log.frame(loggedAt, type, data)
-        CaravanCamera.message(type, data)
         ReverseTest.message(type, data)
         ReverseWatch.message(type, data)
         if (type != "A1") return
@@ -178,7 +176,7 @@ object CarFeed {
                         0x2C4 -> fuelCount.feed(now, f.data)
                     }
                 }
-                CarCodes.decode(f).forEach { (k, v) -> if (k == "clock") rawClock.feed(v, now) else raw[k] = v to now }
+                CarCodes.decode(f).forEach { (k, v) -> if (k == "clock") { rawClock.feed(v, now); if (Relay.on) Upkeep.fromCounter(app, v.toLong()) } else raw[k] = v to now }
             }
         }
     }

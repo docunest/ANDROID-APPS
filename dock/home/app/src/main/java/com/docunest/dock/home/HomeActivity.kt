@@ -378,6 +378,9 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
     private val appNames = HashMap<String, String>()
 
     /** [push], but an error there is logged instead of closing Car home. */
+    @Volatile private var clockKnown = false
+    @Volatile private var clockAsking = false
+
     private fun safePush() = runCatching { push() }.onFailure { HomeLog.add("HOME", "update failed: ${it.javaClass.simpleName} ${it.message}") }
 
     /** Builds the live state (on the io thread: HomeLink is a call into Dock) and hands it to the page. */
@@ -1064,6 +1067,13 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
                 val r = DockLink.call(this@HomeActivity, what, arg)
                 HomeLog.add("HOME", "$what $arg: ${if (r == null) "Dock can't (${DockLink.lastError ?: "too old"})" else r.get("ok") ?: "asked"}")
             }
+        }
+
+        /** Just after power-on the clock may still show the last switch-off: the page waits with it until the time is known, 3 min at most. */
+        @JavascriptInterface fun clockWait(): Boolean {
+            if (clockKnown || android.os.SystemClock.elapsedRealtime() > 180_000) return false
+            if (!clockAsking) { clockAsking = true; Thread { clockKnown = runCatching { DockLink.call(this@HomeActivity, "clockKnown", null)?.getBoolean("ok") }.getOrNull() == true; clockAsking = false }.start() }
+            return true
         }
 
         /** The Car page (core/CarFeed): [what] = "" (live), "chart <minutes>", "modes", "fuel", "burn", "gps", "track <id>", "awake". Its answer comes to CarApp.on. */

@@ -22,8 +22,7 @@ object Switches {
         Switch("early.waze", "Early Waze start", "Waze starts on the map area before Car home's screen is up", true),
         Switch("drive.recorder", "Drive recorder", "Everything the car tells the unit, and the GPS positions, into a file on the unit. Only listens. About 3 MB an hour", true),
         Switch("raw.relay", "Raw car data", "The car's own messages, live: BMW GPS, forces, gear, temperatures, Sensors and Teach. Pauses while the reversing camera is on; every reverse is recorded to find out why the camera once stayed", true),
-        Switch("raw.early", "Raw car data at once", "Needs \"Raw car data\". Trial: starts the raw data right after power-on instead of waiting a minute and for the handbrake. The wheel buttons may pause for some seconds just then. Times: GPS page, Compare. Off = the careful way", false),
-        Switch("caravan.camera", "Caravan: no reversing camera", "Off until tested again. For 20 min after you open the DVR, shifting into reverse gives the picture back that was on screen (map or DVR). Trial: if the unit refuses, the BMW's camera stays as before. Ends when the car is switched on again", false),
+        Switch("raw.early", "Raw car data at once", "Needs \"Raw car data\". Starts right after power-on instead of a minute later: the clock is right and the BMW's GPS is there in about 22 s. The wheel buttons may pause for some seconds just then. Times: GPS page, Compare", true),
         Switch("claude.resident", "Claude stays open", "Claude on the unit starts 1 min after power-on, so answers come in seconds", true),
     )
 
@@ -32,7 +31,7 @@ object Switches {
     fun init(c: Context) {
         app = c.applicationContext
         // Raw data on for everybody once (owner, 2026-12-29), also where a failed test had switched it off.
-        if (!sp(c).contains("sw.rawOn1229")) sp(c).edit().remove("sw.raw.relay").putBoolean("sw.rawOn1229", true).apply()
+        if (!sp(c).contains("sw.rawOn1229")) sp(c).edit().remove("sw.raw.relay").remove("sw.raw.early").putBoolean("sw.rawOn1229", true).apply()
     }
 
     fun on(key: String): Boolean {

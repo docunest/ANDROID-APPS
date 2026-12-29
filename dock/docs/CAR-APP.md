@@ -75,18 +75,18 @@ gauge's middle value (`FuelLevel`). The raw tank sensors (`349`) aren't used: th
 - **Auto** takes the car's GPS 3 s after the unit's last fix, or at power-on before the unit has one, and stays on it: it looks for the
   unit's only while standing or after 10 min. The estimate from speed and route still looks every 20 s.
 
-## Caravan: no reversing camera (2026-12-28, trial)
+## Caravan: hiding the reversing camera is impossible (tested on the car, 2026-12-29, 19:47-19:54)
 
-The unit's controller switches to the BMW's camera by itself and only then tells Android (`11 01..03-01`, off `-00`). For 20 min after the
-DVR button (`CaravanCam`, switch "Caravan: no reversing camera") the picture that was on screen is asked back: `ANDROID_MODE` (602), or the
-DVR (609) when that was open; once more after 1.2 s, at most 4 times in 10 s. A new power-on ends it. Whether the controller obeys in
-reverse is unproven: see the log, tag `CARAVAN`. KSW's own setting `RearCamType` (0 aftermarket, 1 original, 2 aftermarket 360) has no "off".
+Tried live in reverse with the owner watching: 602 show Android, 609 DVR, 609+602, 601+602, 604 source 1 + 602, 602 twelve times; all again
+with `RearCamType` 0. The controller got each one (`69 12-01`, `69 12-02`, `67 05`, `67 01` in the log) and changed nothing: it owns the
+picture until reverse ends. `RearCamType` does choose the input: 1 = the BMW's (`11 03-01`, source `1C 02`), 0 = the unit's own camera
+input (`11 01-01`, `1C 04`). 2 ("aftermarket 360") was set but no reverse followed, so it's untested. Back on 1. The caravan mode is removed.
 
 ## Reversing camera stuck: raw data off (2026-12-29)
 
 Owner: in reverse the BMW's camera comes and stays until the next power-on. Seen in the log on 2026-12-28 16:38:33 (2.204, relay running,
 caravan mode not armed): `11 03-01` and never `03-00`; on 2026-12-27 16:24 without raw data `03-00` came after 36 s. Likely the controller
-misses the end of reverse while it streams the raw messages (`70 0F-01`). So `raw.relay`, `raw.early` and `caravan.camera` are off by
+misses the end of reverse while it streams the raw messages (`70 0F-01`). So `raw.relay`, `raw.early` and the caravan mode were off by
 default. Before the raw data is on again: a parked test, reverse in and out, with raw off, with raw on, and with raw paused on `11 0x-01`.
 
 Since then `canrelay` pauses raw itself from `11 0x-01` until 5 s after `-00` (no BMW GPS meanwhile). Unproven on the car: Tests page →
@@ -94,8 +94,8 @@ Since then `canrelay` pauses raw itself from `11 0x-01` until 5 s after `-00` (n
 
 ## Raw data on again, with a black box; sensors, G-force, power badge (owner, 2026-12-29)
 
-- **`raw.relay` is on by default again** (and switched on once on every unit, `sw.rawOn1229`). `raw.early` and `caravan.camera` stay off,
-  so only one thing changes at a time. The pause in reverse stays.
+- **`raw.relay` is on by default again** (and switched on once on every unit, `sw.rawOn1229`). so is `raw.early` (for the
+  clock). The pause in reverse stays; on the car 2026-12-29 it worked: camera on, raw paused, camera off 77 s later, raw again after 5 s.
 - **Is raw data the cause?** Not proven. Reverses with raw on: 4, camera stuck in 2; without: 5, never. That can be chance (about 1 in 6).
   For it: the relay's rate sits at 412-433 a second parked or driving, so the controller is at a limit, and in KSW's recordings of
   2026-12-26 over half the counter steps of protected messages are missing (there KSW's own slow reading may be to blame).
@@ -110,3 +110,10 @@ Since then `canrelay` pauses raw itself from `11 0x-01` until 5 s after `-00` (n
 - **Gear and driving mode** come from the car (`3F9`, `3A7`); the older ways are the fallback.
 - **Badge over Waze** (`EngineBadge`): kW at the flywheel (estimated) and a load bar. Only when abnormal does it change colour and name it:
   coolant from 110, oil from 130 or 15 over its own normal, load over 75 % for 20 s, over 3,000 rpm with oil under 50.
+
+## The right clock at power-on (owner, 2026-12-29: "I saw the old clock for 5 seconds", "even earlier")
+
+The unit loses its clock with the power and shows the last switch-off until the web or GPS answers. The car's seconds counter (raw `328`) goes
+on while the car is off: real time minus counter stayed within about 1 s from 27 to 29 December. `Upkeep.fromCounter` learns that difference
+when the web gives the time, and at the next power-on sets the clock from the first raw message (about 22 s with `raw.early`). Until some
+source is sure, Car home shows `--:--`, for 3 min at most.

@@ -45,9 +45,48 @@ object Upkeep {
     @Volatile var confirmed = false
     @Volatile private var carSetAt = 0L
 
+    /** The real time once something exact has given it: that moment, and the time since power-on then. */
+    @Volatile private var real: Pair<Long, Long>? = null
+    private fun realNow(): Long? = real?.let { it.first + SystemClock.elapsedRealtime() - it.second }
+    /** The clock can be shown: until then it's the time of the last switch-off (owner, 2026-12-29: "I saw the old clock"). */
+    fun known(): Boolean = confirmed || real != null || carSetAt > 0
+
+    /**
+     * The car counts seconds (raw 0x328) and goes on while it's off: against the real time it moved by under a second in three days. The
+     * difference is learned whenever the web gives the time; at the next power-on the first raw message then gives the exact time, in UTC.
+     * After a battery change the count starts again: the time would lie before the [saved] one and isn't believed. Pure.
+     */
+    fun counterTime(counter: Long, offsetMs: Long, saved: Long): Long? {
+        if (offsetMs <= 0) return null
+        val t = counter * 1000 + offsetMs
+        return t.takeIf { it >= maxOf(FLOOR, saved - 120_000) && (saved < FLOOR || it - saved < 183L * 86_400_000) }
+    }
+
+    /** Every counter message (about one a second, at speed fewer). */
+    fun fromCounter(context: Context, counter: Long) {
+        val sp = context.getSharedPreferences("core_dock", Context.MODE_PRIVATE)
+        val old = sp.getLong("carCounter", 0)
+        if (confirmed) {
+            val o = (realNow() ?: return) - counter * 1000
+            if (Math.abs(o - old) > 3_000) { sp.edit().putLong("carCounter", o).apply(); DebugLog.log("APP", "car's seconds counter learned${if (old > 0) ", it was ${(o - old) / 1000} s off" else ""}") }
+            return
+        }
+        if (real != null) return
+        val t = counterTime(counter, old, sp.getLong("goodTime", 0)) ?: return
+        val up = SystemClock.elapsedRealtime()
+        real = t to up
+        val was = System.currentTimeMillis()
+        if (Math.abs(was - t) < 2_000) return
+        Thread {
+            val ok = Root.run("date @${(realNow() ?: t) / 1000}")
+            DebugLog.log("APP", "clock was ${java.util.Date(was)} → set from the car's seconds counter ${java.util.Date(t)} ${if (ok) "✓" else "✗ (no root)"} (${up / 1000} s after the start)")
+        }.start()
+    }
+
     fun fromCar(context: Context, car: Long) {
         val now = System.currentTimeMillis()
         val sp = context.getSharedPreferences("core_dock", Context.MODE_PRIVATE)
+        if (real != null) return
         val t = carTime(now, sp.getLong("goodTime", 0), car, confirmed)
         DebugLog.change("APP", "car clock", if (t != null) "used" else if (confirmed) "not needed" else "right or not believable", java.util.Date(car).toString())
         val up = SystemClock.elapsedRealtime()
@@ -66,7 +105,7 @@ object Upkeep {
     /** Every connection check (Wi-Fi doctor, worker thread). Plain HTTP works too, so a clock years out is fixed as well. */
     fun fromWeb(context: Context, header: Long, roundTripMs: Long) {
         val now = System.currentTimeMillis()
-        if (header >= FLOOR && roundTripMs in 0..MAX_TRIP_MS) confirmed = true
+        if (header >= FLOOR && roundTripMs in 0..MAX_TRIP_MS) { real = (header + 500 + roundTripMs / 2) to SystemClock.elapsedRealtime(); confirmed = true }
         val t = webTime(now, header, roundTripMs) ?: return
         val up = SystemClock.elapsedRealtime()
         if (up - webSetAt < 60_000) return // at most once a minute
@@ -106,11 +145,11 @@ object Upkeep {
         var exempted = false
         while (true) {
             val now = System.currentTimeMillis()
-            val fix = clockToSet(now, sp.getLong("goodTime", 0))
+            val fix = clockToSet(now, realNow() ?: sp.getLong("goodTime", 0))
             if (fix != null) {
                 Root.run("date @${fix / 1000}")
                 val ok = System.currentTimeMillis() >= FLOOR
-                DebugLog.log("APP", "clock was ${java.util.Date(now)} → last good time ${java.util.Date(fix)} ${if (ok) "✓" else "✗"} (${SystemClock.elapsedRealtime() / 1000} s after the start)")
+                DebugLog.log("APP", "clock was ${java.util.Date(now)} → ${if (real != null) "the real time" else "last good time"} ${java.util.Date(fix)} ${if (ok) "✓" else "✗"} (${SystemClock.elapsedRealtime() / 1000} s after the start)")
             }
             if (System.currentTimeMillis() < FLOOR) bad = true
             else if (bad) {

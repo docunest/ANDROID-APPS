@@ -147,6 +147,7 @@ class CoreLink : ContentProvider() {
             "unpark" -> main.post { ParkedPosition.stop("Car home: use the real GPS") }
             "park" -> main.post { ParkedPosition.useNow(app) }
             // The Car page ([CarFeed]): live values, charts, refuels, the awake check.
+            "clockKnown" -> out.putBoolean("ok", Upkeep.known())
             "car" -> out.putString("json", CarFeed.json(arg.orEmpty()))
             "carDo" -> out.putBoolean("ok", runCatching { CarFeed.act(org.json.JSONObject(arg ?: "{}")) }.getOrDefault(false))
             // Offline POI packs, for Explore: what's there, and one "Download now".
@@ -314,7 +315,6 @@ class CoreLink : ContentProvider() {
                 if (ok) {
                     AdbShell.init(app) // the provider may be the first thing that woke Dock's process
                     val r = Root.output(cmd)
-                    if (r != null && "\"subCommand\":609" in cmd) CaravanCamera.dvrOpened(app)
                     out.putBoolean("ok", r != null)
                     out.putString("out", r.orEmpty().take(64_000))
                 } else {

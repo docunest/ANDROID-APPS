@@ -250,7 +250,7 @@ function onPage(i) {
 // ---------- Clock ----------
 function two(n) { return (n < 10 ? '0' : '') + n; }
 function hhmm(t) { var d = new Date(t); return two(d.getHours()) + ':' + two(d.getMinutes()); }
-function tickClock() { var t = hhmm(Date.now()); Array.prototype.forEach.call(document.querySelectorAll('.clock'), function (el) { if (el.textContent !== t) el.textContent = t; }); }
+function tickClock() { var t = Host && Host.clockWait && Host.clockWait() === true ? '--:--' : hhmm(Date.now()); Array.prototype.forEach.call(document.querySelectorAll('.clock'), function (el) { if (el.textContent !== t) el.textContent = t; }); }
 setInterval(tickClock, 1000);
 
 /* Pop-ups never under the map app (owner, 2026-12-27: the Wi-Fi alert sat in the middle, under Waze, only a blue button
