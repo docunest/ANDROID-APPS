@@ -81,3 +81,10 @@ The unit's controller switches to the BMW's camera by itself and only then tells
 DVR button (`CaravanCam`, switch "Caravan: no reversing camera") the picture that was on screen is asked back: `ANDROID_MODE` (602), or the
 DVR (609) when that was open; once more after 1.2 s, at most 4 times in 10 s. A new power-on ends it. Whether the controller obeys in
 reverse is unproven: see the log, tag `CARAVAN`. KSW's own setting `RearCamType` (0 aftermarket, 1 original, 2 aftermarket 360) has no "off".
+
+## Reversing camera stuck: raw data off (2026-12-29)
+
+Owner: in reverse the BMW's camera comes and stays until the next power-on. Seen in the log on 2026-12-28 16:38:33 (2.204, relay running,
+caravan mode not armed): `11 03-01` and never `03-00`; on 2026-12-27 16:24 without raw data `03-00` came after 36 s. Likely the controller
+misses the end of reverse while it streams the raw messages (`70 0F-01`). So `raw.relay`, `raw.early` and `caravan.camera` are off by
+default. Before the raw data is on again: a parked test, reverse in and out, with raw off, with raw on, and with raw paused on `11 0x-01`.
