@@ -138,3 +138,15 @@ burns nothing); `core/CarPlan.kt` makes the three pages; in litres, and in euros
 - **How sure**: litres are the model x `engine.calibration` (tank gauge) until the car's own fuel counter has counted 3 l at over 30 km/h, then x
   counter / model, with and without the caravan apart. Recordings until 29 December can't fix the scale: 88 km used 4-6 l by the gauge, 4.7 l by the model.
 - Model, car alone / with the caravan (3.3 t), 100 km flat: 80 km/h 4.1 / 9.5 l, 90 4.5 / 11.0, 100 4.9 / 12.7, 120 5.9 / 16.6.
+
+## Towing, slip, climbs, timer, drives (owner, 2026-12-29). Rules: `core/car/DriveWatch.kt`, `TripLog.kt`
+
+- **Caravan sway**: turning rate (raw `1A0`), four swings in a row of 3 °/s or more side to side, half a swing 0.3-1.8 s, over 60 km/h. Works with
+  caravan mode on or off. The limits are estimates: tune them after a towing drive (log "sway at", `Sway.most`).
+- **Is the caravan on**: measured litres against the model for the car alone at 60-110 km/h, over 200 s: over 1.7 x = on, under 1.3 x = off. Asks once
+  per start; only the driver switches caravan mode. Weight from pulling away, the middle of 40 or more. Needs the fuel counter's step learned (5 l).
+- **Mountains** (Engine tab): slope, height, oil and coolant per minute; warns when 112° coolant or 132° oil is under 6 min away.
+- **Wheel slip**: raw `254`, wheel 1 against 3 and 2 against 4 (same side, by the bends driven), more than 3 km/h and 8 % for 0.15 s.
+- **Gear and revs, timer** (G-force tab): 0-50, 0-100, 80-120, braking 100-0 by the car's own speed (`1A1`), bests kept.
+- **Drives**: a report per drive (`trips.jsonl`; under 20 min off = the same drive) and the dashboard's messages (`5C0`, `dash-messages.jsonl`).
+- **Tyre pressure isn't sent here**: `31D` was `000000000000C0F0` in all 265 messages, `369` only a counter and a fixed state.

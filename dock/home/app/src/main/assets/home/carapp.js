@@ -2,7 +2,7 @@
    what keeps the car awake. Numbers: core/CarFeed.kt; what's measured and what's estimated: dock/docs/CAR-APP.md. */
 'use strict';
 var CarApp = (function () {
-  var TABS = ['Engine', 'Trip cost', 'G-force', 'Sensors', 'Charts', 'Fuel test', 'Refuels', 'Awake', 'Teach'], tab = 'Engine', D = null, timer = 0, range = 30, was = '', form = null, hideUntil = 0, armed = 0;
+  var TABS = ['Engine', 'Trip cost', 'Drives', 'G-force', 'Sensors', 'Charts', 'Fuel test', 'Refuels', 'Awake', 'Teach'], tab = 'Engine', D = null, timer = 0, range = 30, was = '', form = null, hideUntil = 0, armed = 0;
   var RANGES = [[30, '30 min'], [120, '2 h'], [480, '8 h'], [1440, '24 h'], [10080, '7 days']];
   function n(x, d) { return x == null || isNaN(x) ? '–' : (+x).toFixed(d || 0); }
   function money(x) { return x == null ? '–' : (+x).toFixed(2) + ' €'; }
@@ -10,11 +10,11 @@ var CarApp = (function () {
   function small(t) { return '<span class="upnote">' + t + '</span>'; }
   function stat(l, v, c) { return '<div class="stat"><span>' + l + '</span><b' + (c ? ' style="color:' + c + '"' : '') + '>' + v + '</b></div>'; }
   function open() { return S.panel === 'Car'; }
-  function want() { return !open() ? '' : tab === 'Charts' ? 'chart ' + range : tab === 'Refuels' ? 'fuel' : tab === 'Fuel test' ? 'burn' : tab === 'Awake' ? 'awake' : tab === 'Teach' ? 'teach' : tab === 'Sensors' ? 'sensors' : tab === 'Trip cost' ? planAsk() : ''; }
+  function want() { return !open() ? '' : tab === 'Charts' ? 'chart ' + range : tab === 'Refuels' ? 'fuel' : tab === 'Fuel test' ? 'burn' : tab === 'Awake' ? 'awake' : tab === 'Teach' ? 'teach' : tab === 'Drives' ? 'drives' : tab === 'G-force' ? 'sprint' : tab === 'Sensors' ? 'sensors' : tab === 'Trip cost' ? planAsk() : ''; }
   function poll() {
     clearTimeout(timer);
     if (Host && Host.car) { Host.car(want()); if (open() && tab === 'Charts') Host.car('modes'); }
-    timer = setTimeout(poll, open() ? (tab === 'Charts' || tab === 'Trip cost' ? 5000 : 1000) : 5000);
+    timer = setTimeout(poll, open() ? (tab === 'Charts' || tab === 'Trip cost' ? 5000 : 1000) : D && D.live ? 1500 : 5000);
   }
   function act(o) { if (Host && Host.carDo) Host.carDo(JSON.stringify(o)); clearTimeout(timer); timer = setTimeout(poll, 400); }
 
@@ -22,7 +22,7 @@ var CarApp = (function () {
   var G = { x: 0, y: 0, at: 0, kw: 0, up: 0, down: 0, left: 0, right: 0, trail: [] }, gTimer = 0, R = 150, FULL = 0.8;
   function gAsk() { clearTimeout(gTimer); if (!open() || tab !== 'G-force') return; if (Host && Host.car) Host.car('g'); gTimer = setTimeout(gAsk, 125); }
   function gOn(d) {
-    G.kw = d.kw || 0;
+    G.kw = d.kw || 0; G.rpm = d.rpm || 0; G.gear = d.gear; G.kmh = d.kmh || 0;
     if (d.g) {
       var f = d.g[0], s = d.g[1]; G.at = Date.now(); G.x += (s - G.x) * 0.5; G.y += (f - G.y) * 0.5;
       G.up = Math.max(G.up, -G.y); G.down = Math.max(G.down, G.y); G.right = Math.max(G.right, G.x); G.left = Math.max(G.left, -G.x);
@@ -36,6 +36,8 @@ var CarApp = (function () {
     dot.setAttribute('transform', 'translate(' + p[0] + ' ' + p[1] + ')'); dot.setAttribute('opacity', live ? 1 : 0.25);
     $('gTrail').setAttribute('points', G.trail.map(function (q) { return gPos(q[0], q[1]).join(','); }).join(' '));
     $('gNow').textContent = live ? t.toFixed(2) + ' g' : '–'; $('gKw').textContent = n(G.kw) + ' kW';
+    var rp = G.rpm || 0, c = rp > 4200 ? '#FF6B6B' : rp > 2800 ? '#F2C46B' : '#3DDC97'; $('gGear').textContent = G.gear || '–'; $('gGear').style.color = rp > 4200 ? c : '';
+    $('gRev').style.width = Math.min(100, rp / 50) + '%'; $('gRev').style.background = c; $('gRpm').textContent = n(rp) + ' rpm' + (rp > 4200 ? ' · shift up' : '');
     $('gSay').textContent = !live ? 'Waiting for the raw car data' : t < 0.05 ? 'Steady' : Math.abs(G.y) > Math.abs(G.x) ? (G.y > 0 ? 'Speeding up' : 'Braking') : (G.x > 0 ? 'Left bend' : 'Right bend');
     ['up', 'down', 'left', 'right'].forEach(function (k) { $('g_' + k).textContent = G[k].toFixed(2); });
   }
@@ -44,8 +46,27 @@ var CarApp = (function () {
     return '<div class="uprow gforce"><svg width="360" height="360" viewBox="0 0 360 360" role="img" aria-label="Forces on you now">' + ring +
       '<path d="M180 30V330M30 180H330" stroke="rgba(255,255,255,0.14)" stroke-width="2"></path><polyline id="gTrail" fill="none" stroke="#2E8BFF" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" opacity="0.55"></polyline>' +
       '<g id="gDot"><circle r="19" fill="#2E8BFF"></circle><circle r="19" fill="none" stroke="#FFFFFF" stroke-width="4"></circle></g></svg>' +
-      '<div class="gside"><b id="gNow">–</b><span id="gSay"></span><b id="gKw" class="gkw"></b><div class="castats">' + [['up', 'Braking'], ['down', 'Speeding up'], ['left', 'Right bends'], ['right', 'Left bends']].map(function (k) {
+      '<div class="gside"><b id="gNow">–</b><span id="gSay"></span><b id="gKw" class="gkw"></b><div class="grev"><b id="gGear">–</b><div><div class="cabar"><i id="gRev"></i></div><span id="gRpm"></span></div></div><div class="castats">' + [['up', 'Braking'], ['down', 'Speeding up'], ['left', 'Right bends'], ['right', 'Left bends']].map(function (k) {
         return '<div class="stat"><span>Most, ' + k[1].toLowerCase() + '</span><b id="g_' + k[0] + '"></b></div>'; }).join('') + '</div><button class="chip" data-greset="1">Start again</button></div></div>' + small('The dot goes where you are pushed: forward when braking, right in a left bend. Hills count too. The scale is about right, not calibrated.');
+  }
+
+  // ---- Timer: measured by itself, best kept ----
+  var sprint = null, SP = { '0-50': ['0–50', ' s', 1], '0-100': ['0–100', ' s', 1], '80-120': ['80–120', ' s', 1], '100-0': ['Braking 100–0', ' m', 0] };
+  function sprintBox() { return !sprint ? '' : '<div class="uprow"><b class="cah">Timer</b><div class="castats">' + sprint.map(function (x) { var s = SP[x.k]; return stat(s[0], x.last == null ? '–' : n(x.last, s[2]) + s[1]) + stat('Best', x.best == null ? '–' : n(x.best, s[2]) + s[1], x.best != null && x.last === x.best ? '#3DDC97' : ''); }).join('') + '</div>' + small('Measured by itself whenever you happen to do one, by the car’s own speed.') + '</div>'; }
+
+  // ---- Drives: a report after each, and what the dashboard warned about ----
+  var drives = null, driveNow = null, dash = [];
+  function drive(d, now) {
+    return '<div class="uprow"><div class="uphead"><b>' + (now ? 'This drive, since ' + hhmm(d.from) : when(d.from) + ' – ' + hhmm(d.to)) + '</b><span class="upst">' + (d.tow ? 'With the caravan · ' : '') + esc(d.mode || '') + '</span></div><div class="castats">' +
+      stat('Distance', n(d.km, 1) + ' km') + stat('Driving', dur(d.min)) + stat('Fuel', '~' + n(d.l, 1) + ' l') + stat('Cost', d.eur == null ? '–' : '~' + money(d.eur)) + stat('Per 100 km', d.per100 == null ? '–' : '~' + n(d.per100, 1) + ' l') + stat('Average', d.avg == null ? '–' : n(d.avg) + ' km/h') +
+      stat('Climbed', n(d.up || 0) + ' m') + stat('Score', d.score == null ? '–' : n(d.score)) + (d.oil ? stat('Hottest oil', n(d.oil) + '°') : '') + (d.coolant ? stat('Hottest coolant', n(d.coolant) + '°') : '') + (d.idleMin >= 3 ? stat('Idling', dur(d.idleMin)) : '') + (d.slips ? stat('Wheel slips', n(d.slips)) : '') + (d.sways ? stat('Caravan sway', n(d.sways), '#FF6B6B') : '') + '</div></div>';
+  }
+  function drivesTab() {
+    if (!drives) return '<div class="empty">Loading…</div>';
+    var h = driveNow && driveNow.km > 0.1 ? drive(driveNow, true) : '';
+    h += drives.map(function (d) { return drive(d); }).join('') || (h ? '' : '<div class="empty">The first report comes when you start again after a drive.</div>');
+    return h + '<div class="uprow"><b class="cah">Dashboard warnings</b>' + (dash.length ? dash.map(function (w) { return '<div class="camode"><b' + (w.now ? ' style="color:#F2C46B"' : '') + '>' + esc(w.name) + '</b><span>' + (w.now ? 'on now, since ' : '') + when(w.at) + '</span><span>' + n(w.kmh) + ' km/h</span><span>oil ' + n(w.oil) + '°</span><span>coolant ' + n(w.coolant) + '°</span></div>'; }).join('') : small('None since this was added.')) +
+      small('? = the name comes from a public list, not proven on your car. A number: not known yet; tell Claude what the dashboard said.') + '</div>';
   }
 
   // ---- Trip cost (owner, 2026-12-29): what a speed costs and saves, in litres and euros at the last refuel's price ----
@@ -127,6 +148,7 @@ var CarApp = (function () {
     if (D.rpm > 300) return ['ok', 'Warm. Full power is fine', ''];
     return ['', 'Engine off', ''];
   }
+  function rate(x) { return !D.measured || x == null ? '–' : (x > 0.05 ? '+' : x < -0.05 ? '−' : '') + n(Math.abs(x), 1) + '°'; }
   function engine() {
     var a = advice();
     return '<div class="uprow"><div class="upall"><b class="upst cahead ' + a[0] + '">' + a[1] + '</b>' + (a[2] ? small(a[2]) : '') + '</div></div>' +
@@ -135,6 +157,7 @@ var CarApp = (function () {
       '<div class="uprow"><div class="castats">' + stat('Load', '~' + n(D.load) + '%') + stat('Power', '~' + n(D.kw) + ' kW') + stat('Fuel now', (D.fuelMeasured ? '' : '~') + n(D.lph, 1) + ' l/h') +
       stat('Per 100 km', D.speed > 10 ? '~' + n(D.lph / D.speed * 100, 1) + ' l' : '–') + stat('Speed', n(D.speed)) + stat('Rpm', n(D.rpm)) +
       stat('Tank', D.fuelFine ? '~' + n(D.fuelFine, 1) + ' l' : n(D.fuelL) + ' l') + stat('Gear', D.gearNow || '–') + stat('Range', n(D.range) + ' km') + stat('Outside', n(D.outside, 1) + '°') + '</div></div>' +
+      '<div class="uprow"><b class="cah">Mountains</b><div class="castats">' + stat('Slope', D.grade == null ? '–' : (D.grade > 0.5 ? '↑ ' : D.grade < -0.5 ? '↓ ' : '') + n(Math.abs(D.grade)) + ' %') + stat('Height', D.height == null ? '–' : n(D.height) + ' m') + stat('Oil per min', rate(D.oilMin)) + stat('Coolant per min', rate(D.coolantMin)) + '</div>' + small('Says so by itself when the engine is getting too hot on a climb.') + '</div>' +
       '<div class="uprow"><div class="castats">' + stat('Driving score', n(D.score), D.score > 80 ? '#3DDC97' : D.score > 55 ? '#F2C46B' : '#FF6B6B') + stat('This trip', n(D.trip)) + '</div>' +
       small(D.modeAuto ? 'BMW driving mode, read from the car' : 'BMW driving mode (tap when you change it, so the charts can compare; or show it once on the Teach tab)') + '<div class="hg8 upbtns">' +
       (D.modeList || []).map(function (m) { return '<button class="chip' + (m === D.mode ? ' sel' : '') + '" data-mode="' + esc(m) + '">' + esc(m) + '</button>'; }).join('') + '</div></div>';
@@ -250,7 +273,7 @@ var CarApp = (function () {
   function html() {
     if (!D) return '<div class="empty">The background part isn’t answering.</div>';
     return '<div class="vg10"><div class="hg8 upbtns">' + TABS.map(function (t) { return '<button class="sect' + (t === tab ? ' on' : '') + '" data-tab="' + t + '">' + t + '</button>'; }).join('') + '</div>' +
-      (tab === 'Engine' ? engine() : tab === 'Trip cost' ? planTab() : tab === 'G-force' ? gTab() : tab === 'Sensors' ? sensorTab() : tab === 'Charts' ? charts() : tab === 'Fuel test' ? burnTab() : tab === 'Refuels' ? fuelTab() : tab === 'Teach' ? teachTab() : awakeTab()) + '</div>';
+      (tab === 'Engine' ? engine() : tab === 'Trip cost' ? planTab() : tab === 'Drives' ? drivesTab() : tab === 'G-force' ? gTab() + sprintBox() : tab === 'Sensors' ? sensorTab() : tab === 'Charts' ? charts() : tab === 'Fuel test' ? burnTab() : tab === 'Refuels' ? fuelTab() : tab === 'Teach' ? teachTab() : awakeTab()) + '</div>';
   }
   function draw(force) { if (!open()) return; var h = html(); if (h === was && !force) return; was = h; var b = $('panelBody'), y = b.scrollTop; b.innerHTML = h; fixGaps(b); b.scrollTop = y; if (tab === 'G-force') { gDraw(); gAsk(); } }
 
@@ -289,18 +312,22 @@ var CarApp = (function () {
   };
 
   // ---- Over any page: too hot, turbo cool-down, a refuel without a price. Questions only while standing. ----
+  var towSaid = false;
   function card() {
     var el = $('carAsk'), k = '', h = '', still = D && !(D.speed > 5), q = D && D.ask;
     if (D && (D.hot === 'STOP' || D.hot === 'WARM')) { var a = advice(); k = 'hot' + D.hot; h = '<span class="t">' + a[1] + '</span><span class="i">' + a[2] + '</span><div class="b"><button class="chip" data-c="hide">OK</button></div>'; }
+    else if (D && D.alert) { k = 'al' + D.alert.k; h = '<span class="t">' + esc(D.alert.t) + '</span><span class="i">' + esc(D.alert.i) + '</span>'; }
+    else if (D && D.askTow && !towSaid) { k = 'tow'; h = '<span class="t">' + (D.askTow.on ? 'Towing the caravan?' : 'Caravan off?') + '</span><span class="i">' + (D.askTow.on ? 'It uses that much more fuel' + (D.askTow.kg ? ', about ' + n(D.askTow.kg / 1000, 1) + ' t in total' : '') + '. Caravan mode is off.' : 'It uses as little as without it. Caravan mode is on.') + '</span><div class="b"><button class="chip" data-c="towno">No</button><button class="chip go" data-c="tow">' + (D.askTow.on ? 'Turn it on' : 'Turn it off') + '</button></div>'; }
     else if (D && D.live && still && D.rpm > 300 && D.handbrake && D.cooldown && !open()) { k = 'cool' + D.cooldown; h = '<span class="t">Let it idle ' + D.cooldown + ' s</span><span class="i">The turbo is still hot. Then switch off.</span><div class="b"><button class="chip" data-c="hide">Hide</button></div>'; }
     else if (q && still && !(open() && tab === 'Refuels')) { k = 'ask' + q.id + n(q.gaugeL); h = '<span class="t">Refuelled about ' + n(q.gaugeL) + ' l?</span><span class="i">Add litres, price per litre or the total. Any two are enough.</span><div class="b"><button class="chip" data-c="no">No</button><button class="chip" data-c="later">Later</button><button class="chip go" data-c="add">Add price</button></div>'; }
-    if (Date.now() < hideUntil && k.indexOf('ask')) k = '';
+    if (Date.now() < hideUntil && k.indexOf('ask') && k.indexOf('al')) k = '';
     if (el.getAttribute('data-k') === k) return; el.setAttribute('data-k', k); el.style.display = k ? 'flex' : 'none'; if (!k) return;
     el.innerHTML = h; fixGaps(el);
   }
   $('carAsk').addEventListener('click', function (e) {
     var b = e.target.closest('[data-c]'); if (!b) return; var c = b.getAttribute('data-c'), q = D && D.ask;
-    if (c === 'hide') hideUntil = Date.now() + 5 * 60000;
+    if (c === 'tow' || c === 'towno') { if (c === 'tow' && Host && Host.caravan) Host.caravan(D.askTow.on); towSaid = true; act({ do: 'tow' }); }
+    else if (c === 'hide') hideUntil = Date.now() + 5 * 60000;
     else if (q && (c === 'no' || c === 'later')) { act({ do: 'answer', id: q.id, what: c }); D.ask = null; }
     else if (q && c === 'add') { tab = 'Refuels'; edit(q); var f = form; openPanel('Car'); form = f; draw(true); }
     card();
@@ -310,7 +337,7 @@ var CarApp = (function () {
     on: function (json) {
       var d = d0(json); if (!d) { if (open()) { D = null; draw(); } return; }
       if (d.g !== undefined) { gOn(d); return; }
-      if (d.sensors) sensors = d.sensors; if (d.plan) plan = d.plan;
+      if (d.sensors) sensors = d.sensors; if (d.plan) plan = d.plan; if (d.sprint) sprint = d.sprint; if (d.drives) { drives = d.drives; driveNow = d.driveNow; dash = d.dash || []; }
       D = d; if (d.chart) chart = d.chart; if (d.modes) modes = d.modes; if (d.fuel) fuel = d.fuel; if (d.awake) awake = d.awake; if (d.burn) burn = d.burn; if (d.teach) teach = d.teach; if (window.GpsPick) GpsPick.on(d);
       card(); draw();
     }

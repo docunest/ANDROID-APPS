@@ -83,6 +83,16 @@ object CarFeed {
     @Volatile private var heardAt = 0L
     private val lateStart = SystemClock.elapsedRealtime() > 45_000
     private val tank = ArrayDeque<Int>()
+    // Towing, slipping, heat on climbs, the timer, the dashboard's messages and the drive's report (car/DriveWatch.kt, car/TripLog.kt).
+    private val sway = Sway(); private val slip = Slip(); private val tow = TowDetect(); private val trend = HeatTrend()
+    private var sprint = Sprint(); private var trip = TripLog()
+    @Volatile private var grade = 0.0
+    @Volatile private var bestNew = false
+    private var swaySaid = 0L; private var slipsWere = 0; private var towNo = false
+    /** On right now → since when. */
+    private val dash = java.util.concurrent.ConcurrentHashMap<Int, Long>()
+    private fun dashFile() = File(app.coreFiles, "dash-messages.jsonl")
+    private fun tripsFile() = File(app.coreFiles, "trips.jsonl")
     val MODES = listOf("Eco Pro", "Comfort", "Sport")
 
     fun start(context: Context) {
@@ -98,6 +108,7 @@ object CarFeed {
             fuel = RefuelDetector(p.getFloat("fuelBase", -1f).takeIf { it >= 0 }?.toDouble())
             book = FuelBook(runCatching { bookFile().readText() }.getOrNull())
             engine.calibration = p.getFloat("calibration", 1f).toDouble()
+            sprint = Sprint(p.getString("sprint", null)); trip = TripLog(p.getString("tripNow", null))
             fuelCount = FuelCounter(p.getFloat("mlPerStep", 0f).takeIf { it > 0 }?.toDouble())
             factor.value = p.getFloat("speedFactor", 1f).toDouble()
             stop = p.getInt("stop", 0); mode = p.getString("mode", mode)!!
@@ -171,7 +182,10 @@ object CarFeed {
                 if (Relay.on) {
                     known.feed(f.id, f.data); lesson?.feed(now, f.id, f.data); sensors.feed(now, f.id, f.data)
                     when (f.id) {
-                        0x1A0 -> CarSensors.force(f.data)?.let { force = Triple(it.first, it.second, now) }
+                        0x1A0 -> { CarSensors.force(f.data)?.let { force = Triple(it.first, it.second, now) }; CarSensors.yaw(f.data)?.let { sway.feed(now, it, raw["speed"]?.first ?: 0.0) } }
+                        0x254 -> CarSensors.wheels(f.data)?.let { slip.feed(now, it) }
+                        0x1A1 -> if (f.data.size >= 4 && sprint.feed(now, (f.data[2] + f.data[3] * 256) / 64.0)) bestNew = true
+                        0x5C0 -> dashMessage(f.data)
                         0x3F9 -> carGear = CarSensors.gear(f.data) to now
                         0x3A7 -> if (f.data.size >= 5) CarSensors.mode(f.data[4])?.let { modeSeen = it }
                         0x2C4 -> fuelCount.feed(now, f.data)
@@ -179,6 +193,33 @@ object CarFeed {
                 }
                 CarCodes.decode(f).forEach { (k, v) -> if (k == "clock") { rawClock.feed(v, now); if (Relay.on) Upkeep.fromCounter(app, v.toLong()) } else raw[k] = v to now }
             }
+        }
+    }
+
+    private fun dashMessage(d: IntArray) {
+        val w = DashWarning.read(d) ?: return
+        val at = System.currentTimeMillis()
+        // The clock may still be wrong right after power-on.
+        if (w.on) { if (dash.putIfAbsent(w.code, at) != null) return } else dash.remove(w.code) ?: return
+        val v = raw["speed"]?.first ?: 0.0; val c = heat.coolant.toInt(); val o = heat.oil.toInt()
+        worker.post { runCatching { dashFile().appendText(JSONObject().put("at", at).put("code", w.code).put("on", w.on).put("kmh", v.toInt()).put("coolant", c).put("oil", o).toString() + "\n") } }
+        DebugLog.log("CARAPP", "dashboard: ${DashWarning.name(w.code)} ${if (w.on) "on" else "off"}")
+    }
+
+    /** Newest first; names are looked up when shown, so a name learned later also counts for the past. */
+    private fun dashJson() = org.json.JSONArray(runCatching { dashFile().readLines() }.getOrDefault(emptyList()).takeLast(400).reversed().mapNotNull { runCatching { JSONObject(it) }.getOrNull() }
+        .filter { it.optBoolean("on") }.take(60).map { it.put("name", DashWarning.name(it.optInt("code"))).put("now", dash[it.optInt("code")] == it.optLong("at")) })
+    private fun tripsJson() = book.price().let { p -> org.json.JSONArray(runCatching { tripsFile().readLines() }.getOrDefault(emptyList()).takeLast(60).reversed().mapNotNull { runCatching { TripLog.report(JSONObject(it), p) }.getOrNull() }) }
+
+    /** The one thing to say now, the most urgent first. */
+    private fun alert(now: Long): JSONObject? {
+        fun say(k: String, t: String, i: String) = JSONObject().put("k", k).put("t", t).put("i", i)
+        val s = trend.soon()
+        return when {
+            sway.alert(now) -> say("sway", "Caravan is swaying", "Foot off, hold the wheel straight. Don't brake hard, don't steer against it.")
+            slip.now(now) -> say("slip", "A wheel is slipping", "Ease off the throttle.")
+            s != null && heat.measured && heat.hot == Heat.Hot.NO -> say("climb", "${s.first} is climbing: too hot in about ${s.second} min", "Ease off a little: lower gear, less throttle.")
+            else -> null
         }
     }
 
@@ -238,16 +279,30 @@ object CarFeed {
             val m = speed / 3.6 * factor.value * dt
             motion.move(m); rowKm += m / 1000; kmFill += m / 1000
             val height = fix?.takeIf { it.hasAltitude() && it.accuracy < 30 }?.altitude
-            out = engine.step(speed, rpm, a, motion.grade(height), mass, towing)
+            grade = motion.grade(height)
+            out = engine.step(speed, rpm, a, grade, mass, towing)
             if (fuelCount.gauge(d!!.fuel)) { sp().edit().putFloat("mlPerStep", fuelCount.mlPerStep!!.toFloat()).apply(); DebugLog.log("CARAPP", "fuel counter: ${fuelCount.mlPerStep} ml a step") }
             fuelCount.lph(now)?.takeIf { it < 60 }?.let { real ->
                 // The model against the car's own counter, with and without the caravan apart: Trip cost uses it.
-                if (speed > 30) use.getOrPut(towing) { doubleArrayOf(0.0, 0.0) }.let { u -> u[0] += real * dt / 3600; u[1] += out.lph / engine.calibration * dt / 3600 }
+                val solo = engine.step(speed, rpm, a, grade, EngineModel.CAR_KG, false).lph / engine.calibration * factorOf(false)
+                if (Math.abs(a) < 0.6) tow.step(dt, speed, real, solo)
+                tow.pull(speed, a, grade, (real / factorOf(false) * EngineModel.KWH_PER_L * 0.42 - 2.9 * rpm / 1000) * 0.9)
+                // A forgotten caravan switch must not teach the wrong half.
+                if (speed > 30 && tow.towing != !towing) use.getOrPut(towing) { doubleArrayOf(0.0, 0.0) }.let { u -> u[0] += real * dt / 3600; u[1] += out.lph / engine.calibration * dt / 3600 }
                 out = out.copy(lph = real)
             }
             if (d.fuel > 0) { tank.addLast(d.fuel); if (tank.size > 60) tank.removeFirst() }
             burn?.step(dt, m, out.lph, out.loadPct, tankNow(), d.avgPer100, height)
             estFill += out.lph * dt / 3600
+            if (running) {
+                trip.step(System.currentTimeMillis(), dt, m / 1000, speed, out.lph, height, heat.coolant.takeIf { heat.measured }, heat.oil.takeIf { heat.measured }, score.now, mode, towing)?.let { t ->
+                    book.price()?.let { t.put("price", it) }; tripsFile().appendText(t.toString() + "\n"); DebugLog.log("CARAPP", "drive kept: ${TripLog.report(t, null)}")
+                }
+                if (heat.measured) trend.feed(now, heat.coolant, heat.oil)
+                if (slip.count > slipsWere) { slipsWere = slip.count; trip.count("slips"); DebugLog.log("CARAPP", "wheel slip, %.1f km/h apart at %.0f km/h".format(java.util.Locale.US, slip.most, speed)) }
+                if (sway.alert(now) && now - swaySaid > 20_000) { swaySaid = now; trip.count("sways"); DebugLog.log("CARAPP", "sway at %.0f km/h, up to %.1f °/s".format(java.util.Locale.US, speed, sway.most)) }
+                if (bestNew) { bestNew = false; sp().edit().putString("sprint", sprint.saved()).apply() }
+            }
             if (running) score.step(dt, speed, a, rpm, heat.oil < 60)
             if (speed > 5) { if (wasStill) stop++; wasStill = false } else wasStill = true
             level.step(dt, d.fuel, out.lph)
@@ -302,13 +357,15 @@ object CarFeed {
 
     /** Litres while driving, by the car's counter and by the model: [towing] → (real, model). */
     private val use = java.util.concurrent.ConcurrentHashMap<Boolean, DoubleArray>()
+    private fun factorOf(t: Boolean): Double = use[t]?.takeIf { it[0] > 3 && it[1] > 0.5 }?.let { (it[0] / it[1]).coerceIn(0.5, 2.5) } ?: engine.calibration
     /** From 3 litres on the car's own numbers count; before that the tank gauge's calibration. */
     private fun rig(): CarPlan.Rig {
         val u = use[towing]; val sure = u != null && u[0] > 3 && u[1] > 0.5
-        return CarPlan.Rig(towing, mass, if (sure) (u!![0] / u[1]).coerceIn(0.5, 2.5) else engine.calibration, sure, ask { book.price() }, level.level ?: drive?.fuel?.toDouble())
+        return CarPlan.Rig(towing, mass, factorOf(towing), sure, ask { book.price() }, level.level ?: drive?.fuel?.toDouble())
     }
 
     private fun save(now: Long, outside: Double) {
+        sp().edit().putString("tripNow", trip.saved()).apply()
         use.forEach { (t, u) -> if (u[0] > 0) sp().edit().putFloat("useReal$t", u[0].toFloat()).putFloat("useModel$t", u[1].toFloat()).apply() }
         savedAt = now
         burn?.let { b -> runCatching { burnFile().writeText(b.save()) } }
@@ -402,7 +459,8 @@ object CarFeed {
     /** "" = the live values and an open refuel question; "chart <minutes>", "modes", "fuel", "awake" add their part. */
     fun json(arg: String): String {
         // Eight times a second for the G page: no waiting for the worker.
-        if (arg == "g") return JSONObject().put("g", force?.takeIf { SystemClock.elapsedRealtime() - it.third < 1_500 }?.let { org.json.JSONArray(listOf(it.first, it.second)) } ?: JSONObject.NULL).put("kw", out.kw).toString()
+        if (arg == "g") return JSONObject().put("g", force?.takeIf { SystemClock.elapsedRealtime() - it.third < 1_500 }?.let { org.json.JSONArray(listOf(it.first, it.second)) } ?: JSONObject.NULL).put("kw", out.kw)
+            .put("rpm", raw["rpm"]?.takeIf { SystemClock.elapsedRealtime() - it.second < 1_500 }?.first ?: drive?.rpm ?: 0).put("gear", (if (SystemClock.elapsedRealtime() - carGear.second < 3_000) carGear.first else gears.gear) ?: JSONObject.NULL).put("kmh", raw["speed"]?.first ?: 0).toString()
         val o = ask { live() } ?: return "null"
         val p = arg.split(' ')
         // Files are read here, not on the worker: it has a second for each round.
@@ -417,6 +475,8 @@ object CarFeed {
             "trackLive" -> o.put("trackNew", ask { track.since(p.getOrNull(1)?.toIntOrNull() ?: 0, p.getOrNull(2)?.toIntOrNull() ?: 0) } ?: JSONObject.NULL)
             "track" -> o.put("track", track.json(p.getOrNull(1)?.toLongOrNull() ?: 0))
             "awake" -> o.put("awake", AwakeCheck.json(app))
+            "drives" -> o.put("drives", ask { tripsJson() }).put("driveNow", ask { trip.now() } ?: JSONObject.NULL).put("dash", dashJson())
+            "sprint" -> o.put("sprint", sprint.json())
             "plan" -> o.put("plan", CarPlan.json(app, p.drop(1), rig()))
             "sensors" -> o.put("sensors", sensors.json(SystemClock.elapsedRealtime()))
             "teach" -> o.put("teach", ask { teachJson() })
@@ -441,6 +501,10 @@ object CarFeed {
             .put("car", carGps() != null).put("acc", GpsWatch.lastAccuracy ?: JSONObject.NULL).put("age", if (GpsWatch.lastFixAt > 0) (now - GpsWatch.lastFixAt) / 1000 else JSONObject.NULL)
             .put("problem", PositionBackup.problem)
             .put("rec", if (track.on) JSONObject().put("s", (System.currentTimeMillis() - track.startedAt) / 1000).put("unit", track.count['u']).put("car", track.count['c']) else JSONObject.NULL))
+        alert(now)?.takeIf { live }?.let { o.put("alert", it) }
+        // Asked once a drive: the driver decides, the switch stays theirs.
+        if (live && !towNo && tow.towing == !towing) o.put("askTow", JSONObject().put("on", !towing).put("kg", tow.massKg?.let { Math.round(it / 100) * 100 } ?: JSONObject.NULL))
+        o.put("grade", grade * 100).put("coolantMin", trend.coolantPerMin).put("oilMin", trend.oilPerMin).put("height", GpsWatch.lastFix?.takeIf { it.hasAltitude() }?.altitude ?: JSONObject.NULL)
         book.asking()?.let { o.put("ask", it) }
         return o
     }
@@ -466,6 +530,7 @@ object CarFeed {
         } ?: false
         "source" -> PositionBackup.setSource(app, j.optString("source"))
         "awake" -> AwakeCheck.start(app)
+        "tow" -> { towNo = true; massAt = -60_000L; true }
         else -> false
     }
 

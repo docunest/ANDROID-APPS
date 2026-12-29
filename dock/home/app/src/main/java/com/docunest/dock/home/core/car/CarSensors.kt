@@ -57,6 +57,11 @@ class CarSensors {
             s12(d[2] or ((d[3] and 15) shl 8)) * STEP_G to s12((d[3] shr 4) or (d[4] shl 4)) * STEP_G
         private const val STEP_G = 0.025 / 9.81
 
+        /** Turning rate, °/s, + = left. */
+        fun yaw(d: IntArray): Double? = if (d.size < 7) null else s12(d[5] or ((d[6] and 15) shl 8)) * 0.05
+        /** The four wheels in km/h; null when one isn't measured. */
+        fun wheels(d: IntArray): List<Double>? = if (d.size < 8) null else (0..3).map { le(d, it * 2) }.takeIf { l -> l.none { it == 0xFFFF || it == 0x7FFF } }?.map { (it - 32768) / 52.0 }
+
         fun read(id: Int, d: IntArray): Map<String, String> {
             val r = LinkedHashMap<String, String>(); val n = d.size
             fun dist(k: String) { if (n >= 5) r[k] = d.slice(1..4).joinToString(" · ") { if (it >= 0xFD) "–" else "$it" } }
