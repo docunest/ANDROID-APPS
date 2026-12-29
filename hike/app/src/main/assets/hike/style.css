@@ -44,3 +44,11 @@ canvas.prof{width:100%;height:170px;display:block;touch-action:none}
 .maplibregl-ctrl-attrib{font-size:10px!important}
 input{font:inherit;padding:10px 12px;border:1px solid #c4ccc5;border-radius:10px;width:100%;user-select:text;-webkit-user-select:text}
 .cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}.cards button{position:relative;padding:0 0 8px;border-radius:14px;overflow:hidden;background:#f4f6f2;text-align:left;display:flex;flex-direction:column}.cards img{width:100%;aspect-ratio:4/3;object-fit:cover;background:#dde2dc}.cards b{padding:7px 10px 0;font-size:15px;line-height:1.2}.cards em,.cards u{position:absolute;top:6px;right:6px;background:#fffffff0;border-radius:12px;padding:2px 8px;font-style:normal;text-decoration:none;font-weight:700}.cards u{right:auto;left:6px}
+
+#race{position:absolute;left:8px;right:8px;bottom:calc(122px + env(safe-area-inset-bottom));z-index:3;border-radius:16px;padding:7px 12px 8px;background:#fffffff5;box-shadow:0 1px 6px #0004;text-align:left}
+#race[hidden],#side button[hidden]{display:none}#race.won{background:#fff0b8}#race.care{background:#dff3e4}
+#race .t{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:700;margin-bottom:4px}#race .t span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#race .t span:last-child{white-space:nowrap}
+#race .l{position:relative;height:28px;margin:0 26px 0 4px;border-bottom:3px dashed #b9c2ba}#race .l i{position:absolute;bottom:0;font-style:normal;font-size:22px;line-height:25px;margin-left:-12px;transition:left 1s linear}
+#race .l .f{left:100%;margin-left:4px}#race .l .k{z-index:1}
+.rival{font-size:32px;line-height:34px;filter:drop-shadow(0 1px 3px #0008);pointer-events:none}
+.racers{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}.racers button{border-radius:14px;background:#eef0ea;padding:8px 4px;font-size:12px;font-weight:600}.racers i{display:block;font-style:normal;font-size:38px;line-height:46px}.racers .on{background:#7a3ff0;color:#fff}.racers :disabled{opacity:.45}

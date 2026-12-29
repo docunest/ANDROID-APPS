@@ -1,6 +1,7 @@
 package com.docunest.hike
 
 import android.app.Activity
+import android.app.KeyguardManager
 import android.app.admin.DeviceAdminReceiver
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
@@ -38,6 +39,12 @@ object Screen {
         else light(a, 0.01f)
     }
     private fun light(a: Activity, v: Float) { val p = a.window.attributes; if (p.screenBrightness != v) { p.screenBrightness = v; a.window.attributes = p } }
+
+    /** The lock button opens the map at once: Android's own lock screen (no code on it) goes away without a swipe. Lights nothing. */
+    fun open(a: Activity) {
+        val k = a.getSystemService(KeyguardManager::class.java)
+        if (k.isKeyguardLocked && !k.isKeyguardSecure) runCatching { k.requestDismissKeyguard(a, null) }.onFailure { Log.e("hike", "lock screen", it) }
+    }
 
     /** Asks for that yes, at most three times. */
     fun ask(a: Activity) {

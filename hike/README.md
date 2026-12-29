@@ -42,7 +42,8 @@ internet and the hike to be on (in camper mode: `camper_status/update/logs`). A 
 never opens the camera or the microphone.
 
 **Screen** (`Screen.kt`): the app locks it after 60 s without a touch (needs one yes to "device admin", which can only lock; to uninstall
-the app, switch that off first), and only the lock button lights it: no activity turns it on, and remote control can't either.
+the app, switch that off first), and only the lock button lights it: no activity turns it on, and remote control can't either. That button opens the map directly, over
+Android's lock screen.
 
 ## Battery
 

@@ -174,6 +174,62 @@ function drawPhotos() {
 }
 const allPhotos = () => { const mine = new Set(photos.map((p) => p.id)); return [...photos, ...others.photos.filter((p) => !mine.has(p.id))].sort((a, b) => b.t - a.t); };
 
+// ---------- the race (race.js): from checkpoint to checkpoint against somebody slow, worked out from the recorded track
+let racePlan = null, race = null, raceN = 0, raceDay = "", rivalMark = null, raceSaid = "", raceUntil = 0, raceDrawn = "", raceKey = "";
+const raceSet = Object.assign({ on: false, who: "", speed: 1, best: 0, asked: false }, store.get("race", {})), keepRace = () => store.set("race", raceSet);
+const racer = () => Race.RACERS.find((r) => r.id === raceSet.who) || Race.RACERS[0];
+function raceTick() {
+  if (!N) return;
+  $("#bRace").hidden = false; $("#bRace").textContent = racer().e; $("#bRace").classList.toggle("on", raceSet.on);
+  if (!raceSet.on) { $("#race").hidden = true; if (rivalMark) { rivalMark.remove(); rivalMark = null; } if (raceDrawn) { raceDrawn = ""; map.getSource("race").setData(FC([])); } return; }
+  const today = day(Date.now());
+  if (!racePlan || raceDay !== today) { racePlan = Race.plan(route.pts, places.pois, places.cats, Race.SPEEDS[raceSet.speed]); race = Race.start(); raceN = 0; raceDay = today; }
+  const before = race.coins, last = race.last, first = !raceN;
+  for (; raceN < myTrack.length; raceN++) if (day(myTrack[raceN][0]) === today) Race.step(racePlan, race, myTrack[raceN]);
+  const me = racer(), c = Race.now(racePlan, race), won = race.coins - before;
+  if (race.last !== last && !first) {
+    const g = race.last.goal, big = g.worth > 1;
+    raceSaid = won > g.worth ? `Valio! +${won} 🪙` : won && big ? `${g.e} ${g.n || "Pasiekta"}! +${won} 🪙` : won && race.last.care ? `Atsargiai eini: +${won} 🪙` : won ? `${me.win} +${won} 🪙` : race.last.won ? me.win : me.lose; raceUntil = Date.now() + 9000;
+    if (won) ding();
+  }
+  const fresh = Race.RACERS.filter((r) => r.need > raceSet.best && r.need <= race.coins);
+  if (race.coins > raceSet.best) { raceSet.best = race.coins; keepRace(); }
+  if (fresh.length && $("#pop").hidden && !sheetNow) popup(`<div class="star">${fresh.at(-1).e}</div><h2 style="margin:6px 0">Naujas varžovas!</h2><p>${esc(fresh.at(-1).n)} nori su tavimi lenktyniauti. Surinkai ${race.coins} 🪙!</p><button class="big" onclick="unpop();raceSheet()">Žiūrėti</button><button class="big alt" onclick="unpop()">Eiti toliau</button>`);
+  // the won sections turn gold on the map
+  const key = Object.entries(race.got).map(([k, v]) => k + v).join();
+  if (key !== raceDrawn) { raceDrawn = key; const gold = {}; for (const [k, v] of Object.entries(race.got)) gold[k.slice(1)] = gold[k.slice(1)] || v; map.getSource("race").setData(FC(Object.entries(gold).map(([i, v]) => line(Race.piece(racePlan, +i), { v })))); }
+  // the strip and the other one on the map
+  const at = Date.now(), r = c ? (c.care ? Race.kid(c, race.m) : Race.rival(c, at)) : 0, k = c ? Race.kid(c, race.m) : 0, wait = c && !c.care && r >= 1;
+  const say = at < raceUntil ? raceSaid : !c ? "Eik taku – ir pradedam!" : c.care ? "⚠️ Čia nelenktyniaujam: eik atsargiai" : wait ? me.lose : c.goal.n ? `Kas pirmas iki: ${c.goal.n}?` : c.slope > 0.1 ? "⛰️ Įkalnė: ir man sunku!" : me.go;
+  const html = `<div class="t"><span>${esc(say)}</span><span>🪙 ${race.coins}</span></div>`, box = $("#race"), k2 = html + (c && c.i + c.goal.e);
+  box.hidden = false; box.className = at < raceUntil && race.last?.won ? "won" : c?.care ? "care" : "";
+  if (raceKey !== k2 || !box.firstChild) { raceKey = k2; box.innerHTML = html + `<div class="l"><i class="r"></i><i class="k">🧒</i><i class="f">${c ? c.goal.e : "🏁"}</i></div>`; }
+  box.querySelector(".r").textContent = me.e; box.querySelector(".r").style.left = r * 100 + "%"; box.querySelector(".k").style.left = k * 100 + "%";
+  if (!c) { if (rivalMark) { rivalMark.remove(); rivalMark = null; } return; }
+  if (!rivalMark) { const el = document.createElement("div"); el.className = "rival"; rivalMark = new maplibregl.Marker({ element: el, anchor: "bottom" }); }
+  rivalMark.getElement().textContent = me.e; rivalMark.setLngLat(Race.place(racePlan, c.from + (c.to - c.from) * r)).addTo(map);
+}
+let audio;
+function ding() {
+  try { audio = audio || new AudioContext(); if (audio.state === "suspended") audio.resume(); [660, 880, 1320].forEach((f, i) => { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * 0.11; o.frequency.value = f; g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.25); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.26); }); } catch { /* no sound */ }
+}
+const racerButtons = () => `<div class="racers">${Race.RACERS.map((r) => `<button ${r.need > raceSet.best ? "disabled" : ""} class="${raceSet.on && raceSet.who === r.id ? "on" : ""}" onclick="raceWith('${r.id}')"><i>${r.need > raceSet.best ? "🔒" : r.e}</i>${r.need > raceSet.best ? `${r.need} 🪙` : esc(r.n)}</button>`).join("")}</div>`;
+window.raceWith = (id) => { raceSet.who = id; raceSet.on = true; raceSet.asked = true; keepRace(); if (!$("#pop").hidden) unpop(); close(); raceSaid = racer().go; raceUntil = Date.now() + 6000; raceTick(); };
+window.raceSheet = () => {
+  const n = race ? race.coins : 0;
+  open("race", `<h2>🏁 Lenktynės</h2><p>🪙 <b>${n}</b> šiandien · tiltai, urvai ir bokštai – po 2–3 🪙, vėliavos – po 1</p>${racerButtons()}
+  <p>Bėgti nereikia! Eik ir ilgai nestovėk. Pralaimėjai? Prie kitos vėliavos viskas iš naujo.</p>
+  <p>⚠️ Prie tiltų, uolų ir stačiose nuokalnėse <b>nelenktyniaujam</b>: ten moneta už atsargų ėjimą.</p>
+  <h3>Varžovo greitis (tėvams)</h3><div class="seg">${["🐌 Labai lėtas", "🚶 Lėtas", "🥾 Normalus"].map((t, i) => `<button class="${raceSet.speed === i ? "on" : ""}" onclick="raceSpeed(${i})">${t}</button>`).join("")}</div>
+  ${raceSet.on ? `<button class="big alt" onclick="raceOff()">Išjungti lenktynes</button>` : ""}`);
+};
+window.raceSpeed = (i) => { raceSet.speed = i; keepRace(); racePlan = null; raceTick(); raceSheet(); };
+window.raceOff = () => { raceSet.on = false; keepRace(); close(); raceTick(); };
+function raceAsk() {
+  if (!N || raceSet.asked || !$("#pop").hidden) return;
+  raceSet.asked = true; keepRace(); popup(`<h2 style="margin:0">🏁 Su kuo lenktyniausi?</h2><p>Aplenk jį iki vėliavos ir gauk 🪙. Bėgti nereikia – tik ilgai nestovėk!</p>${racerButtons()}<button class="big alt" onclick="unpop()">Ne dabar</button>`);
+}
+
 // ---------- me
 let meMark, located = false;
 let backAt = "";
@@ -400,15 +456,17 @@ function nextFind() {
 
 // ---------- updates
 function sideState() { $("#bMe").classList.toggle("on", follow); $("#bMe").textContent = follow && turn ? "🧭" : "🎯"; $("#b3d").classList.toggle("on", three); }
-let findsAt = "", nPhotos = -1, othersAt = "";
+let findsAt = "", nPhotos = -1, othersAt = "", othersWas = "";
 function tickNative() {
   info = { ...J(N.info(), info), route: info.route };
   const last = myTrack.length ? myTrack.at(-1)[0] : 0, add = J(N.track(last), []);
   if (add.length) { myTrack.push(...add); drawTracks(); if (sheetNow === "profile" && profTab === "walk" && !scrub) profileSheet(); }
   if (info.photos !== nPhotos) { nPhotos = info.photos; photos = J(N.photos(), []); drawPhotos(); }
   if (info.finds !== findsAt) { findsAt = info.finds; myRows = J(N.finds(), []); setFinds(); }
-  if (info.othersAt !== othersAt) { othersAt = info.othersAt; others = Object.assign({ people: [], points: {}, photos: [], finds: {} }, J(N.others(), {})); drawFound(); drawTracks(); drawPeople(); drawPhotos(); }
-  drawMe(); chips();
+  if (info.othersAt !== othersAt) { othersAt = info.othersAt; others = Object.assign({ people: [], points: {}, photos: [], finds: {} }, J(N.others(), {})); drawPeople();
+    const now = JSON.stringify([others.points, others.finds, others.photos]); if (now !== othersWas) { othersWas = now; drawFound(); drawTracks(); drawPhotos(); }   // a sync with nothing new redraws nothing
+  }
+  drawMe(); chips(); raceTick();
   if (info.newPage && !sheetNow && $("#pop").hidden) N.reload();   // a newer page has arrived over Wi-Fi
 }
 let pulling = false;
@@ -490,6 +548,8 @@ async function start() {
   }
   await new Promise((ok) => map.once("style.load", ok));
   arrowIcon();
+  map.addSource("race", { type: "geojson", data: FC([]) });
+  map.addLayer({ id: "race", type: "line", source: "race", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": ["case", ["==", ["get", "v"], 1], "#ffc400", "#9aa6b5"], "line-width": w(11, 7, 18, 22) } }, "walk-c");
   map.getSource("route").setData(FC([line(ls.map((q) => [q[0], q[1]]))]));
   for (const f of ["map", "contours"]) map.getSource(f).setData(O + `/hike/data/${f}.json`);
   const byId = Object.fromEntries(nature.items.map((s) => [s.id, s]));
@@ -506,7 +566,8 @@ async function start() {
   if (N) $("#bCam").onclick = () => N.camera(); else $("#bCam").onclick = window.photosSheet, $("#bCam").textContent = "🖼️";
   window.hikeBack = () => { if (!$("#pop").hidden) window.unpop(); else if (sheetNow) close(); };
   sideState();
-  if (N) { tickNative(); N.ready(); setInterval(() => { if (!document.hidden) tickNative(); }, 1000); }
+  $("#race").onclick = $("#bRace").onclick = () => raceSheet();
+  if (N) { tickNative(); N.ready(); raceAsk(); setInterval(() => { if (!document.hidden) tickNative(); }, 1000); }
   else {
     chips(); pull(); setInterval(pull, 15000); setInterval(push, 15000); setInterval(chips, 30000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) pull(); });

@@ -100,7 +100,7 @@ class MainActivity : Activity(), SensorEventListener {
 
     override fun onResume() {
         super.onResume(); shown = true; web.onResume(); web.resumeTimers(); bars()
-        TrackService.send(this, "look"); Screen.touched(this); Screen.ask(this)
+        TrackService.send(this, "look"); Screen.touched(this); Screen.open(this); Screen.ask(this)
         val sm = getSystemService(SensorManager::class.java)
         val rot = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) ?: sm.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR)
         if (rot != null) sm.registerListener(this, rot, 100_000)
