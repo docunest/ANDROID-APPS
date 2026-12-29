@@ -42,4 +42,23 @@ class TrackFilterTest {
         assertFalse(f(1.2f, 300)); assertFalse(f(15f, 3)); assertFalse(f(1f, 60)); assertFalse(f(4f, 200)); assertFalse(f(20f, 100, 60.0))
         assertFalse(f(9f, 30)); assertFalse(f(3f, 10)); assertTrue(f(9f, 10))   // a slow corner is still the same drive
     }
+
+    /** Walks a circle of 8 m with 4 m of GPS noise: the drawn line must be much closer to the circle than the raw fixes. */
+    @Test fun aCircleInTheCampsiteLooksLikeACircle() {
+        val r = java.util.Random(7); val f = TrackFilter.Fine(); val kx = 89_000.0; val ky = 110_950.0; var nx = 0.0; var ny = 0.0; var raw = 0.0; var smooth = 0.0; var n = 0; var last: Fix? = null; var kept = 0
+        for (i in 0 until 400) {
+            val a = i * 1.0 / 12.0; nx = nx * 0.8 + r.nextGaussian() * 1.8; ny = ny * 0.8 + r.nextGaussian() * 1.8   // the error drifts, as a real one does
+            val x = 12 * Math.cos(a); val y = 12 * Math.sin(a); val z = Fix(1_000L * i + 1, -3.949 + (x + nx) / kx, 36.74 + (y + ny) / ky, null, 5.0); val s = f.smooth(z, 1f)
+            fun off(q: Fix) = Math.abs(Math.hypot((q.lon + 3.949) * kx, (q.lat - 36.74) * ky) - 12)
+            if (i > 20) { raw += off(z); smooth += off(s); n++ }
+            if (f.keep(last, s)) { last = s; kept++ }
+        }
+        assertTrue("raw ${raw / n} smooth ${smooth / n}", smooth < raw * 0.85); assertTrue("kept $kept", kept in 100..220)
+    }
+    @Test fun standingStillAddsNothingAndAReflectionIsIgnored() {
+        val r = java.util.Random(3); val f = TrackFilter.Fine(); var last: Fix? = null; var kept = 0
+        for (i in 0 until 600) { val z = Fix(1_000L * i + 1, -3.949 + r.nextGaussian() * 3 / 89_000, 36.74 + r.nextGaussian() * 3 / 110_950, null, 5.0); val s = f.smooth(z, 0.1f); if (f.keep(last, s)) { last = s; kept++ } }
+        assertTrue("kept $kept", kept <= 4)
+        val s = f.smooth(Fix(601_000, -3.949 + 60 / 89_000.0, 36.74, null, 5.0), 1f); assertTrue(s.metresTo(-3.949, 36.74) < 5)
+    }
 }
