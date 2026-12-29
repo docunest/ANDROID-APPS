@@ -95,7 +95,6 @@ class SettingsActivity : Activity() {
         })
 
         section("Network")
-        switch("When Wi-Fi drops: a card over the screen with the last 3 minutes (tap = dashboard). Off: only the Wi-Fi icon turns red", prefs.dropCard) { prefs.dropCard = it }
         row(bigButton("📊 Network dashboard", Palette.BLUE, 14f) { startActivity(Intent(this, NetDashActivity::class.java)) })
 
         section("Police ahead (from Waze)")

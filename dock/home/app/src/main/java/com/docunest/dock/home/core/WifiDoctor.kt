@@ -376,7 +376,7 @@ object WifiDoctor {
 
     /**
      * Wi-Fi still says "connected" but the iPhone hasn't answered for [STALL_MS] AND the internet check
-     * failed twice in a row: ASK the owner whether to reconnect ([WifiAsk], owner 2026-11-20 — never
+     * failed twice in a row: reconnect by itself (owner 2026-12-28; before: asked, 2026-11-20 — never
      * by itself any more). Lost pings or one failed check (tunnel, slow web) are not enough.
      */
     private fun recoverStall() {
@@ -806,7 +806,6 @@ object WifiDoctor {
 
     private fun back() {
         NetHistory.event("back", "Back on ${ssid ?: "Wi-Fi"}" + if (downSince > 0) " after ${GpsDoctor.duration(now() - downSince)}" else "")
-        main.post { DropCard.back(ssid) }
         lastGatewayAnswerAt = now() // fresh link: give the pinger its 20 s
         checkNow()
         val down = if (downSince > 0) now() - downSince else 0L
@@ -834,8 +833,7 @@ object WifiDoctor {
         val lostName = ssid ?: "Wi-Fi"
         NetHistory.event("drop", "Lost $lostName")
         runCatching { NetHistory.saveDrop(app, ssid) }
-        // A small see-through card with the last 3 minutes (tap = the dashboard) instead of a plain toast.
-        main.post { runCatching { DropCard.show(app, lostName, before) } }
+        // Nothing opens by itself (owner, 2026-12-29): the red Wi-Fi icon tells; tapping it shows the rest.
         link.clear()
         runCatching { loadOurs() } // a network saved since the last drop counts too
         downSince = now()
@@ -870,7 +868,6 @@ object WifiDoctor {
                     ?.let { " Android has also blocked auto-join for it ($it) — it won't rejoin by itself; Car home clears that." } ?: ""
                 record("Lost $name", why + block + " " + before, fault, null, pendingAfter)
                 NetHistory.explainDrop(app, why)
-                DropCard.reason(why)
             }
             dropPending = false
             pendingAfter = null
@@ -982,7 +979,7 @@ object WifiDoctor {
             }
             WifiPlan.Action.BT_KICK -> {
                 // Owner 2026-12-18: the Bluetooth kick is harmless (it only makes the iPhone's automation switch the
-                // hotspot on) — automatic, no question card. Cutting a working Wi-Fi still asks ([WifiAsk]).
+                // hotspot on) — automatic, no question card. No window ever (2026-12-29).
                 // Last check right before acting: never kick while Wi-Fi is up or one of ours is in range.
                 if (connected || now() - oursSeenAt < VISIBLE_MS) lastAction += " → skipped (Wi-Fi back)"
                 else {

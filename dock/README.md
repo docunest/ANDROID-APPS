@@ -179,7 +179,7 @@ was failing … clicking it opens a full dash … Grafana style, not random logs
 - `NetHistory.kt`: every 2 s (the Wi-Fi doctor's pinger) state (online / no internet / down / Wi-Fi off), network, signal, iPhone ping (or lost),
   link speed, traffic in/out (all minus mobile), van speed + position; every internet check (iPhone / DNS / web ms, ok?); events (drop, back,
   Wi-Fi switched off, questions). 2 h in memory; each drop also saves its last 5 min + where it happened to `files/netdrops.json` (40 kept).
-- **Off since 2026-12-29** (it covered a video; no Wi-Fi pop-ups by themselves): the red Wi-Fi icon is the only sign, the dashboard keeps every drop. Settings turns it on.
+- **The card is gone since 2026-12-29** (owner: never a Wi-Fi window unless the Wi-Fi icon is tapped): the icon turns red, the dashboard keeps every drop. `NoWifiPopupTest` guards it. What `DropCard.kt` was:
 - `DropCard.kt`: on a drop, a see-through card at the left edge: signal, iPhone ping (red ticks = lost), internet checks (red ticks = failed)
   for the last 3 min, the reason once known, and a plain reading ("signal fine · iPhone answered · internet failing 40 s before → the iPhone's
   mobile data first"). Live while down, closes 15 s after it's back (4 min max). Tap = dashboard. Settings → Network: on/off.
@@ -238,7 +238,7 @@ Log of that drive: 12:42 the dock asked "Kick Bluetooth?" on a card, nobody coul
 Owner: "way too aggressive … keeps disconnecting my phone … if you are dropping the Wi-Fi connection, it must be confirmed by me".
 Evidence (log of 15 Nov, ~4 h): 12 drops started by the dock itself — 7 "hotspot stalled" forced reconnects, 5 Starlink ↔ iPhone switches.
 
-- `WifiAsk.kt`: everything that would cut a working connection — forced reconnect of a quiet hotspot, switching Starlink ↔ iPhone, the
+- `WifiAsk.kt` (old Dock only; Car home never asks in a window since 2026-12-29): everything that would cut a working connection — forced reconnect of a quiet hotspot, switching Starlink ↔ iPhone, the
   Bluetooth off/on kick — shows a card at the top ("why" + **Leave it** / **Reconnect**). Nothing happens without Yes. The card closes by itself
   (nothing done) when the problem clears or after 90 s; the same question isn't asked again within 5 min, and "Leave it" silences that kind
   for 30 min. Every question and answer is in the debug log (`WIFI ASK [...]`).
