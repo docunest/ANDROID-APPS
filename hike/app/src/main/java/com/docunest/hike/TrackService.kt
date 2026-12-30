@@ -69,7 +69,7 @@ class TrackService : Service(), LocationListener {
                 val p = JSONObject(assets.open("hike/data/places.json").bufferedReader().use { it.readText() }).getJSONArray("pois")
                 (0 until p.length()).map { p.getJSONObject(it) }.filter { it.has("s") }.map { Triple(it.getString("id"), it.getJSONArray("p").getDouble(0), it.getJSONArray("p").getDouble(1)) }
             }.onFailure { Log.e("hike", "stars", it) }.getOrDefault(emptyList())
-            sync = Sync(applicationContext).also { it.start() }
+            sync = Sync(applicationContext).also { it.start() }; fine(prefs(this).getBoolean("fine", false))
         }
         when (i?.action) {
             "pause" -> if (recording(this)) sleep("asked")
@@ -153,17 +153,21 @@ class TrackService : Service(), LocationListener {
     }
 
     override fun onLocationChanged(l: Location) {
-        val f = Fix(l.time, l.longitude, l.latitude, if (l.hasAltitude()) l.altitude else null, l.accuracy.toDouble())
+        val raw = Fix(l.time, l.longitude, l.latitude, if (l.hasAltitude()) l.altitude else null, l.accuracy.toDouble())
+        val f = fine?.smooth(raw, if (l.hasSpeed()) l.speed else null) ?: raw
         fix = f; if (f.acc <= TrackFilter.MAX_ACC) still?.gotFix()
         runCatching { save(f, l) }.onFailure { Log.e("hike", "save", it) }   // a full phone must not crash the home screen
     }
     private var car = TrackFilter.Car()
+    @Volatile private var fine: TrackFilter.Fine? = null
+    /** The page turns it on in the campsite; kept, so it also holds with the page asleep or after a restart. */
+    fun fine(on: Boolean) { if (on != (fine != null)) fine = if (on) TrackFilter.Fine() else null }
     private fun save(f: Fix, l: Location) {
         if (car.feed(f.t, if (l.hasSpeed()) l.speed else null, f.acc)) {   // they forgot to end the walk: the same stop as the button's
             Log.i("hike", "driving: the walk is over"); car = TrackFilter.Car()
             prefs(this).edit().putBoolean("recording", false).putLong("ended", System.currentTimeMillis()).apply(); awake("driving"); foreground(); return
         }
-        if (TrackFilter.keep(last, f, if (l.hasSpeed()) l.speed else null)) { db.addPoint(f); last = f }
+        if (fine?.keep(last, f) ?: TrackFilter.keep(last, f, if (l.hasSpeed()) l.speed else null)) { db.addPoint(f); last = f }
         if (f.acc <= 60) for ((id, lon, lat) in stars) if (f.metresTo(lon, lat) < 40 && db.addFind(id, id, f.t, null, null)) found()
     }
     @Deprecated("Android 8-9") override fun onStatusChanged(p: String?, s: Int, b: Bundle?) = Unit

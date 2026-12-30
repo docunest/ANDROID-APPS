@@ -169,6 +169,7 @@ class MainActivity : Activity(), SensorEventListener {
         @JavascriptInterface fun google(lon: Double, lat: Double) = go(Intent(ctx, GoogleMapsActivity::class.java).putExtra("lon", lon).putExtra("lat", lat))
         @JavascriptInterface fun wifi() = go(Intent(Settings.ACTION_WIFI_SETTINGS))
         @JavascriptInterface fun setRecording(on: Boolean) { TrackService.prefs(ctx).edit().putBoolean("recording", on).apply(); TrackService.start(ctx) }
+        @JavascriptInterface fun setFine(on: Boolean) { TrackService.prefs(ctx).edit().putBoolean("fine", on).apply(); TrackService.live?.fine(on) }
         /** GPS sleeps until he walks or taps. */
         @JavascriptInterface fun pause(on: Boolean) { if (on) TrackService.send(ctx, "pause") else TrackService.start(ctx) }
         @JavascriptInterface fun syncNow() = Sync.soonAll()
