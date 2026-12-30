@@ -29,14 +29,18 @@ object GoButton {
         return true
     }
 
-    private fun blue(c: Int) = (c shr 16 and 255) < 45 && (c shr 8 and 255) in 125..180 && (c and 255) > 225
+    /** Waze's darker blue, and its newer cyan "Go now" (2026-12-30, seen at the 720 size: about #2CCCFF). */
+    private fun blue(c: Int) = (c shr 16 and 255) < 110 && (c shr 8 and 255) in 125..225 && (c and 255) > 225
 
     class Box(val l: Int, val t: Int, val r: Int, val b: Int) { val x get() = (l + r) / 2; val y get() = (t + b) / 2 }
 
-    /** [px]: the picture row by row. [dp]: pixels per dp. The lowest filled blue pill 34–72 dp high and at least 100 dp wide. */
+    /** [px]: the picture row by row. [dp]: pixels per dp. The lowest filled blue pill 28–72 dp high and at least 50 dp wide
+     *  (narrow Waze, 2026-12-30: "Go now" is about 70 × 40 dp beside "Stop"). Rows through its white letters aren't blue enough:
+     *  up to 14 dp of them inside one pill are skipped over. */
     fun find(px: IntArray, w: Int, h: Int, dp: Float): Box? {
-        val gap = (26 * dp).toInt(); val need = (100 * dp).toInt()
-        var out: Box? = null; var cur: Box? = null
+        val gap = (26 * dp).toInt(); val need = (50 * dp).toInt(); val skip = (14 * dp).toInt()
+        var out: Box? = null; var cur: Box? = null; var seen = -1
+        fun close(c: Box?) { if (c != null && (c.b - c.t) >= 28 * dp && (c.b - c.t) <= 72 * dp) out = c }
         for (y in 0..h) {
             var l = -1; var r = -1
             if (y < h) {
@@ -49,9 +53,15 @@ object GoButton {
                 }
             }
             val c = cur
-            cur = if (l < 0) null else if (c != null && kotlin.math.abs(c.x - (l + r) / 2) < 14 * dp) Box(minOf(c.l, l), c.t, maxOf(c.r, r), y) else Box(l, y, r, y)
-            if (c != null && cur?.t != c.t && (c.b - c.t) >= 34 * dp && (c.b - c.t) <= 72 * dp) out = c
+            if (l < 0) {
+                if (c != null && (y - seen > skip || y == h)) { close(c); cur = null }
+                continue
+            }
+            if (c != null && kotlin.math.abs(c.x - (l + r) / 2) < 14 * dp) cur = Box(minOf(c.l, l), c.t, maxOf(c.r, r), y)
+            else { close(c); cur = Box(l, y, r, y) }
+            seen = y
         }
+        close(cur)
         return out
     }
 }

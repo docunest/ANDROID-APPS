@@ -52,4 +52,24 @@ class GoButtonTest {
         assertTrue(GoButton.pressNow(a, a, a, 4_500)) // Waze asks again at the same spot
         assertTrue(GoButton.pressNow(moved, moved, a, 500)) // the second question, elsewhere
     }
+
+    /** Like the car's picture (2026-12-30, Waze 720 wide): a cyan "Go now" pill, 71 × 39, with dark letters across its middle
+     *  rows, beside a red "Stop", on a dark trip card. Drawn here: the real picture shows where the car was going. */
+    @Test fun findsTheNarrowCyanGoNow() {
+        val w = 480; val h = 460; val px = IntArray(w * h) { 0xFF2A2E33.toInt() }
+        fun pill(l: Int, t: Int, r: Int, b: Int, c: Int) {
+            val rad = (b - t) / 2.0
+            for (y in t until b) for (x in l until r) {
+                val cx = if (x < l + rad) l + rad else if (x > r - rad) r - rad else x.toDouble(); val dy = y - (t + rad); val dx = x - cx
+                if (dx * dx + dy * dy <= rad * rad) px[y * w + x] = c
+            }
+        }
+        pill(292, 412, 388, 451, 0xFFFF8A8A.toInt())
+        pill(404, 412, 476, 451, 0xFF2CCCFF.toInt())
+        // The letters: dark strokes over rows 429..438.
+        for (y in 429..438) for (x in 414..466) if ((x / 3) % 2 == 0) px[y * w + x] = 0xFF22587E.toInt()
+        val b = GoButton.find(px, w, h, 1f)!!
+        org.junit.Assert.assertTrue("x ${b.x}", b.x in 405..475)
+        org.junit.Assert.assertTrue("y ${b.y}", b.y in 412..451)
+    }
 }
