@@ -188,7 +188,7 @@ class VideoWeb(private val context: Context, private val root: ViewGroup, /** {i
             if (id.length != 11 || player == null) return@post
             if (pos.at(id, now?.list, t, d, System.currentTimeMillis())) prefs.edit().putString("pos", pos.toString()).apply()
         }
-        @JavascriptInterface fun menu(what: String) = post { if (player != null && what in setOf("save", "back", "list", "close")) act(what) }
+        @JavascriptInterface fun menu(what: String) = post { if (player != null && what in setOf("save", "back", "list", "close", "bar")) act(what) }
         @JavascriptInterface fun log(s: String) = HomeLog.add("VIDEO", s.take(160))
         /** May not be embedded: on YouTube's own page then. */
         @JavascriptInterface fun ownPage(id: String) = post {

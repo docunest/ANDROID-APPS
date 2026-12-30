@@ -14,12 +14,17 @@
 #tr{flex:1;height:78px;position:relative;touch-action:none;margin:0 14px}#tr i{position:absolute;left:0;top:34px;height:10px;border-radius:5px;background:rgba(255,255,255,.3);width:100%}#tr #dn{background:#2E8BFF;width:0}#kn{position:absolute;top:23px;width:32px;height:32px;margin-left:-16px;border-radius:16px;background:#fff;left:0}#tr.drag #kn{transform:scale(1.25)}
 @media(max-width:560px){#mid button{width:58px;height:58px;margin:0 6px;font-size:16px}#pp{width:72px!important;height:72px!important}#nm{font-size:17px}#ck{margin:0 8px;font-size:17px}#sk{left:8px;right:8px;font-size:15px}#sk span{min-width:50px}#tr{margin:0 20px}}
 #mn{position:absolute;max-height:calc(100% - 84px);overflow-y:auto;box-sizing:border-box;right:12px;top:76px;width:270px;display:none;border-radius:18px;background:rgba(11,16,23,.97);padding:8px;border:1px solid rgba(255,255,255,.16)}#mn.on{display:block}#mn button{display:block;width:100%;height:60px;text-align:left;padding:0 18px;font-size:20px;background:none;border-radius:12px}
+/* Full screen hides Car home's status bar: a light, see-through strip keeps the clock, the internet and the engine's kW (owner, 2026-12-30). A tap: the controls and the menu, with "top bar back". */
+#st{position:absolute;top:8px;right:84px;display:none;align-items:center;gap:10px;padding:4px 12px;border-radius:14px;background:rgba(255,255,255,.14);color:rgba(255,255,255,.88);font-size:17px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.7);z-index:3}
+#st.on{display:flex}#c.on~#st{display:none}#st i{font-style:normal}#sn{width:10px;height:10px;border-radius:5px;background:#9aa4b0}#sn.ok{background:#3DDC97}#sn.issues{background:#F2C46B}#sn.down,#sn.off{background:#FF5C5C}
+#sk2{width:46px;height:5px;border-radius:3px;background:rgba(255,255,255,.3);overflow:hidden}#sk2 b{display:block;height:100%;width:0;background:#3DDC97}
 </style></head>
 <body><div id="h"></div><div id="t1" class="t"></div><div id="t2" class="t"></div>
 <div id="c"><div id="hd"><span id="nm"></span><span id="ck"></span><button id="bg" aria-label="Menu">☰</button></div>
 <div id="mid"><button id="pv" aria-label="Previous video">⏮︎</button><button id="b10" aria-label="10 seconds back">−10 s</button><button id="pp" aria-label="Pause"><svg width="44" height="44" viewBox="0 0 24 24" fill="#fff"><path id="ppi" d="M6 5h4v14H6z M14 5h4v14h-4z"/></svg></button><button id="f30" aria-label="30 seconds on">+30 s</button><button id="nx" aria-label="Next video">⏭︎</button></div>
 <div id="sk"><span id="t0">0:00</span><div id="tr"><i></i><i id="dn"></i><b id="kn"></b></div><span id="te">0:00</span></div>
-<div id="mn"><button data-m="save" id="ms"></button><button data-m="start">↺ From the start</button><button data-m="back" id="mb">◀ YouTube</button><button data-m="list">◀ My videos</button><button data-m="close">✕ Close video</button></div></div>
+<div id="mn"><button data-m="save" id="ms"></button><button data-m="start">↺ From the start</button><button data-m="back" id="mb">◀ YouTube</button><button data-m="list">◀ My videos</button><button data-m="bar" id="mbar">▴ Top bar back</button><button data-m="close">✕ Close video</button></div></div>
+<div id="st"><span id="sc"></span><i id="sn"></i><span id="sw"></span><span id="sk2"><b id="skb"></b></span></div>
 <div id="m"></div><script>
 /* The car's YouTube page: the embedded player over everything. Told what to play by VideoWeb.kt (Y.load), steered by the wheel (Y.key). */
 var Y = (function () {
@@ -63,6 +68,7 @@ var Y = (function () {
     var pc = d ? Math.min(100, t / d * 100) + '%' : '0'; $('dn').style.width = pc; $('kn').style.left = pc;
     $('ppi').setAttribute('d', playing() ? 'M6 5h4v14H6z M14 5h4v14h-4z' : 'M7 4v16l13-8z'); $('pp').setAttribute('aria-label', playing() ? 'Pause' : 'Play');
     $('pv').style.display = $('nx').style.display = many() ? '' : 'none';
+    $('mbar').textContent = info.full ? '\u25B4 Top bar back' : '\u25BE Full screen';
     $('ms').textContent = info.busy ? '\u2026' : info.saved ? '\u2605 Saved: remove' : '\u2606 Save'; $('mb').style.display = info.browse ? '' : 'none';
   }
   /** They go 4 s after the last touch; the menu too. Paused: they stay, the menu still goes. */
@@ -103,7 +109,17 @@ var Y = (function () {
     if (id && (c === 101 || c === 150 || c === 153)) { say('This one plays only on YouTube\u2019s own page\u2026'); car('ownPage', id); return; }
     say('YouTube can\u2019t play this here (' + c + ').', true);
   }
-  return { load: load, info: function (i) { info = i || {}; draw(); }, key: function (k) {
+  /** The strip: only while the player has the whole area (info.full). net: ok | issues | down | off | unknown; kw: null = engine off. */
+  function strip() {
+    var n = new Date(); $('st').className = info.full ? 'on' : '';
+    $('sc').textContent = n.getHours() + ':' + (n.getMinutes() < 10 ? '0' : '') + n.getMinutes();
+    $('sn').className = info.net || ''; var k = info.kw;
+    $('sw').textContent = k == null ? '' : Math.round(k) + ' kW'; $('sk2').style.display = k == null ? 'none' : '';
+    $('skb').style.width = Math.max(0, Math.min(100, info.load || 0)) + '%';
+  }
+  $('st').onclick = function (e) { e.stopPropagation(); show(); $('mn').className = 'on'; };
+  setInterval(strip, 1000);
+  return { load: load, info: function (i) { info = i || {}; draw(); strip(); }, key: function (k) {
     if (!P || !P.getPlayerState) return;
     if (k === 'toggle') { if (P.getPlayerState() === 1) P.pauseVideo(); else P.playVideo(); }
     else if (k === 'next') { if (P.getPlaylist && (P.getPlaylist() || []).length > 1) P.nextVideo(); }

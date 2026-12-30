@@ -322,14 +322,19 @@ var Panels = (function () {
   var YT = {}, mark = '';
   function ytSaved(id) { return (data.sent || []).some(function (p) { return ((p.url || '') + ' ' + (p.resolved || '')).indexOf(id) >= 0; }); }
   // A playing video or film has the whole secondary area, status bar included; its own ☰ menu has what the header had (owner, 2026-12-29).
-  var film = false, vFull = false;
+  var film = false, vFull = false, barBack = false; // barBack: the owner asked for the top bar back for this video
   function videoFull() {
-    var on = S.panel === 'Video' && !!videoOn && (film || YT.player === true); if (on === vFull) return;
-    vFull = on; Panels.resize();
+    var on = S.panel === 'Video' && !!videoOn && (film || YT.player === true) && !barBack; if (on === vFull) return;
+    vFull = on; Panels.resize(); videoInfo();
   }
-  function videoInfo() { if (Host && Host.videoInfo && YT.player) Host.videoInfo(JSON.stringify({ saved: !!YT.id && ytSaved(YT.id), busy: mark === 'busy', browse: !!YT.browse, list: YT.browse ? 'My videos' : 'List' })); }
+  function videoInfo() { if (Host && Host.videoInfo && YT.player) Host.videoInfo(JSON.stringify({ saved: !!YT.id && ytSaved(YT.id), busy: mark === 'busy', browse: !!YT.browse, full: vFull, net: netNow(), kw: kwNow.kw, load: kwNow.load, list: YT.browse ? 'My videos' : 'List' })); }
   function videoRect() { var r = vFull ? $('second').getBoundingClientRect() : bodyRect(); return [r.left, r.top, r.right, r.bottom, window.devicePixelRatio || 1]; }
-  function videoStop() { YT = {}; film = vFull = false; mark = ''; if (Host) { Host.video(false, 0, 0, 0, 0, 1); Host.closeBeside(); } videoOn = null; }
+  function netNow() { var b = $('wifiBtn'), m = b && /st-(\w+)/.exec(b.className); return m ? m[1] : 'unknown'; }
+  var kwNow = {};
+  /** Every second while full screen: the car's power for the strip (null with the engine off). */
+  function kwRead() { var j = null; try { j = JSON.parse(Host.carNow()); } catch (e) {} kwNow = j && j.live ? { kw: j.kw || 0, load: j.load || 0 } : {}; }
+  setInterval(function () { if (vFull && YT.player && Host && Host.carNow) { kwRead(); videoInfo(); } }, 1000);
+  function videoStop() { YT = {}; film = vFull = barBack = false; mark = ''; if (Host) { Host.video(false, 0, 0, 0, 0, 1); Host.closeBeside(); } videoOn = null; }
   /** Where this video or playlist stopped: {v, t, d}, or null. */
   function stopped(l) {
     if (l.kind !== 'yt') return null;
@@ -654,6 +659,7 @@ var Panels = (function () {
     videoMenu: function (what) {
       if (S.panel !== 'Video' || !videoOn) return;
       if (what === 'close') { closePanel(); return; }
+      if (what === 'bar') { barBack = !barBack; videoFull(); videoInfo(); return; }
       var b = document.createElement('i'); b.setAttribute({ save: 'data-mark', back: 'data-ytback', list: 'data-pick' }[what], '1');
       PANELS.Video.onTool({ target: b });
     },

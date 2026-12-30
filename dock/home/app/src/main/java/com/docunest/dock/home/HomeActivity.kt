@@ -42,6 +42,8 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
     private var cast: com.docunest.dock.home.cast.CastView? = null
     private lateinit var rootView: android.widget.FrameLayout
     private lateinit var engine: EngineBadge
+    /** The car's live reading EngineBadge last got (each second): also for the video player's strip. */
+    @Volatile private var carLast: String? = null
     private var zoneRect: Rect? = null
     private lateinit var tripWatch: TripWatch
     private val main = Handler(Looper.getMainLooper())
@@ -122,7 +124,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         root.addView(web, android.widget.FrameLayout.LayoutParams(-1, -1))
         // Primary zone, phase 2: the app embedded on our own display; else the freeform window.
         embed = Embed(this, root) { _ -> zoneRect?.let { zone.place(it, embed.pkg ?: zone.pkg) } }
-        engine = EngineBadge(this, root, { DockLink.call(this, "car", "")?.getString("json") }) {
+        engine = EngineBadge(this, root, { DockLink.call(this, "car", "")?.getString("json").also { carLast = it } }) {
             web.evaluateJavascript("window.openPanel&&openPanel('Car')", null)
         }
         setContentView(root)
@@ -969,6 +971,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         /** Where videos stopped: {playlist or video id: {v, t, d, at}}. */
         @JavascriptInterface fun videoPos(): String = getSharedPreferences("video", MODE_PRIVATE).getString("pos", null) ?: "{}"
         /** For the player's own menu: {saved, browse}. */
+        @JavascriptInterface fun carNow(): String = carLast ?: "null"
         @JavascriptInterface fun videoInfo(json: String) { val o = runCatching { JSONObject(json) }.getOrNull() ?: return; main.post { video?.info(o.toString()) } }
 
         /** The zones changed size while a website plays: only its place, not its page. */

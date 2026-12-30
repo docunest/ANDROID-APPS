@@ -174,7 +174,7 @@ var TAP_SMALL = 720, TAP_BIG = 880;
 var lastZone = '';
 /** Where the app's area starts: right at the menu's edge, no gap or frame (owner, 2026-12-29: the dark stripe between
     the menu and Waze was wasted). 90 = a multiple of 3, so the zone starts on a whole screen pixel. */
-var LEFT = 90;
+var LEFT = 104;
 function layout(send) {
   var w = curW(), mapOnly = w >= 1800;
   $('primary').style.width = w + 'px';
