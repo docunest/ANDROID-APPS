@@ -238,6 +238,9 @@ class Embed(private val activity: Activity, parent: FrameLayout, private val onF
      */
     fun startDrive() {
         val run = ++drive
+        // After power-on the unit's sound source is "car" and Waze's voice stays silent (owner, 2026-12-30: "why no sound?").
+        // "Source = music" hands Android's sound to the car, as the radio does; harmless when it's already so.
+        Thread { HomeLog.add("SOUND", if (DockLink.root(app, MUSIC_COMMAND) != null) "drive starts: told the unit source = music" else "drive starts: couldn't tell the unit the source") }.start()
         Thread {
             var last: GoButton.Box? = null; var until = SystemClock.uptimeMillis() + 45_000
             var presses = 0; var pressedAt = 0L; var pressed: GoButton.Box? = null; var tops = ""
