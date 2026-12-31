@@ -50,7 +50,11 @@ object CarCodes {
         val r = LinkedHashMap<String, Double>()
         fun put(k: String, v: Double, ok: ClosedFloatingPointRange<Double>) { if (v in ok) r[k] = v }
         when (f.id) {
-            0x0A5 -> if (d.size >= 7) put("rpm", le(d, 5) / 4.0, 0.0..8000.0)
+            0x0A5 -> if (d.size >= 7) {
+                put("rpm", le(d, 5) / 4.0, 0.0..8000.0)
+                // Torque at the crankshaft, 12 bits, half Nm: -35 with the foot off, 35 idling, never over exactly 400 (six recordings, December 2026).
+                put("torque", (d[2] or ((d[3] and 15) shl 8)) / 2.0 - 1023.5, -150.0..450.0)
+            }
             0x2CA -> put("outside", d[0] / 2.0 - 40, -40.0..60.0)
             0x328 -> if (d.size >= 4) r["clock"] = (le32(d, 0).toLong() and 0xffffffffL).toDouble()
             0x34A -> if (d.size >= 8) {

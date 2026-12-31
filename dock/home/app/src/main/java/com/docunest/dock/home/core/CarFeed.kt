@@ -286,6 +286,8 @@ object CarFeed {
             val height = fix?.takeIf { it.hasAltitude() && it.accuracy < 30 }?.altitude
             grade = motion.grade(height)
             out = engine.step(speed, rpm, a, grade, mass, towing)
+            // The car's own torque is better than what the road should take (owner, 2026-12-30: 0 kW far too often).
+            rawNow("torque", now, 1_500)?.let { nm -> out = out.copy(loadPct = EngineModel.loadPct(nm, rpm), kw = EngineModel.kw(nm, rpm), kwMeasured = true) }
             if (fuelCount.gauge(d!!.fuel)) { sp().edit().putFloat("mlPerStep", fuelCount.mlPerStep!!.toFloat()).apply(); DebugLog.log("CARAPP", "fuel counter: ${fuelCount.mlPerStep} ml a step") }
             fuelCount.lph(now)?.takeIf { it < 60 }?.let { real ->
                 // The model against the car's own counter, with and without the caravan apart: Trip cost uses it.
@@ -474,7 +476,8 @@ object CarFeed {
     /** "" = the live values and an open refuel question; "chart <minutes>", "modes", "fuel", "awake" add their part. */
     fun json(arg: String): String {
         // Eight times a second for the G page: no waiting for the worker.
-        if (arg == "g") return JSONObject().put("g", force?.takeIf { SystemClock.elapsedRealtime() - it.third < 1_500 }?.let { org.json.JSONArray(listOf(it.first, it.second)) } ?: JSONObject.NULL).put("kw", out.kw)
+        if (arg == "g") return JSONObject().put("g", force?.takeIf { SystemClock.elapsedRealtime() - it.third < 1_500 }?.let { org.json.JSONArray(listOf(it.first, it.second)) } ?: JSONObject.NULL)
+            .put("kw", SystemClock.elapsedRealtime().let { t -> rawNow("torque", t, 1_500)?.let { nm -> rawNow("rpm", t, 1_500)?.let { EngineModel.kw(nm, it) } } } ?: out.kw)
             .put("rpm", raw["rpm"]?.takeIf { SystemClock.elapsedRealtime() - it.second < 1_500 }?.first ?: drive?.rpm ?: 0).put("gear", (if (SystemClock.elapsedRealtime() - carGear.second < 3_000) carGear.first else gears.gear) ?: JSONObject.NULL).put("kmh", raw["speed"]?.first ?: 0).toString()
         val o = ask { live() } ?: return "null"
         val p = arg.split(' ')
@@ -510,7 +513,7 @@ object CarFeed {
         body.gear()?.let { o.put("gear", it.toString()) }; body.handbrake(now)?.let { o.put("handbrake", it) }
         doors?.let { o.put("doors", it) }
         (if (now - carGear.second < 5_000) carGear.first else gears.gear)?.takeIf { live }?.let { o.put("gearNow", it) }; o.put("raw", Relay.on && onTime(now))
-        o.put("load", out.loadPct).put("lph", out.lph).put("kw", out.kw).put("turbo", heat.turbo).put("coolant", heat.coolant).put("oil", heat.oil).put("measured", heat.measured)
+        o.put("load", out.loadPct).put("lph", out.lph).put("kw", out.kw).put("kwMeasured", out.kwMeasured).put("turbo", heat.turbo).put("coolant", heat.coolant).put("oil", heat.oil).put("measured", heat.measured)
             .put("ready", heat.ready).put("hot", heat.hot.name).put("cooldown", heat.cooldownS()).put("score", score.now).put("trip", score.trip ?: JSONObject.NULL)
             .put("km", kmFill).put("fuelMeasured", fuelCount.lph(now) != null)
         o.put("gps", JSONObject().put("source", PositionBackup.source(app).name).put("state", PositionBackup.state.name).put("why", PositionBackup.why)

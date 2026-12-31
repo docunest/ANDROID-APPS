@@ -55,6 +55,16 @@ class CarAppTest {
         assertEquals(0.0, e.step(0.0, 0.0, 0.0, 0.0, 1900.0, false).lph, 0.0)
     }
 
+    @Test fun `power is the car's own torque`() {
+        fun raw(hex: String) = CarCodes.decode(CarCodes.Raw(0x0A5, hex.chunked(2).map { it.toInt(16) }.toIntArray()))
+        val idle = raw("1e0b4558842c0cf1"); assertEquals(35.0, idle["torque"]!!, 0.1); assertEquals(779.0, idle["rpm"]!!, 0.1)
+        assertEquals("foot off", -33.5, raw("c805bcc77b0816f1")["torque"]!!, 0.1)
+        assertEquals(0.0, EngineModel.kw(-33.5, 1410.0), 0.0); assertEquals(0.0, EngineModel.loadPct(-33.5, 1410.0), 0.0)
+        assertEquals(EngineModel.MAX_KW, EngineModel.kw(400.0, 3400.0), 0.0); assertEquals(100.0, EngineModel.loadPct(400.0, 2000.0), 0.1)
+        assertEquals("100 of 140", 71.4, EngineModel.kw(400.0, 2387.0) / EngineModel.MAX_KW * 100, 0.1)
+        assertEquals(0.0, EngineModel.loadPct(0.0, 0.0), 0.0)
+    }
+
     @Test fun `warms up in minutes of driving, slowly at idle, never says too hot from an estimate`() {
         val h = Heat(); h.restore(10.0, 10.0, 0.0, 10.0)
         repeat(3 * 60) { h.step(1.0, true, 5.0, 35.0, 10.0) }; assertFalse(h.ready)

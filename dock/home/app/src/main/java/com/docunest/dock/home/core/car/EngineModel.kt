@@ -11,8 +11,8 @@ import kotlin.math.min
  * learned from the fuel gauge. An estimate: good for comparing, not for the last tenth. Pure, tested.
  */
 class EngineModel(var calibration: Double = 1.0) {
-    /** [kw]: power the engine makes now at the flywheel (what the road takes, through the driveline), estimated. 0 when idling or rolling. */
-    data class Out(val loadPct: Double, val lph: Double, val kw: Double = 0.0)
+    /** [kw]: power the engine makes now at the flywheel: from the car's torque ([kwMeasured]), else what the road takes, estimated. */
+    data class Out(val loadPct: Double, val lph: Double, val kw: Double = 0.0, val kwMeasured: Boolean = false)
 
     fun step(speedKmh: Double, rpm: Double, accel: Double, grade: Double, massKg: Double, towing: Boolean): Out {
         if (rpm < 300) return Out(0.0, 0.0)
@@ -21,8 +21,7 @@ class EngineModel(var calibration: Double = 1.0) {
         val total = wheels / DRIVELINE + FRICTION * rpm / 1000
         // Rolling in gear with the foot off: diesels inject nothing.
         val fuel = if (v > 4 && rpm > 1000 && total < 0) 0.0 else maxOf(total, FRICTION * rpm / 1000 * (if (wheels < 0) 0.4 else 1.0)) / (EFFICIENCY * KWH_PER_L)
-        val most = min(MAX_KW, MAX_NM * ((rpm - 600) / 900).coerceIn(0.35, 1.0) * rpm / 9549)
-        return Out((total / most * 100).coerceIn(0.0, 100.0), fuel * calibration, (wheels / DRIVELINE).coerceIn(0.0, MAX_KW))
+        return Out((total / most(rpm) * 100).coerceIn(0.0, 100.0), fuel * calibration, (wheels / DRIVELINE).coerceIn(0.0, MAX_KW))
     }
 
     companion object {
@@ -35,8 +34,15 @@ class EngineModel(var calibration: Double = 1.0) {
         private const val FRICTION = 2.9 // kW per 1000 rpm; 0.6 l/h at idle
         private const val EFFICIENCY = 0.42
         const val KWH_PER_L = 9.94
-        private const val MAX_KW = 135.0
-        private const val MAX_NM = 380.0
+        const val MAX_KW = 140.0
+        private const val MAX_NM = 400.0
+
+        /** The most it can give at these revs. */
+        private fun most(rpm: Double) = min(MAX_KW, MAX_NM * ((rpm - 600) / 900).coerceIn(0.35, 1.0) * rpm / 9549)
+
+        /** Power from the car's own torque; pushed by the car (foot off) = 0. */
+        fun kw(nm: Double, rpm: Double) = (nm * rpm / 9549).coerceIn(0.0, MAX_KW)
+        fun loadPct(nm: Double, rpm: Double) = if (rpm < 300) 0.0 else (kw(nm, rpm) / most(rpm) * 100).coerceIn(0.0, 100.0)
     }
 }
 

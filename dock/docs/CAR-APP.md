@@ -163,3 +163,10 @@ burns nothing); `core/CarPlan.kt` makes the three pages; in litres, and in euros
 - **Parked car**: `ParkedCar` sends place, locks, open doors, tank and range to MapPal (`/api/dock/parked`) 3 s after the engine stops and at every change of the locks
   while the unit lives. The phones read `/parked` with their MapPal login only.
 - **Lost link**: Waze didn't take it = sent once more by itself; only when that's lost too, Waze is restarted.
+
+## Power, measured (owner, 2026-12-30: "not calibrated, too often 0 kW")
+
+- kW now comes from the car's crankshaft torque (raw `0A5`, 12 bits from b2, half Nm, less 1023.5) times rpm. The estimate showed 0 in 23 % of the driving time of the
+  recordings; in a sixth of those moments the engine gave over 5 kW. The highest torque ever seen is exactly 400 Nm.
+- The bar of the badge is the share of 140 kW (it was the share of what's possible at the current revs). Foot off = 0, idling = 2 to 4.
+- Load, and with it the turbo cool-down and the "hard work" alarm, use the torque too. No raw feed: the old estimate, with "~". Fuel use is unchanged.

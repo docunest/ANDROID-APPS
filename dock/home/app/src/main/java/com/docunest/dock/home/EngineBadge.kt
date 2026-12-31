@@ -17,8 +17,8 @@ import org.json.JSONObject
 /**
  * The engine over Waze's music button (owner, 2026-12-29: "I want to know only when something goes abnormal; the only thing interesting
  * to see is kilowatts"): the power it makes now and a bar for how hard it works. Temperatures stay out of sight until one is abnormal;
- * then the line under the number says which, the badge turns amber or red, and it's said once ([Rules]). Power is estimated
- * (core/car/EngineModel.kt). Only while the engine runs and Waze is embedded. A tap opens the Car app.
+ * then the line under the number says which, the badge turns amber or red, and it's said once ([Rules]). Power comes from the car's torque
+ * (raw 0A5), the bar is its share of the full 140 kW; without the raw feed it's an estimate, "~" (core/car/EngineModel.kt). Only while the engine runs and Waze is embedded. A tap opens the Car app.
  *
  * Where: Waze's top-right buttons sit at a fixed distance from its right edge (measured on the unit at the 720 default).
  * Change [RIGHT] / [TOP] if Waze moves them.
@@ -28,7 +28,7 @@ class EngineBadge(private val act: Activity, parent: FrameLayout, private val re
     private val view = Face(act).apply { visibility = View.GONE; setOnClickListener { tap() }; contentDescription = "Engine power" }
 
     private class Face(c: Activity) : View(c) {
-        var kw = 0; var load = 0.0; var alarm: String? = null; var word = ""
+        var kw = 0; var about = false; var alarm: String? = null; var word = ""
         private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val r = RectF()
         private val big = Typeface.create("sans-serif-condensed", Typeface.BOLD)
         override fun onDraw(c: Canvas) {
@@ -40,7 +40,7 @@ class EngineBadge(private val act: Activity, parent: FrameLayout, private val re
             p.typeface = big; p.color = ink
             // Abnormal: the number gives way to what's wrong.
             val y = if (a == null) h * 0.60f else h * 0.47f
-            p.textSize = h * if (a == null) 0.56f else 0.42f; val n = kw.toString(); val nw = p.measureText(n)
+            p.textSize = h * if (a == null) 0.56f else 0.42f; val n = (if (about) "~" else "") + kw; val nw = p.measureText(n)
             val unit = h * 0.30f; p.textSize = unit; val uw = p.measureText(" kW"); val x = (w - nw - uw) / 2
             c.drawText(" kW", x + nw, y, p); p.textSize = h * if (a == null) 0.56f else 0.42f; c.drawText(n, x, y, p)
             if (a != null) {
@@ -49,7 +49,7 @@ class EngineBadge(private val act: Activity, parent: FrameLayout, private val re
             } else {
                 val l = h * 0.45f; val t = h * 0.74f; val b = t + h * 0.10f
                 p.color = Color.argb(70, 255, 255, 255); r.set(l, t, w - l, b); c.drawRoundRect(r, 4f, 4f, p)
-                p.color = tone; r.right = l + (w - 2 * l) * (load / 100).coerceIn(0.0, 1.0).toFloat(); if (r.width() > 1) c.drawRoundRect(r, 4f, 4f, p)
+                p.color = tone; r.right = l + (w - 2 * l) * (kw / com.docunest.dock.home.core.car.EngineModel.MAX_KW).coerceIn(0.0, 1.0).toFloat(); if (r.width() > 1) c.drawRoundRect(r, 4f, 4f, p)
             }
         }
     }
@@ -87,7 +87,7 @@ class EngineBadge(private val act: Activity, parent: FrameLayout, private val re
         val oil = j!!.optDouble("oil"); val water = j.optDouble("coolant"); val measured = j.optBoolean("measured")
         val kw = j.optDouble("kw", 0.0); val load = j.optDouble("load", 0.0)
         val alarm = rules.step(SystemClock.elapsedRealtime(), oil, water, measured, load, j.optString("hot"), j.optDouble("rpm", 0.0))
-        view.kw = kw.toInt(); view.load = load; view.alarm = alarm
+        view.kw = Math.round(kw).toInt(); view.about = !j.optBoolean("kwMeasured"); view.alarm = alarm
         view.word = when (alarm) { null -> ""; "hot" -> if (water >= 110) "COOLANT ${water.toInt()}°" else "OIL ${oil.toInt()}°"; "oil" -> "OIL ${oil.toInt()}°"; "cold" -> "COLD ENGINE"; else -> "HARD WORK ${load.toInt()} %" }
         view.invalidate()
         rules.say?.let { Toast.makeText(act, it, Toast.LENGTH_LONG).show(); HomeLog.add("CAR", "engine: $it"); rules.say = null }
