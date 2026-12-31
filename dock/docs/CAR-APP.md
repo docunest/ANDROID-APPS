@@ -169,4 +169,5 @@ burns nothing); `core/CarPlan.kt` makes the three pages; in litres, and in euros
 - kW now comes from the car's crankshaft torque (raw `0A5`, 12 bits from b2, half Nm, less 1023.5) times rpm. The estimate showed 0 in 23 % of the driving time of the
   recordings; in a sixth of those moments the engine gave over 5 kW. The highest torque ever seen is exactly 400 Nm.
 - The bar of the badge is the share of 140 kW (it was the share of what's possible at the current revs). Foot off = 0, idling = 2 to 4.
+- One meter at a time: the strip of a full-screen video leaves its kW out while the badge over Waze is on the screen (`Host.kwShown`).
 - Load, and with it the turbo cool-down and the "hard work" alarm, use the torque too. No raw feed: the old estimate, with "~". Fuel use is unchanged.

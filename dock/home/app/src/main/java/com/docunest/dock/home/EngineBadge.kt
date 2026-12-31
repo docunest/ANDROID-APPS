@@ -54,6 +54,8 @@ class EngineBadge(private val act: Activity, parent: FrameLayout, private val re
         }
     }
     private var zone: Rect? = null
+    /** On the screen now: the video's strip then leaves its kW out, or there'd be two meters (owner, 2027-01-01). */
+    @Volatile var shown = false; private set
     private val rules = Rules()
 
     init { parent.addView(view, FrameLayout.LayoutParams(1, 1)) }
@@ -61,7 +63,7 @@ class EngineBadge(private val act: Activity, parent: FrameLayout, private val re
     /** Waze's window moved or changed size. [shown] = the embedded Waze is the one there. */
     fun place(r: Rect?, shown: Boolean) {
         zone = if (shown) r?.let { Rect(it) } else null
-        val z = zone ?: run { view.visibility = View.GONE; return }
+        val z = zone ?: run { view.visibility = View.GONE; this.shown = false; return }
         // Screen pixels: the page is 1920 wide, the screen 1280 (2 for 3).
         val k = act.resources.displayMetrics.widthPixels / 1920f
         val lp = FrameLayout.LayoutParams((W * k).toInt(), (H * k).toInt())
@@ -83,7 +85,7 @@ class EngineBadge(private val act: Activity, parent: FrameLayout, private val re
 
     private fun show(j: JSONObject?) {
         val live = j?.optBoolean("live") == true
-        if (!live || zone == null) { view.visibility = View.GONE; rules.off(); return }
+        if (!live || zone == null) { view.visibility = View.GONE; shown = false; rules.off(); return }
         val oil = j!!.optDouble("oil"); val water = j.optDouble("coolant"); val measured = j.optBoolean("measured")
         val kw = j.optDouble("kw", 0.0); val load = j.optDouble("load", 0.0)
         val alarm = rules.step(SystemClock.elapsedRealtime(), oil, water, measured, load, j.optString("hot"), j.optDouble("rpm", 0.0))
@@ -91,7 +93,7 @@ class EngineBadge(private val act: Activity, parent: FrameLayout, private val re
         view.word = when (alarm) { null -> ""; "hot" -> if (water >= 110) "COOLANT ${water.toInt()}°" else "OIL ${oil.toInt()}°"; "oil" -> "OIL ${oil.toInt()}°"; "cold" -> "COLD ENGINE"; else -> "HARD WORK ${load.toInt()} %" }
         view.invalidate()
         rules.say?.let { Toast.makeText(act, it, Toast.LENGTH_LONG).show(); HomeLog.add("CAR", "engine: $it"); rules.say = null }
-        view.visibility = View.VISIBLE
+        view.visibility = View.VISIBLE; shown = true
     }
 
     /**

@@ -972,6 +972,7 @@ class HomeActivity : ComponentActivity() { // Compose (Video → FI) needs its l
         @JavascriptInterface fun videoPos(): String = getSharedPreferences("video", MODE_PRIVATE).getString("pos", null) ?: "{}"
         /** For the player's own menu: {saved, browse}. */
         @JavascriptInterface fun carNow(): String = carLast ?: "null"
+        @JavascriptInterface fun kwShown(): Boolean = engine.shown
         @JavascriptInterface fun videoInfo(json: String) { val o = runCatching { JSONObject(json) }.getOrNull() ?: return; main.post { video?.info(o.toString()) } }
 
         /** The zones changed size while a website plays: only its place, not its page. */

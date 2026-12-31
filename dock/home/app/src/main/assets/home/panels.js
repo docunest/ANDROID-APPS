@@ -331,8 +331,8 @@ var Panels = (function () {
   function videoRect() { var r = vFull ? $('second').getBoundingClientRect() : bodyRect(); return [r.left, r.top, r.right, r.bottom, window.devicePixelRatio || 1]; }
   function netNow() { var b = $('wifiBtn'), m = b && /st-(\w+)/.exec(b.className); return m ? m[1] : 'unknown'; }
   var kwNow = {};
-  /** Every second while full screen: the car's power for the strip (null with the engine off). */
-  function kwRead() { var j = null; try { j = JSON.parse(Host.carNow()); } catch (e) {} kwNow = j && j.live ? { kw: j.kw || 0, load: j.load || 0 } : {}; }
+  /** Every second while full screen: the car's power for the strip (none with the engine off, or while the badge over Waze shows it). */
+  function kwRead() { var j = null; try { j = JSON.parse(Host.carNow()); } catch (e) {} kwNow = j && j.live && !(Host.kwShown && Host.kwShown()) ? { kw: j.kw || 0, load: Math.min(100, (j.kw || 0) / 1.4) } : {}; }
   setInterval(function () { if (vFull && YT.player && Host && Host.carNow) { kwRead(); videoInfo(); } }, 1000);
   function videoStop() { YT = {}; film = vFull = barBack = false; mark = ''; if (Host) { Host.video(false, 0, 0, 0, 0, 1); Host.closeBeside(); } videoOn = null; }
   /** Where this video or playlist stopped: {v, t, d}, or null. */
