@@ -103,7 +103,8 @@
   function up(c) { return c.toUpperCase(); }
   function letterClip(c) { return 'l-' + fileKey(c.toLowerCase()); }
   function wordClip(w) { return 'w-' + fileKey(w); }
-  function bravo() { return 'bravo' + (1 + rnd(3)); }
+  // praise only now and then: a voice after every round is too much talk
+  function bravo() { return Math.random() < 0.3 ? ['bravo' + (1 + rnd(3))] : []; }
 
   // ------------------------------------------------------------------ progress
   var MODES = ['find', 'pairs', 'case', 'odd', 'read', 'words'];
@@ -181,7 +182,7 @@
     promptEl.style.fontFamily = font ? 'f-' + font.k : '';
   }
   tap(promptEl, function () { if (promptClips.length) say(promptClips); });
-  tap(menuBtn, function () { showMenu(true); });
+  tap(menuBtn, function () { showMenu(); });
 
   function roundWon() {
     busy = true; K.noHint();
@@ -255,11 +256,10 @@
     P.save('fonts', chosen); syncFonts();
   });
 
-  function showMenu(talk) {
+  function showMenu() {
     K.stop(); K.noHint(); K.clearTimers(); busy = false; mode = null;
     buildMenu();
     menuEl.classList.remove('hide'); fontBtn.classList.remove('hide');
-    if (talk) say('pick');
   }
   function startMode(m) {
     mode = m; P.save('mode', m); P.score.mode(m); qMiss = false;
@@ -271,11 +271,14 @@
     mainEl.innerHTML = ''; busy = false;
     ROUNDS[mode](first);
   }
-  // say the intro (first round) then the round's own clips; idle hint repeats the prompt
+  // the spoken instruction plays only the first time a mode is ever opened; after that just the
+  // round's own clip (the letter to find). The speaker button replays it; an idle child hears it once.
+  var heard = P.load('heard', {});
   function prompt(clips, first) {
     promptClips = [introClip].concat(clips || []);
-    if (first) say(promptClips); else if (clips && clips.length) say(clips);
-    K.hint(function () { say(promptClips); });
+    if (first && !heard[mode]) { heard[mode] = 1; P.save('heard', heard); say(promptClips); }
+    else if (clips && clips.length) say(clips);
+    K.hint(function () { K.noHint(); say(promptClips); });
   }
 
   // ------------------------------------------------------------------ mode: find all copies
@@ -307,7 +310,7 @@
         if (c === show) {
           answer(true, t, { item: show, options: n - (want - left) });
           t.classList.add('ok', 'pop'); K.ok(); left--;
-          if (left === 0) { say(bravo()); roundWon(); } else say(letterClip(c));
+          say([letterClip(c)].concat(left === 0 ? bravo() : [])); if (left === 0) roundWon();
         } else { answer(false, t, { item: show, picked: c, options: n - (want - left) }); K.oops(); K.shake(t); say(letterClip(c)); }
       });
     });
@@ -344,7 +347,7 @@
         x.classList.add('ok', 'pop'); y.classList.add('ok', 'pop');
         answer(true, y, { item: String(a[x._i]), font2: x._font, options: left });
         line(center(x), center(y)); K.ok(); left--;
-        if (left === 0) { say(bravo()); roundWon(); } else say(clipOf(x._i));
+        say([clipOf(x._i)].concat(left === 0 ? bravo() : [])); if (left === 0) roundWon();
       } else { answer(false, y, { item: String(a[x._i]), picked: String(b[y._i]), font2: x._font, options: left }); K.oops(); K.shake(x); K.shake(y); }
       return true;
     }
@@ -429,7 +432,7 @@
         if (busy) return;
         if (c === odd) {
           answer(true, t, { item: odd, same: same, options: n });
-          t.classList.add('ok', 'pop'); K.ok(); say([letterClip(odd), bravo()]);
+          t.classList.add('ok', 'pop'); K.ok(); say([letterClip(odd)].concat(bravo()));
           Array.prototype.forEach.call(grid.children, function (x) { if (x !== t) x.classList.add('gone'); });
           roundWon();
         } else {
@@ -458,7 +461,7 @@
         if (busy || p.classList.contains('gone')) return;
         if (w === word) {
           answer(true, readTile, { item: word, options: 3 });
-          p.classList.add('ok'); K.ok(); say([wordClip(word), bravo()]);
+          p.classList.add('ok'); K.ok(); say([wordClip(word)].concat(bravo()));
           Array.prototype.forEach.call(pics.children, function (x) { if (x !== p) x.classList.add('gone'); });
           roundWon();
         } else {
@@ -477,8 +480,7 @@
   K.stars(document.getElementById('stars'));
   buildMenu(); fontBtn.classList.remove('hide');
   P.onStart(function () {
-    K.preload(['pick', 'bravo1', 'bravo2', 'bravo3']);
-    say('pick');
+    K.preload(['bravo1', 'bravo2', 'bravo3']);
   });
   // re-lay out a round when the tablet is turned (link lines and grids depend on orientation)
   var lastOr = P.orientation();
