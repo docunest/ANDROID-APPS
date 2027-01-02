@@ -145,6 +145,13 @@ API:
   from `/api/ponas/plan` (focus lessons fill the sun ×1–3 faster). Pull stats with the MapPal
   connector tool `learning_report`; set the plan with `learning_plan`.
 - `Ponas.score.stats()` gives recent first-try accuracy for adapting difficulty (see raidziu-rubai).
+- **Rest (cooldown), owner 2027-01-02:** learning stays on demand, but the kit stops frustrated
+  tapping. A learning game rests (suns paid first, calm moon with an emptying ring, home button) when
+  3 of the last 5 questions ended in a bad apple, after 5 fast wrong taps (each < 1 s after the last
+  tap) within 12 s, or after 20 min of active learning in one go. That game rests 10 min; a second rest
+  within 30 min rests every learning game 15 min. Reopening doesn't skip it; it lifts by itself. A
+  parent holds the moon 4 s to clear it. Tunable in the plan's `cfg`: `restBad`, `restMin`,
+  `restLongMin`, `restAllMin` (0 = no global rest). Logged as `rest` / `rest_blocked` events.
 
 ## Multiplayer (`Ponas.net`, ntfy.sh)
 

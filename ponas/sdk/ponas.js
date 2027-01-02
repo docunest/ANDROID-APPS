@@ -247,7 +247,11 @@
     perSun: 6,           // net pluses for one sun
     dayMax: 20,          // most suns earned per day
     start: 3,            // suns in a brand-new wallet
-    enforce: true        // fun games cost suns (tablet with the wallet bridge)
+    enforce: true,       // fun games cost suns (tablet with the wallet bridge)
+    restBad: 3,          // rest when this many of the last 5 questions ended in a bad apple
+    restMin: 10,         // that game then rests this many minutes
+    restLongMin: 20,     // …and also after this many minutes of active learning in one go
+    restAllMin: 15       // a second rest within 30 min: every learning game rests this long (0 = off)
   };
   var cfg = (function () { var c = sget('cfg', {}), o = {}; for (var k in CFG) o[k] = c && c[k] !== undefined ? c[k] : CFG[k]; return o; })();
   var enforce = cfg.enforce && (bridge || (!inApp && localStorage.getItem('ponas:testWallet') === '1'));
@@ -380,6 +384,9 @@
     '.ponas-big.more{background:#FFCA28}.ponas-big.home{background:#ECEFF1}' +
     '.ponas-big.more b{position:absolute;right:-6px;top:-6px;background:#43A047;color:#fff;font:800 16px/1 sans-serif;padding:6px 8px;border-radius:14px}' +
     '.ponas-earn{display:flex;gap:6px;min-height:56px;align-items:center}.ponas-earn svg{width:52px;height:52px;animation:pt-pop .5s ease-out both}' +
+    '.ponas-rest{position:relative;width:min(44vmin,190px);height:min(44vmin,190px)}' +
+    '.ponas-rest .pr-ring{--f:1;position:absolute;inset:0;border-radius:50%;background:conic-gradient(#7986CB calc(var(--f)*360deg),#E8EAF6 0);transition:background 1s}' +
+    '.ponas-rest .pr-moon{position:absolute;inset:12%;border-radius:50%;overflow:hidden}.ponas-rest .pr-moon svg{width:100%;height:100%;display:block}' +
     '.ponas-learn{display:flex;gap:6px;font-size:40px}' +
     '#ponas-chip{position:fixed;top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:4px;' +
     'background:#FFF8E1;border-radius:22px;padding:4px 12px 4px 6px;font:800 24px/1 sans-serif;color:#F57F17;z-index:2147483645}' +
@@ -412,7 +419,7 @@
   // Pluses fill the sun; a full sun is a sun earned (paid into the wallet when the game closes). A bad
   // apple on an empty sun breaks an earned one back. Caps: one sun per cfg.learnSec of active learning
   // (÷ plan boost) and cfg.dayMax a day. Nothing ever takes suns out of the wallet.
-  var S = { used: false, points: 0, plus: 0, bad: 0, won: 0, m: 0, qBad: false, qAt: 0, active: 0, lastIn: Date.now(), capped: 0, recent: [] };
+  var S = { used: false, points: 0, plus: 0, bad: 0, won: 0, m: 0, qBad: false, qAt: 0, active: 0, lastIn: Date.now(), capped: 0, recent: [], res: [], fastBad: [], resting: false };
   var perSun = cfg.perSun;
   function threshold(info) { var o = info && +info.options; return info && info.tries ? +info.tries : (o && o <= 2 ? 1 : 2); }
   function allowedSuns() {
@@ -450,6 +457,55 @@
     tLoad.style.setProperty('--f', Math.min(1, f).toFixed(3));
     tLoad.classList.toggle('ponas-hidden', f <= 0);
   }
+  // ---------- REST: a cooldown when mistakes pile up, taps turn into guessing, or a session runs long ----------
+  // Learning stays on demand (he opens it when he likes); this only stops a slide into frustrated
+  // tapping. Earned suns are paid first, the game shows a calm moon with a ring that empties, and
+  // it opens again by itself when the time is over. Stored in the shared wallet store, so closing and
+  // reopening the game doesn't skip it. A parent clears it by holding the moon for 4 seconds.
+  function restUntil() {
+    var r = sget('rest', {}) || {};
+    return Math.max(+r[id] || 0, +r.all || 0);
+  }
+  function result(apple) {
+    S.res.push(apple ? 1 : 0); if (S.res.length > 5) S.res.shift();
+    var n = 0; for (var i = 0; i < S.res.length; i++) n += S.res[i];
+    if (S.res.length >= Math.min(5, cfg.restBad + 1) && n >= cfg.restBad) rest('mistakes');
+  }
+  function rest(reason) {
+    if (S.resting || !meta || meta.group !== 'learning') return;
+    S.resting = true;
+    var now = Date.now(), r = sget('rest', {}) || {};
+    r.hist = (r.hist || []).filter(function (t) { return t > now - 30 * 60000; }).concat(now);
+    r[id] = now + cfg.restMin * 60000;
+    if (cfg.restAllMin > 0 && r.hist.length >= 2) r.all = now + cfg.restAllMin * 60000;
+    sset('rest', r);
+    var won = bank('rest');
+    logEv('rest', { reason: reason, min: cfg.restMin, all: !!(r.all && r.all > now), won: won, active: Math.round(S.active) });
+    restScreen(Math.max(r[id], r.all || 0), won);
+  }
+  var MOON = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="#1A237E"/><path d="M60 24a28 28 0 1 0 16 46A24 24 0 0 1 60 24z" fill="#FFE082"/>' +
+    '<circle cx="28" cy="30" r="2" fill="#FFF"/><circle cx="76" cy="26" r="1.6" fill="#FFF"/><circle cx="72" cy="78" r="1.8" fill="#FFF"/></svg>';
+  function restScreen(until, won) {
+    P.pause(); hide(pauseOverlay);
+    var total = Math.max(1, until - Date.now());
+    var o = overlay('<div class="ponas-rest"><div class="pr-ring"></div><div class="pr-moon">' + MOON + '</div></div>' +
+      (won ? '<div class="ponas-earn">' + new Array(Math.min(won, 8) + 1).join(SUN('#FFB300')) + '</div>' : '') +
+      '<div class="ponas-row"><div class="ponas-big home"><svg viewBox="0 0 24 24"><path d="M3 11.5L12 4l9 7.5M5.5 10v9.5h13V10" stroke="#455A64" stroke-width="2.4" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg></div></div>');
+    var ring = o.querySelector('.pr-ring'), moon = o.querySelector('.pr-moon');
+    [392, 330, 262].forEach(function (f, k) { P.tone(f, { delay: k * 0.22, dur: 0.35, type: 'sine', vol: 0.12 }); });
+    tap(o.querySelector('.home'), function () { clearInterval(t); realClose(); });
+    function done() { clearInterval(t); o.remove(); S.resting = false; S.res = []; S.fastBad = []; S.active = 0; P.resume(); }
+    function draw() {
+      var left = until - Date.now();
+      if (left <= 0) return done();
+      ring.style.setProperty('--f', (left / total).toFixed(3));
+    }
+    var t = setInterval(draw, 2000); draw();
+    var hold = null;   // parent: hold the moon 4 s to end the rest everywhere
+    moon.addEventListener('pointerdown', function (e) { e.preventDefault(); hold = setTimeout(function () { sset('rest', {}); logEv('rest_cleared', {}); done(); }, 4000); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { moon.addEventListener(ev, function () { clearTimeout(hold); }); });
+  }
+
   function remember(first) {
     S.recent.push(first ? 1 : 0); if (S.recent.length > 30) S.recent.shift();
     var r = P.load('_acc', []); r.push(first ? 1 : 0); if (r.length > 60) r = r.slice(-60); P.save('_acc', r);
@@ -463,6 +519,7 @@
       var first = S.m === 0;
       if (!S.qBad) { S.points += 1; S.plus++; tok('pt-plus', '+'); }      // after a bad apple: no plus
       remember(first);
+      if (!S.qBad) result(false);                                     // an apple was already counted
       logEv('good', { m: S.m, first: first, rt: S.qAt ? Date.now() - S.qAt : 0, mode: curMode, info: info || {} });
       S.m = 0; S.qBad = false; S.qAt = Date.now(); setLoad(0);
       drawSun();
@@ -480,7 +537,11 @@
         else S.points = 0;
         setTimeout(function () { setLoad(0); }, 350);
         drawSun();
+        result(true);
       }
+      // guessing: 5 wrong taps, each within 1 s of the last tap, inside 12 s
+      var now = Date.now();
+      if (now - S.lastTapAt < 1000) { S.fastBad.push(now); S.fastBad = S.fastBad.filter(function (t) { return t > now - 12000; }); if (S.fastBad.length >= 5) rest('guessing'); }
       logEv('bad', { m: S.m, apple: S.qBad, rt: S.qAt ? Date.now() - S.qAt : 0, mode: curMode, info: info || {} });
     },
     stats: function () {
@@ -490,10 +551,10 @@
     log: function (t, d) { logEv('x:' + t, d || {}); }
   };
   // active learning time: running, not paused, and touched in the last 30 s
-  document.addEventListener('pointerdown', function () { S.lastIn = Date.now(); }, true);
+  document.addEventListener('pointerdown', function () { S.lastTapAt = S.lastIn; S.lastIn = Date.now(); }, true);
   setInterval(function () {
     if (!P.started || P.paused || document.hidden) return;
-    if (meta && meta.group === 'learning' && Date.now() - S.lastIn < 30000) { S.active += 1; if (S.used && S.points >= perSun / boost()) drawSun(); }
+    if (meta && meta.group === 'learning' && Date.now() - S.lastIn < 30000) { S.active += 1; if (S.used && S.points >= perSun / boost()) drawSun(); if (S.used && S.active >= cfg.restLongMin * 60) rest('long'); }
     if (playing) playTick();
     pendSec++;
     flushN++;
@@ -592,6 +653,7 @@
       meta = g; canNet = (g.network || []).indexOf(API.replace('https://', '')) >= 0;
       logEv('start', { group: g.group, v: g.version, wallet: wallet().suns, enforce: enforce, plan: boost() });
       if (g.group === 'learning' && boost() > 1 && tray) showTray();
+      if (g.group === 'learning' && restUntil() > Date.now()) { S.resting = true; logEv('rest_blocked', { left: Math.round((restUntil() - Date.now()) / 1000) }); P.onStart(function () { restScreen(restUntil(), 0); }); }
       if (g.group === 'fun' && enforce) P.onStart(startPlay);
       fetchPlan(); flush();
     }).catch(function () { meta = { group: 'other' }; });
