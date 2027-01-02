@@ -148,10 +148,15 @@ API:
 - **Rest (cooldown), owner 2027-01-02:** learning stays on demand, but the kit stops frustrated
   tapping. A learning game rests (suns paid first, calm moon with an emptying ring, home button) when
   3 of the last 5 questions ended in a bad apple, after 5 fast wrong taps (each < 1 s after the last
-  tap) within 12 s, or after 20 min of active learning in one go. That game rests 10 min; a second rest
-  within 30 min rests every learning game 15 min. Reopening doesn't skip it; it lifts by itself. A
-  parent holds the moon 4 s to clear it. Tunable in the plan's `cfg`: `restBad`, `restMin`,
-  `restLongMin`, `restAllMin` (0 = no global rest). Logged as `rest` / `rest_blocked` events.
+  tap) within 12 s, or when the moon is full. That game rests 10 min; a second rest within 30 min
+  rests every learning game 15 min. Reopening doesn't skip it; it lifts by itself. A parent holds the
+  moon 4 s to clear it.
+- **The moon (learning time in one go, owner 2027-01-02):** a small moon at the end of the sun tray
+  rises with every active learning second, across all learning games, and sinks back 15 s for each
+  question right on the first try. 10 min to start, at most 30 min in all; full moon = rest. A break
+  of 10 min (or a rest) starts a new moon. Tunable in the plan's `cfg`: `restBad`, `restMin`,
+  `learnMin`, `bonusSec`, `learnMaxMin`, `restAllMin` (0 = no global rest). Logged as `rest` /
+  `rest_blocked` events (`reason`: mistakes, guessing, time).
 
 ## Multiplayer (`Ponas.net`, ntfy.sh)
 

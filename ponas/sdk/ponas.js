@@ -250,7 +250,9 @@
     enforce: true,       // fun games cost suns (tablet with the wallet bridge)
     restBad: 3,          // rest when this many of the last 5 questions ended in a bad apple
     restMin: 10,         // that game then rests this many minutes
-    restLongMin: 20,     // …and also after this many minutes of active learning in one go
+    learnMin: 10,        // learning time in one go before the moon is full and everything rests…
+    bonusSec: 15,        // …plus this many seconds for every question right on the first try…
+    learnMaxMin: 30,     // …up to this many minutes in all
     restAllMin: 15       // a second rest within 30 min: every learning game rests this long (0 = off)
   };
   var cfg = (function () { var c = sget('cfg', {}), o = {}; for (var k in CFG) o[k] = c && c[k] !== undefined ? c[k] : CFG[k]; return o; })();
@@ -388,17 +390,22 @@
     '.ponas-rest .pr-ring{--f:1;position:absolute;inset:0;border-radius:50%;background:conic-gradient(#7986CB calc(var(--f)*360deg),#E8EAF6 0);transition:background 1s}' +
     '.ponas-rest .pr-moon{position:absolute;inset:12%;border-radius:50%;overflow:hidden}.ponas-rest .pr-moon svg{width:100%;height:100%;display:block}' +
     '.ponas-learn{display:flex;gap:6px;font-size:40px}' +
+    '.pt-moon{position:relative;width:36px;height:36px;margin-left:2px}.pt-moon>div{position:absolute;inset:0}.pt-moon svg{width:100%;height:100%;display:block}' +
+    '.pt-moon .pm-bg{opacity:.22;filter:grayscale(1)}.pt-moon .pm-fill{clip-path:inset(calc((1 - var(--f))*100%) 0 0 0);transition:clip-path 1s}' +
+    '.pt-moon.back{animation:pt-pop .5s ease-out}.pt-moon.near .pm-fill{animation:pt-glow 1.6s ease-in-out infinite}' +
     '#ponas-chip{position:fixed;top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:4px;' +
     'background:#FFF8E1;border-radius:22px;padding:4px 12px 4px 6px;font:800 24px/1 sans-serif;color:#F57F17;z-index:2147483645}' +
     '#ponas-chip svg{width:34px;height:34px}';
 
-  var tray = null, tToks, tLoad, tSun, tWon, tX, timerEl, timerSun, timerN;
+  var tray = null, tToks, tLoad, tSun, tWon, tX, tMoon, timerEl, timerSun, timerN;
   function buildSunUi() {
     tray = el('div', { id: 'ponas-tray', 'class': 'ponas-hidden' },
       '<div class="pt-toks"></div><div class="pt-load ponas-hidden" style="--f:0">' + APPLE + '</div>' +
       '<div class="pt-sun" style="--f:0">' + SUN('#0000001f') + '<div class="pt-fill">' + SUN('#FFB300') + '</div><span class="pt-x ponas-hidden"></span></div>' +
       '<div class="pt-won"></div>');
     tToks = tray.children[0]; tLoad = tray.children[1]; tSun = tray.children[2]; tWon = tray.children[3]; tX = tSun.querySelector('.pt-x');
+    tMoon = el('div', { 'class': 'pt-moon', style: '--f:0' }, '<div class="pm-bg">' + MOON + '</div><div class="pm-fill">' + MOON + '</div>');
+    tray.appendChild(tMoon);
     document.body.appendChild(tray);
     timerEl = el('div', { id: 'ponas-timer', 'class': 'ponas-hidden' }, '<div class="ps">' + SUN('#FFB300') + '</div><div class="ph"></div><div class="pn"></div>');
     timerSun = timerEl.querySelector('.ps'); timerN = timerEl.querySelector('.pn');
@@ -428,14 +435,14 @@
   }
   function showTray() {
     if (!tray) return;
-    if (!S.used) { S.used = true; tray.classList.remove('ponas-hidden'); var st = document.getElementById('stars'); if (st && getComputedStyle(st).position === 'fixed') st.style.visibility = 'hidden'; }
+    if (!S.used) { S.used = true; if (!ST) ST = stretch(); drawMoon(); tray.classList.remove('ponas-hidden'); var st = document.getElementById('stars'); if (st && getComputedStyle(st).position === 'fixed') st.style.visibility = 'hidden'; }
     var b = boost();
     tX.textContent = '×' + b; tX.classList.toggle('ponas-hidden', b <= 1);
   }
   function tok(cls, html) {
     var t = el('div', { 'class': 'pt-tok ' + cls }, html);
     tToks.appendChild(t);
-    var max = P.orientation() === 'portrait' ? 3 : 5;
+    var max = P.orientation() === 'portrait' ? 2 : 5;
     while (tToks.children.length > max) tToks.removeChild(tToks.firstChild);
   }
   function drawSun() {
@@ -466,6 +473,36 @@
     var r = sget('rest', {}) || {};
     return Math.max(+r[id] || 0, +r.all || 0);
   }
+  // The moon: one learning stretch across all learning games. It rises with every active second and
+  // sinks back a little for every question right on the first try. Full moon = rest. A natural break
+  // (no learning for restMin minutes) or a rest starts a new stretch.
+  function stretch() {
+    var t = sget('stretch', null), now = Date.now();
+    if (!t || now - (+t.last || 0) > cfg.restMin * 60000) t = { used: 0, bonus: 0, last: now };
+    return t;
+  }
+  var ST = null;
+  function budgetSec(t) { return Math.min(cfg.learnMaxMin * 60, cfg.learnMin * 60 + t.bonus); }
+  function drawMoon() {
+    if (!tMoon || !ST) return;
+    var f = Math.min(1, ST.used / budgetSec(ST));
+    tMoon.style.setProperty('--f', f.toFixed(3));
+    tMoon.classList.toggle('near', f >= 0.85);
+  }
+  function moonTick() {
+    if (!ST) ST = stretch();
+    ST.used += 1; ST.last = Date.now();
+    if (ST.used % 5 === 0) sset('stretch', ST);
+    drawMoon();
+    if (S.used && ST.used >= budgetSec(ST)) rest('time');
+  }
+  function moonBack() {
+    if (!ST) ST = stretch();
+    if (budgetSec(ST) >= cfg.learnMaxMin * 60) return;
+    ST.bonus += cfg.bonusSec; ST.last = Date.now(); sset('stretch', ST);
+    if (tMoon) { tMoon.classList.remove('back'); void tMoon.offsetWidth; tMoon.classList.add('back'); }
+    drawMoon();
+  }
   function result(apple) {
     S.res.push(apple ? 1 : 0); if (S.res.length > 5) S.res.shift();
     var n = 0; for (var i = 0; i < S.res.length; i++) n += S.res[i];
@@ -479,6 +516,7 @@
     r[id] = now + cfg.restMin * 60000;
     if (cfg.restAllMin > 0 && r.hist.length >= 2) r.all = now + cfg.restAllMin * 60000;
     sset('rest', r);
+    ST = { used: 0, bonus: 0, last: now + cfg.restMin * 60000 - 1 }; sset('stretch', ST);   // fresh moon after the rest
     var won = bank('rest');
     logEv('rest', { reason: reason, min: cfg.restMin, all: !!(r.all && r.all > now), won: won, active: Math.round(S.active) });
     restScreen(Math.max(r[id], r.all || 0), won);
@@ -494,7 +532,7 @@
     var ring = o.querySelector('.pr-ring'), moon = o.querySelector('.pr-moon');
     [392, 330, 262].forEach(function (f, k) { P.tone(f, { delay: k * 0.22, dur: 0.35, type: 'sine', vol: 0.12 }); });
     tap(o.querySelector('.home'), function () { clearInterval(t); realClose(); });
-    function done() { clearInterval(t); o.remove(); S.resting = false; S.res = []; S.fastBad = []; S.active = 0; P.resume(); }
+    function done() { clearInterval(t); o.remove(); S.resting = false; S.res = []; S.fastBad = []; S.active = 0; ST = { used: 0, bonus: 0, last: Date.now() }; sset('stretch', ST); drawMoon(); P.resume(); }
     function draw() {
       var left = until - Date.now();
       if (left <= 0) return done();
@@ -520,6 +558,7 @@
       if (!S.qBad) { S.points += 1; S.plus++; tok('pt-plus', '+'); }      // after a bad apple: no plus
       remember(first);
       if (!S.qBad) result(false);                                     // an apple was already counted
+      if (first) moonBack();
       logEv('good', { m: S.m, first: first, rt: S.qAt ? Date.now() - S.qAt : 0, mode: curMode, info: info || {} });
       S.m = 0; S.qBad = false; S.qAt = Date.now(); setLoad(0);
       drawSun();
@@ -554,7 +593,7 @@
   document.addEventListener('pointerdown', function () { S.lastTapAt = S.lastIn; S.lastIn = Date.now(); }, true);
   setInterval(function () {
     if (!P.started || P.paused || document.hidden) return;
-    if (meta && meta.group === 'learning' && Date.now() - S.lastIn < 30000) { S.active += 1; if (S.used && S.points >= perSun / boost()) drawSun(); if (S.used && S.active >= cfg.restLongMin * 60) rest('long'); }
+    if (meta && meta.group === 'learning' && Date.now() - S.lastIn < 30000) { S.active += 1; if (S.used && S.points >= perSun / boost()) drawSun(); if (S.used && !S.resting) moonTick(); }
     if (playing) playTick();
     pendSec++;
     flushN++;
